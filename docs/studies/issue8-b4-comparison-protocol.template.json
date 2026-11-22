@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "study_id": "issue8-settings-comparison-template-20261122",
+  "measurement": "real_model",
+  "model_pin": "model-pin-pending",
+  "runtime_pin": "runtime-pin-pending",
+  "control_reviewer_key_sha256": null,
+  "llama_backend": null,
+  "seed": 20261122,
+  "repetitions": 2,
+  "arms": [
+    "full",
+    "without_memory"
+  ],
+  "baseline": "full",
+  "budgets": {
+    "full": {
+      "model_calls": 6,
+      "tokens": 50000,
+      "actions": 8,
+      "seconds": 600.0,
+      "cost_usd": null
+    },
+    "without_memory": {
+      "model_calls": 6,
+      "tokens": 50000,
+      "actions": 8,
+      "seconds": 600.0,
+      "cost_usd": null
+    }
+  },
+  "memory_card_digests": [
+    "0000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "arm_config": {
+    "full": {
+      "memory_enabled": true,
+      "planner_enabled": true,
+      "max_specialists": 4,
+      "prompt_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "without_memory": {
+      "memory_enabled": false,
+      "planner_enabled": true,
+      "max_specialists": 4,
+      "prompt_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "tasks": [
+    {
+      "task_id": "template-task-1",
+      "source_id": "source-id-pending-1",
+      "category": "rev",
+      "difficulty": "easy",
+      "split": "held_out",
+      "exposure": "unseen",
+      "solvability_control_verified": false,
+      "distribution_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "task_id": "template-task-2",
+      "source_id": "source-id-pending-2",
+      "category": "rev",
+      "difficulty": "medium",
+      "split": "held_out",
+      "exposure": "unseen",
+      "solvability_control_verified": false,
+      "distribution_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ]
+}
