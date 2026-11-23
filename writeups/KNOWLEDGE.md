@@ -1,6 +1,6 @@
 # 手法ナレッジ（MUNIN）
 
-148 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
+150 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
 
 ## crypto
 
@@ -479,6 +479,20 @@ reboot(2) は magic1/magic2 が正しく cmd=POWER_OFF のとき停止する。m
 内包表記ターゲットで Python 製クラスの __class_getitem__ に eval を代入し、Cls[文字列] で呼び出す。内側コードの括弧は \x28/\x29 で生成する
 
 - 適用条件: eval ベースの jail で括弧が除去/禁止されている。モジュール内に Python 製クラスが到達可能
+
+### BROWSER 環境変数による webbrowser 経由のコマンド実行（成功） — [出典](alpacahack-daily/help1.md)
+
+Python の webbrowser モジュールは環境変数 BROWSER の値をコマンドとして実行する（%s は URL に置換）。環境変数を設定でき、webbrowser.open() を呼ばせる手段があれば任意コマンドを実行できる。
+
+- 適用条件: 対象プロセスの環境変数を1つ設定でき、webbrowser.open を呼ぶ処理（antigravity の import など）を起こせる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### help()/pydoc に import 副作用のあるモジュールを渡す（成功） — [出典](alpacahack-daily/help1.md)
+
+help('name') は pydoc がそのモジュールを import するため、import 時に処理を実行するモジュール（antigravity、this など）を渡すと副作用を起こせる。
+
+- 適用条件: help() の引数を入力で制御できる Python サービス
+- 根拠: official verdict: correct (verified solve recorded in the source run)
 
 ### 1文字コマンド名で正常終了する実行ファイルを探す（成功） — [出典](alpacahack-daily/only-one.md)
 

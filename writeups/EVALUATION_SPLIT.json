@@ -158,6 +158,11 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "help1",
+   "writeup": "alpacahack-daily/help1.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "hidden-service",
    "writeup": "alpacahack-daily/hidden-service.md"
   },
