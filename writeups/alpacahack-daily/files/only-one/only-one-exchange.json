@@ -1,0 +1,1 @@
+{"steps":[{"recv_until":"$ "},{"send_line":"w","recv_all":true,"timeout":10}]}

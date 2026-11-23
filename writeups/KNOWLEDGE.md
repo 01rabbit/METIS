@@ -1,6 +1,6 @@
 # 手法ナレッジ（MUNIN）
 
-76 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
+148 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
 
 ## crypto
 
@@ -141,6 +141,118 @@ When moduli are n1=p*q', n2=q*r', n3=r*p' with x' a small distance from x, n1*n3
 When a CTR service forbids re-using the counter values used for a secret only by a lower-bound check, set the counter to the maximum value of the counter field so it overflows back to zero; encrypting known zeros then yields the secret's keystream (skip the blocks before the wrap).
 
 - 適用条件: Settable CTR initial counter, counter field narrower than the block (e.g. 8-byte nonce + 8-byte counter), library allows wrap except back to its own initial value (pycryptodome).
+
+### 小さい素因数を持つ RSA 法の Pollard rho による分解（成功） — [出典](alpacahack-daily/small-n.md)
+
+素因数の一方が数十 bit 程度と小さい RSA の n を Pollard rho で分解し、phi から秘密指数を求めて復号する。計算量は小さい方の素因数の平方根程度。
+
+- 適用条件: RSA の公開値 n, e, c が与えられ、n の素因数のどれかが小さい（目安 64 bit 以下）か、n 全体の bit 長が通常より短いとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 共通法 RSA 攻撃（gcd(e1,e2)>1 の場合を含む）（成功） — [出典](alpacahack-daily/reused-n.md)
+
+同じ平文を同じ法 n と異なる公開指数で暗号化した暗号文の組から、拡張ユークリッドの係数を指数にして m^g（g=gcd(e1,e2)）を復元する。g>1 でも m^g<n なら整数の g 乗根で平文を得られる。
+
+- 適用条件: 同じ n、同じ平文に対して異なる e で作った暗号文が2つ以上あり、gcd(e1,e2) が 1 か、平文が十分短い小さな値であるとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 一次因子の積で作られた多項式の有理根による復元（成功） — [出典](alpacahack-daily/equation-cipher.md)
+
+秘密の値を一次因子 (a_i*x - b_i) の積として埋め込んだ多項式から、既知の分母候補ごとに整数化した式で有理根 b_i/a_i を判定して値を復元する。復元後は多項式を作り直して係数の完全一致を確認する。
+
+- 適用条件: 多項式の整数係数が与えられ、各根の分母（素数の列など）が推定でき、分子が印字可能文字などの小さい範囲にあるとき。約分で値が等しくなる場合があるため、最後に再構成して検証する。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 連分数による小さい秘密指数の復元（Wiener attack）（成功） — [出典](alpacahack-daily/small-d.md)
+
+e/n を連分数展開し、各 convergent k/d について phi=(ed-1)/k から p+q を求め、二次方程式の判別式が完全平方数になるかで正しい d を見分ける。
+
+- 適用条件: RSA の秘密指数 d が n^(1/4) 程度以下と小さいとき。e が n とほぼ同じ bit 長であることが手がかりになる。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### gcd(e, φ)>1 の RSA 型暗号での g 乗根列挙による復号（成功） — [出典](alpacahack-daily/even-worse-rsa.md)
+
+e と φ が互いに素でないとき、e/g の逆元で m^g を求める。そのあと有限体上の多項式 x^g - y を Cantor-Zassenhaus 等で分解して g 個の根を列挙し、平文の形式から正しいものを選ぶ。
+
+- 適用条件: φ（素数法なら p-1）が計算でき、g=gcd(e,φ) が小さく、平文の形式（接頭辞など）で候補を見分けられるとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### p+q の漏洩からの RSA 素因数分解（成功） — [出典](alpacahack-daily/i-cannot-decrypt-rsa.md)
+
+n と p+q（または (p±1)(q±1) のように n と p+q で表せる値）が分かれば、t^2-(p+q)t+n=0 を解いて p, q を求められる。
+
+- 適用条件: n とともに p+q を含む対称式（誤った φ 計算の結果など）が公開されているとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 誤った秘密指数で変換された RSA 出力の逆冪による復元（成功） — [出典](alpacahack-daily/i-cannot-decrypt-rsa.md)
+
+誤った φ から作った d で復号した値は m^(e*d) mod n になる。素因数分解して真の φ を得たうえで e*d と φ が互いに素なら、逆指数を掛けて元の平文に戻せる。
+
+- 適用条件: 誤った鍵で冪乗した結果と n の素因数分解（または真の φ）が得られ、指数と真の φ の gcd が 1（または小さい）であるとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### RSA 乗法準同型を使った復号オラクルのブラインディング回避（成功） — [出典](alpacahack-daily/decrypt-shop.md)
+
+textbook RSA の復号オラクルが標的暗号文との完全一致だけを拒否する場合、c*r^e mod n を送って m*r mod n を受け取り、r の逆元を掛けて平文を得る。
+
+- 適用条件: パディングのない RSA の復号オラクルがあり、拒否条件が暗号文の値の一致だけで、n と e が分かるとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### mod 2^n 多項式系のビット単位リフト（成功） — [出典](alpacahack-daily/super-simultaneous-equations-super_simultaneous_equations.md)
+
+mod 2 の解から始めて1ビットずつ上位へ拡張し、全式を満たす候補だけ保持するDFS/BFS。
+
+- 適用条件: 式数が未知数より多く、候補が爆発しない過剰決定系
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### チェーンXORの先頭鍵総当たり（成功） — [出典](alpacahack-daily/you-are-my-friend.md)
+
+各バイトが前の平文とXORされる方式は、先頭の鍵1バイトを総当たりし既知プレフィックスで判定する。
+
+- 適用条件: 鍵空間が小さく、既知のフラグ接頭辞がある
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 複数の非単射変換の観測を交差させる位置別総当たり（成功） — [出典](alpacahack-daily/multi-xor.md)
+
+バイト独立な変換と既知鍵なら各バイト256候補を全試行し、複数の暗号文の一致で絞る。
+
+- 適用条件: 状態がバイト単位で独立、ラウンド鍵が既知
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### ECB 暗号化 BMP の可視化と幅推定（成功） — [出典](alpacahack-daily/aes-is-dead.md)
+
+最頻暗号文ブロックを背景とみなして白黒マップ化し、ブロック列の自己相関が最大となる stride から画像幅を復元して文字を読む。
+
+- 適用条件: ECB で暗号化された単純な背景を持つ非圧縮画像で、ヘッダサイズが既知
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### XOR+置換SPN のアフィン性を利用した1クエリ復号（成功） — [出典](alpacahack-daily/the-horn.md)
+
+E(x)=L(x) xor c の形なら E(0) で c を取り、L の逆で復号できる。
+
+- 適用条件: 非線形層が無く、鍵加算とビット/バイト置換のみ。選択平文オラクルがある。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Repeated AND-mask sampling then OR（成功） — [出典](alpacahack-daily/wither.md)
+
+ランダムマスクとの AND 出力を多数回集めて OR すると平文が復元できる。
+
+- 適用条件: マスクが毎回独立で、同一平文を何度も暗号化できる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Commitment collision via omitted field（成功） — [出典](alpacahack-daily/fake-shuffle-proof.md)
+
+ハッシュ対象から属性が欠落している場合、別入力に対し同じ proof を再利用する。
+
+- 適用条件: issue 側の入力制約が verify 側より厳しく、欠落属性が制約対象
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 全入力列挙による判別テーブル（成功） — [出典](alpacahack-daily/camelid-match.md)
+
+秘密ビットと乱数シフトの全組み合わせを列挙し、出力から秘密関数値が一意に決まるかを確認してテーブル化する。
+
+- 適用条件: 乱数空間が小さく出力が観測可能
+- 根拠: official verdict: correct (verified solve recorded in the source run)
 
 ## forensics
 
@@ -368,6 +480,174 @@ reboot(2) は magic1/magic2 が正しく cmd=POWER_OFF のとき停止する。m
 
 - 適用条件: eval ベースの jail で括弧が除去/禁止されている。モジュール内に Python 製クラスが到達可能
 
+### 1文字コマンド名で正常終了する実行ファイルを探す（成功） — [出典](alpacahack-daily/only-one.md)
+
+入力長が極端に制限され、引数なしでコマンドを実行して終了コードだけを見るサービスでは、PATH 上の短い実行ファイル名（procps の w など）を列挙し、引数なしで0を返すものを選ぶ。
+
+- 適用条件: シェルを通さず、入力をそのままコマンド名として実行し、成功判定だけを行う
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Unicode コードポイントの隣接文字を計算する（成功） — [出典](alpacahack-daily/alpaca-plus-plus.md)
+
+文字の前後を問う問題は ord() でコードポイントを取り、±1 して chr() で戻せば確実に求まる。
+
+- 適用条件: Unicode 上の順序を問う問題
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### bash 算術評価の配列添字経由コマンド実行（成功） — [出典](alpacahack-daily/do-the-math.md)
+
+bash の算術文脈 ([[ -eq ]]、$(( ))、let、declare -i) は変数の値を算術式として再評価する。`a[$(cmd)]` を渡すと添字評価でコマンド置換が実行される。出力は stderr など、ソケットに繋がった fd に向ける。
+
+- 適用条件: 攻撃者の入力が bash の算術比較・算術展開に入り、数値検証がないこと。bash (dash ではない) で動いていること。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### /proc/<pid>/fd から削除済みファイルを復元する（成功） — [出典](alpacahack-daily/permission-denied-3.md)
+
+unlink されたファイルも、開いている fd があれば /proc/<pid>/fd/<n> 経由で読める。readlink の結果が `(deleted)` を含む fd を探して cat する。bash が実行中スクリプトを開いたまま保持する性質と組み合わせると、削除されたスクリプト本体を回収できる。
+
+- 適用条件: 対象プロセスの /proc/<pid>/fd を読める権限 (同一ユーザーか root) があり、秘密を含むファイルを誰かがまだ開いていること。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### find() の -1 を負インデックスとして悪用する（成功） — [出典](alpacahack-daily/vending-machine.md)
+
+Python の str.find 等は未検出時に -1 を返す。その値を検査せず pop/添字に使うと末尾要素にアクセスする。対象の在庫や候補を使い切って find を失敗させ、末尾に置かれた本来アクセスできない要素を取り出す。
+
+- 適用条件: find の戻り値が -1 チェックなしでインデックスに使われ、末尾に価値のある要素があり、入力を繰り返して find を失敗させられること。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### compose 内部ネットワークの隣接サービス探索（成功） — [出典](alpacahack-daily/hidden-service.md)
+
+shell を取ったコンテナから自 IP のサブネットを並列で TCP 走査し、外部に公開されていない兄弟サービスを見つける。同じイメージなら同じポート・同じプロトコルで待ち受けているとみなし、接続して環境変数やファイルを読む。
+
+- 適用条件: コンテナ内で任意コマンドを実行でき、目的のサービスが同じ Docker ネットワークに居て、ネットワーク分離がないこと。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### help() の対話モードで短い eval 制限を抜ける（成功） — [出典](alpacahack-daily/super-short-python-golf.md)
+
+文字数制限の厳しい Python eval では `help()` (6 文字) で pydoc の対話ヘルプを起動する。以降の入力は jail の制限を受けない。モジュール名 `__main__` を入力すると DATA 節にグローバル変数の値が表示され、秘密値を読める。
+
+- 適用条件: eval の入力長がおよそ 6 文字以上許され、help が builtins から消されておらず、stdin/stdout が利用者に繋がっていること。秘密がモジュールのグローバル変数にあること。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### PYTHONOPTIMIZE で assert ベースの検査を無効化する（成功） — [出典](alpacahack-daily/python-impossible.md)
+
+Python の assert は -O または環境変数 PYTHONOPTIMIZE が空でないときに除去される。子 Python プロセスの環境変数を制御できる場合、PYTHONOPTIMIZE=1 を設定して assert による到達不能条件を素通りさせる。
+
+- 適用条件: 攻撃者が Python 子プロセスの環境変数を 1 つ以上設定でき、検査が assert 文で実装されていること。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### os.path.join の絶対パスによる基底ディレクトリ無効化（成功） — [出典](alpacahack-daily/catrunner.md)
+
+Python の os.path.join(base, x) は x が絶対パスなら base を破棄する。`..` のみを禁止するフィルタは絶対パス入力で回避でき、任意の絶対パスのファイルにアクセスできる。
+
+- 適用条件: ユーザー入力が os.path.join の 2 番目以降の引数にそのまま入り、絶対パスの検査や realpath による基底チェックがないこと。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### pthファイルによる起動時コード実行の検出（成功） — [出典](alpacahack-daily/litealpaca.md)
+
+site処理で実行される .pth の import 行を確認し、埋め込みペイロードを復号して挙動を特定する
+
+- 適用条件: wheelやsite-packagesに.pthが含まれる場合
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### base64埋め込みペイロードの静的復号（成功） — [出典](alpacahack-daily/litealpaca.md)
+
+exec(b64decode(...)) 形式の文字列を実行せずに抽出・復号して平文の処理を読む
+
+- 適用条件: ペイロードが文字列リテラルとして埋め込まれている場合
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 1文字コマンド注入でのsource利用によるファイル内容のエラー出力（成功） — [出典](alpacahack-daily/1.md)
+
+入力1文字のみが実行コマンドの先頭に入る場合、'.' を使い対象ファイルを source させると内容がコマンド扱いされ、not found エラーとして読み取れる。
+
+- 適用条件: os.system 等でユーザー入力の一部が未サニタイズでシェルに渡され、入力長が1文字に制限されている。stderr が応答に返る。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 出力が返らない場合の単一記号コマンド候補の検討（成功） — [出典](alpacahack-daily/1.md)
+
+'!' や '*' 等の記号を先頭に置いた場合の挙動を比較し、読み取りに使えるシェル組み込みを絞り込む。
+
+- 適用条件: 入力長が極端に短い shell 注入問題。サンドボックスでの動作確認が可能。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### ハイフン始まりのファイル名をパス指定で読む（成功） — [出典](alpacahack-daily/strange-filename.md)
+
+`-` や `-x` という名前のファイルは、多くのコマンドで標準入力やオプションと解釈される。`./-` のように相対パスで書くか `--` で引数を区切ると、ファイルとして扱わせられる。
+
+- 適用条件: 引数1つを渡せるコマンド実行で、対象ファイル名がハイフンで始まる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### IEEE 754 NaN ビットパターンの構築（成功） — [出典](alpacahack-daily/is-nan.md)
+
+整数入力を bit 単位で double に再解釈する場合、指数部を全1（0x7ff/0xfff）、仮数部を非ゼロにすると NaN になる。
+
+- 適用条件: 入力が整数として解析され、memcpy 等で浮動小数点として再解釈され、isnan 等で判定される場合
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 文字列制約と数値制約の同時充足（成功） — [出典](alpacahack-daily/is-nan.md)
+
+部分文字列の要求を満たしつつ数値上の性質を満たすため、上位ビットを固定し残りの桁に要求文字列を埋める。
+
+- 適用条件: 固定長の16進入力に部分一致条件と数値条件が同時に課される場合
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 画像マジックを Python 識別子にするポリグロット（成功） — [出典](alpacahack-daily/image-python.md)
+
+GIF89a など ASCII の先頭マジックを代入文の左辺にし、残りのヘッダを末尾コメントに隠して file の MIME 判定と Python 構文の両方を満たす。
+
+- 適用条件: file --mime-type で image/* を判定し、その後 exec() や eval() に渡す jail。NUL と非 ASCII バイトが使えない。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### BMP ヘッダの制約確認（成功） — [出典](alpacahack-daily/image-python.md)
+
+BMP は DIB ヘッダサイズの上位バイトに NUL が必要で、NUL 禁止の Python ソースには使えないと確認した。
+
+- 適用条件: 同種の jail で画像形式を選ぶ際に、必須フィールドの NUL 有無を先に確認する。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### ゾーン転送 (AXFR) によるレコード列挙（成功） — [出典](alpacahack-daily/unrevealed-txt.md)
+
+権威 DNS の allow-transfer が any の場合、AXFR で全レコードを取得し、ランダム名の TXT も発見できる。
+
+- 適用条件: 対象ゾーンへの AXFR が任意クライアントに許可されており、TCP 53 に到達できる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### shlex 分割された引数の dig への注入（成功） — [出典](alpacahack-daily/unrevealed-txt.md)
+
+入力を shlex.split して外部コマンドに渡す場合、クエリ名やオプションを差し込んでコマンドの挙動を変えられる。
+
+- 適用条件: 入力が shlex で分割され、コマンドの引数として連結されている
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 監査フック付き Python サンドボックスの既存 fd 読み出し（成功） — [出典](alpacahack-daily/unheard.md)
+
+sys.addaudithook で制限された Python 環境でも、フック設定前に開いた fd は os.read で読める。モジュールは sys.modules 経由で取得する。
+
+- 適用条件: 入力を exec/compile 相当で実行でき、秘密ファイルが監査フック設定前に fd として開かれている場合
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### del で隠した名前は sys.modules から再取得可能（成功） — [出典](alpacahack-daily/unheard.md)
+
+del os は名前空間からの削除にすぎず、sys.modules['os'] から同じモジュールに到達できる。
+
+- 適用条件: sys や __builtins__ など、モジュールへの参照経路が残っている場合
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 作成直後の権限変更窓を狙う TOCTOU（成功） — [出典](alpacahack-daily/permission-denied.md)
+
+root が作成してから chmod するファイルを、作成直後の窓で別権限プロセスが open して fd を保持し、後の権限変更後も読む。
+
+- 適用条件: root が秘密ファイルを作成後に chmod する。攻撃者が別権限のバックグラウンドプロセスを残せる。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 書き込み可能ディレクトリ内の特権スクリプトを差し替える（成功） — [出典](alpacahack-daily/permission-denied-2.md)
+
+root が接続やジョブごとにスクリプトを実行し、そのスクリプトが低権限ユーザー所有のディレクトリにある場合、ファイル自体が読めなくても rename して同名の自作スクリプトを置ける。次回の実行で root 権限のコマンドが動く。
+
+- 適用条件: 特権プロセスが繰り返し同じパスのスクリプトを実行し、その親ディレクトリに低権限ユーザーが書き込める（sticky bit なし）
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
 ## pwn
 
 ### printf leak -> libc base -> environ for stack secrets（成功） — [出典](alpacahack-daily/what-is-my-p-what-is-my-pointer-2.md)
@@ -393,6 +673,76 @@ If the program lets you set the FS base (arch_prctl ARCH_SET_FS) before a canari
 glibc derives __stack_chk_guard from the 8 bytes at the AT_RANDOM auxiliary vector (with the least-significant byte forced to 0x00). If the program exposes getauxval(type) and lets you read memory at the returned pointer, query AT_RANDOM (25), read its 16 bytes, and the canary is bytes[0:8] with byte0 zeroed. Then overflow past the known canary to ret2win.
 
 - 適用条件: A primitive that returns getauxval(user_type) and reads memory at that address, plus a canaried stack overflow and a win gadget.
+
+### 境界チェックのない関数ポインタ配列 index で saved RIP を呼び出させる（成功） — [出典](alpacahack-daily/func-array.md)
+
+スタック上の関数ポインタ配列を未検証 index で読み出して call する実装では、配列先頭から saved RIP までの距離 (8 バイト単位) を index に指定すると、呼び出し元の戻り先アドレスを関数として呼べる。戻り先の直後に win 相当の呼び出しがある構造なら、それだけで目的コードに到達する。
+
+- 適用条件: 関数ポインタ配列がスタック上にあり index の上限チェックがない。rbp 相対オフセットが disassembly で読める。戻り先や近傍のスタック値に有用なコードアドレスがある (non-PIE なら確実)。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### signed index の上限のみの検査を負数と乗算 wrap で回避し saved RIP を書き換える（成功） — [出典](alpacahack-daily/bounds-checking.md)
+
+`if (index >= N)` だけで検査される 64bit signed index は負数を通す。さらに idx*8 が 64bit で wrap することを使い、idx = k - 2^61 とすれば実効オフセット k*8 を任意に作れる。rbp 相対の store なら saved RIP (rbp+8) を狙い撃ちでき、canary 位置を避ければ検出されない。
+
+- 適用条件: 配列書き込みの index が signed 64bit で、下限チェックがない。store 命令の rbp 相対変位が disassembly で分かる。書き込む値 (win アドレスなど) が既知 (non-PIE 等)。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### ret2win で関数プロローグを飛ばしてスタックアラインメントを保つ（成功） — [出典](alpacahack-daily/bounds-checking.md)
+
+saved RIP を win 先頭に書き換えると rsp の 16 バイトアラインメントがずれ、libc 内の movaps などでクラッシュすることがある。endbr64 と push rbp を飛ばした win+5 (または ret ガジェットを挟む) で回避できる。
+
+- 適用条件: 戻りアドレスを関数先頭に直接書き換える exploit で、呼び先が libc 関数を呼ぶ。x86-64 SysV ABI。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### RELRO の保護範囲がページ単位で切り捨てられる点を突いた GOT overwrite（成功） — [出典](alpacahack-daily/please-link-this.md)
+
+PT_GNU_RELRO の読み取り専用化はページ単位で行われるため、.got.plt の末尾がページ境界を越えている場合、そのページに載った GOT エントリは Full RELRO でも書き込み可能のまま残る。セクションヘッダと RELRO セグメント範囲を比較して書ける GOT を特定し、system@plt などに向ける。
+
+- 適用条件: 任意または相対の書き込みプリミティブがある。no-PIE または GOT アドレスが既知。.got.plt が RELRO 範囲の終端ページをはみ出している。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 負の配列 index による固定アドレスへの相対書き込み（成功） — [出典](alpacahack-daily/please-link-this.md)
+
+上限だけを検査する signed index の配列書き込みは、配列より前のグローバル (GOT 等) への書き込みになる。(target - base)/要素サイズ で index を計算する。
+
+- 適用条件: 配列がグローバル/固定アドレスにあり index の下限チェックがない。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### スタックの dangling pointer を後続関数の入力バッファで上書きして比較を一致させる（成功） — [出典](alpacahack-daily/login-bonus-3.md)
+
+関数がローカル配列のアドレスを返すと、その領域は次に呼ばれる関数のローカル変数と重なる。後続関数の入力バッファが重なる場合、入力の一部が「比較対象の秘密値」になるため、入力先頭と重なり位置に同じ文字列を置けば比較を自由に成立させられる。重なりオフセットは disassembly のフレームサイズか、sandbox での総当たりで求める。
+
+- 適用条件: use-after-return になる dangling stack pointer があり、それが後続関数のユーザー入力バッファと重なる。入力が NUL を含められる (read ベース等)。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### argv[0] 上書きによる任意アドレス文字列リーク（成功） — [出典](alpacahack-daily/login-bonus-2.md)
+
+スタックオーバーフローで argv[0] ポインタを目的の文字列アドレスに書き換え、progname を表示する処理や stack smashing ハンドラ経由で内容を出力させる。
+
+- 適用条件: 無制限の入力でスタック上位の argv 配列まで届き、対象アドレスが既知(非PIE)で、argv[0] が出力される。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### seccomp制限下のORWシェルコード（成功） — [出典](alpacahack-daily/pacapaca-sc.md)
+
+open/openat/read/writeのみ許可されたsandboxでファイルを読み出して標準出力へ書く。
+
+- 適用条件: 任意シェルコード実行可能、flagのパスが既知、openatまたはopenが許可されている
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 未初期化スタック配列の境界外読み出しによる残留秘密の回収（成功） — [出典](alpacahack-daily/erased-secret.md)
+
+添字の境界チェックがない読み出し機能で、未初期化配列の周辺にあるスタック残留値を走査し、既知のハッシュに一致する窓を探す。
+
+- 適用条件: 未初期化ローカル配列を添字で読めること。秘密がスタック上の残留コピーとして残ること。目標ハッシュが既知であること。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### size_t の2^64ラップによる負方向オフセット指定（成功） — [出典](alpacahack-daily/erased-secret.md)
+
+符号なし添字に 2^64-k を渡して、配列の手前（低アドレス）側の残留データを読む。
+
+- 適用条件: 添字が符号なし型で、境界チェックが無いこと。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
 
 ## rev
 
@@ -467,3 +817,159 @@ Load the pyc with marshal under the matching Python version, disassemble with di
 fsin は |x|>=2^63 の引数を変更せず返すため、大きな有限値で libm の sin と大きく乖離する
 
 - 適用条件: fsin と sin の結果を比較するプログラムが大きな有限 double を受け付ける
+
+### 入力非依存の LFSR キーストリームを再現して XOR 比較を逆算する（成功） — [出典](alpacahack-daily/mirage.md)
+
+フラグ検査が「入力 ^ PRNG/LFSR 出力 == 定数配列」で、PRNG の状態が入力に依存しない場合、PRNG を同じ seed・taps・更新順で再実装し定数配列と XOR すれば正解入力が得られる。マスク (下位 7bit など) と step のタイミングをソース通りに合わせる。
+
+- 適用条件: 検査ロジックのソースまたは disassembly が読める。キーストリームが固定 seed で入力に依存しない。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 線形な行列演算によるフラグ検査を有理数の逆行列で厳密に解く（成功） — [出典](alpacahack-daily/conquer-ultimate-device-abyss.md)
+
+検査が 入力行列 A に対する a*(A·B) + b*C == 目標 の形なら、(目標 - b*C)/a を求めて B の逆行列を掛ければ A が得られる。浮動小数ではなく Fraction で Gauss-Jordan を行い、解が整数であることを確認してから元のバイト表現 (int32 LE 等) に戻す。
+
+- 適用条件: 検査処理が線形 (行列積・加算・定数倍) で、定数行列が正則。ソースまたは定数が抽出できる。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### .NET IL の静的配列を PE から直接抽出して単一バイト XOR を戻す（成功） — [出典](alpacahack-daily/alpaca-form-alpacaform.md)
+
+.NET アセンブリの定数配列は InitializeArray 用のフィールド RVA データとして .text に埋め込まれる。検査メソッドの IL から比較式 (input[i] ^ k == data[i] など) と配列のフィールドを特定し、RVA をファイルオフセットに変換して生バイトを読み、逆演算で正解入力を復元する。
+
+- 適用条件: .NET アセンブリで検査が単純な可逆演算。デコンパイラがなくても IL と PE ヘッダが読める。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### IPv6 文字列配列から元バイナリを復元（成功） — [出典](alpacahack-daily/flag-obfuscation.md)
+
+inet_ntop で 16B ごとに文字列化された配列を ipaddress の packed で連結して元ファイルに戻す。
+
+- 適用条件: 難読化が可逆な固定長エンコードであること。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### imm64 の mov 列から埋め込み文字列を回収（成功） — [出典](alpacahack-daily/flag-obfuscation.md)
+
+コンパイラが短い定数文字列を mov imm64 で積むため、strings の断片とスタックオフセットの連続性から全体を復元する。
+
+- 適用条件: 比較対象が定数としてコードに埋め込まれていること。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+## web
+
+### 非再帰的な "../" 除去フィルタの重ね書きによる回避（成功） — [出典](alpacahack-daily/alpaca-rangers-2.md)
+
+"../" を一度だけ置換除去するフィルタに対し "....//" を送ると、除去後に "../" が再生成されディレクトリトラバーサルが成立する。
+
+- 適用条件: パス文字列から "../" を str.replace などで1パスだけ除去し、その後ベースディレクトリと連結してファイルを開く実装。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### ログイン成否を oracle とした SQLite boolean blind SQLi（成功） — [出典](alpacahack-daily/secret-table-2.md)
+
+注入可能な認証クエリに AND (条件) を付加し、成功/失敗の応答差で真偽を得る。length と unicode(substr()) の二分探索で任意のサブクエリ結果を抽出する。
+
+- 適用条件: 文字列連結で組んだ SQL に注入でき、クエリ結果の有無が応答の違いとして観測できること。DB が SQLite。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### sqlite_master による未知テーブル名の特定と select * スカラサブクエリ（成功） — [出典](alpacahack-daily/secret-table-2.md)
+
+テーブル名がランダム化されていても sqlite_master を LIKE で検索して名前を得る。1列テーブルなら (select * from t) をスカラ値として扱い列名を知らずに値を読める。
+
+- 適用条件: SQLite で任意サブクエリが評価でき、対象テーブルが単一列で構成されていること。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### curl SSRF で sftp:// を使い内部 SSH サーバのファイルを読む（成功） — [出典](alpacahack-daily/curl-as-a-service.md)
+
+URL を curl に渡すサービスで sftp://user:pass@host/ を指定し、内部 sshd のディレクトリ一覧とファイル内容を取得する。末尾スラッシュ付き URL で一覧が得られる。
+
+- 適用条件: curl がユーザ指定 URL を制限なく処理し、libssh2 等で SFTP 対応ビルドであること。内部 SSH の認証情報が判明し、ホスト鍵検証が無効（--insecure 等）か通ること。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### curl SSRF で gopher:// を使い内部 TCP サービスへ任意データを送る（成功） — [出典](alpacahack-daily/curl-as-a-service-2.md)
+
+gopher://host:port/_<URLエンコードしたデータ> で、HTTP ヘッダなしに任意のバイト列（改行含む）を内部の生 TCP サービスへ送信し応答を受け取る。
+
+- 適用条件: curl 等の gopher 対応クライアントにユーザ指定 URL が渡る SSRF があり、到達先が行ベースなど HTTP 以外のテキストプロトコルであること。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### User-Agent 判定によるコンテンツ制御のヘッダ偽装回避（成功） — [出典](alpacahack-daily/flag-for-switch.md)
+
+サーバが User-Agent の部分一致で表示内容を切り替える場合、該当文字列を含む User-Agent ヘッダを送れば制限付きコンテンツを取得できる。
+
+- 適用条件: アクセス制御やコンテンツ出し分けが User-Agent などクライアント申告ヘッダのみに依存していること。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 同名パラメータ配列化による length 検査の型混乱回避（成功） — [出典](alpacahack-daily/kakuzuke.md)
+
+Express の urlencoded/qs パーサで同じキーを複数回送ると値が配列になる。文字列長を想定した length 検査が要素数比較となり、長い値を素通しできる。
+
+- 適用条件: 入力の型を検証せず .length などで文字列長制限をかけている Node.js/Express アプリ。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 配列のテンプレート文字列化と path.join 正規化によるパストラバーサル（成功） — [出典](alpacahack-daily/kakuzuke.md)
+
+配列はテンプレート文字列内で "," 連結される。要素に "/../.." を含めると path.join が字句的に正規化し、ベースディレクトリ外のファイルを指すパスになる。
+
+- 適用条件: ユーザ入力を path.join/テンプレート文字列でパスに組み込み、sendFile などでファイルを返す実装。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### JS ビット演算の32bit切り詰めを再現した HOTP/TOTP コード生成（成功） — [出典](alpacahack-daily/time-travelers-otp.md)
+
+JavaScript で 64bit カウンタを & やシフトで分割すると32bit整数化により上位語が0・下位語が mod 2^32 になる。サーバ実装の癖を再現してカウンタを組み、一致するワンタイムコードを計算する。
+
+- 適用条件: サーバの OTP 実装が JS のビット演算でカウンタを分割しており、カウンタ値が 2^32 を超える（時刻が極端に未来など）こと。secret が判明していること。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 同一 secret を共有する別インスタンスからの OTP secret 取得と HTTP Date ヘッダによる時刻同期（成功） — [出典](alpacahack-daily/time-travelers-otp.md)
+
+secret が共通の別インスタンスの setup 情報から OTP secret を得る。標的サーバの時刻はエラー応答も含む Date ヘッダで取得し、その時刻でコードを生成する。
+
+- 適用条件: 複数インスタンスが同じ秘密値から OTP secret を導出し、いずれかで secret が露出していること。標的の時刻がずれている場合。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### PHP numeric string loose comparison（成功） — [出典](alpacahack-daily/impossible-puzzle.md)
+
+数値文字列同士の == は数値比較になるため、表記が異なる同値の文字列(1e1と10など)で等価判定を通せる。
+
+- 適用条件: サーバがPHPで == を用いて文字列を比較している
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Flask session cookie の平文デコード（成功） — [出典](alpacahack-daily/message-for-you.md)
+
+署名のみの Flask セッション cookie を base64url+zlib でデコードして機密値を読む
+
+- 適用条件: 秘密情報が session に格納されている
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Raw socket でHTTP応答の余剰ボディを読む（成功） — [出典](alpacahack-daily/no-content.md)
+
+ヘッダと実ボディ長が食い違う応答は生TCPで全バイトを読む。
+
+- 適用条件: サーバがContent-Length/204後に追加データを書く
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### フレームワーク既定パーサのエラーを誘発（成功） — [出典](alpacahack-daily/panic.md)
+
+ルートが単純でも、ボディパーサの失敗はグローバルエラーハンドラに到達する。不正JSONや未対応Content-Typeで誘発する。
+
+- 適用条件: エラーハンドラが機密を応答に含める
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### multipart full_path traversal による Web シェル配置（成功） — [出典](alpacahack-daily/rate-my-alpaca.md)
+
+アップロード名の ../ で実行可能ディレクトリへ書き込む
+
+- 適用条件: サーバがfull_pathやfilenameをそのままパスに結合する
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Screenshot service local file read via iframe（成功） — [出典](alpacahack-daily/html2png.md)
+
+スクリーンショットを返すヘッドレスブラウザにfile:// iframeを埋め込み、ディレクトリ一覧やファイル内容を画像として取得する
+
+- 適用条件: ユーザHTMLがfile://で開かれ、画像が応答として返る
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### MongoDB operator injection via JSON body（成功） — [出典](alpacahack-daily/one-more-login-challenge.md)
+
+文字列を想定するフィールドに {"$ne":..} / {"$regex":..} を渡し認証回避・値の blind 抽出を行う。
+
+- 適用条件: 入力が型検証なしでクエリに渡り、JSON ボディが解釈される。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
