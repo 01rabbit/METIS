@@ -1,6 +1,6 @@
 # 手法ナレッジ（MUNIN）
 
-150 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
+161 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
 
 ## crypto
 
@@ -252,6 +252,13 @@ E(x)=L(x) xor c の形なら E(0) で c を取り、L の逆で復号できる�
 秘密ビットと乱数シフトの全組み合わせを列挙し、出力から秘密関数値が一意に決まるかを確認してテーブル化する。
 
 - 適用条件: 乱数空間が小さく出力が観測可能
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 周期平文をずらしたブロックで1バイトずつ復元（成功） — [出典](alpacahack-daily/aesaesaesaesaesaes.md)
+
+周期とブロック長が互いに素だと全オフセットのブロックが現れ、既知接頭辞を1バイトずつ伸ばせる。
+
+- 適用条件: 平文が既知接頭辞付きの繰り返し
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
 ## forensics
@@ -662,6 +669,41 @@ root が接続やジョブごとにスクリプトを実行し、そのスクリ
 - 適用条件: 特権プロセスが繰り返し同じパスのスクリプトを実行し、その親ディレクトリに低権限ユーザーが書き込める（sticky bit なし）
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
+### 説明文の特徴語から候補を照合する知識問題（成功） — [出典](alpacahack-daily/alpaca-day-día-nacional-de-la-alpaca.md)
+
+問題文の特徴記述を、候補の既知の特徴と照合して答えを選び、指定の形式で整形する
+
+- 適用条件: 答えが一般知識で決まり、外部アクセスやファイル解析が不要な Welcome 級の問題
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### pty 経由のサービスに Ctrl-C を送って子プロセスの sleep だけを止める（成功） — [出典](alpacahack-daily/long-long-flag-printer-2026.md)
+
+socat の pty,ctty で動くサービスに 0x03 を送ると、端末の INTR で前面プロセスグループに SIGINT が届く。親が os.system()/system() で子を待っている間は親が SIGINT を無視するので、子（sleep 等の長い待ち）だけが終わり処理が先へ進む。親が system() の外にいる瞬間に送ると親ごと終わるため、出力が止まってから少し待って送る。
+
+- 適用条件: サービスが pty を制御端末として起動されている（socat pty,ctty,setsid など）。長い待ちが外部コマンド（system/subprocess）で実装されている
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 端末のエコー設定と長さの制約で、受信データ中の制御文字表記が本物か判定する（成功） — [出典](alpacahack-daily/long-long-flag-printer-2026.md)
+
+受信データに `^C` のような表記が混じっても、すぐにエコーとして除去しない。pty の echo 設定（echo=0 ならエコーは出ない）と、既知の長さ制約（assert len(flag)==N など）を照合すると、送った入力のエコーか本物の出力かを判定できる。
+
+- 適用条件: pty 経由のサービスに制御文字を送っている。出力の長さや形式に既知の制約がある
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### eval の計算時間で1回あたり複数ビットを読み出す（成功） — [出典](alpacahack-daily/true-or-false-2.md)
+
+真偽値しか返らない eval オラクルでも、秘密の一部 c に依存して計算量が変わる式（例: 3**(w(c)*K)*0）を混ぜると、応答時間から c を読める。真偽値の1ビットと合わせ、1回の問い合わせで3ビット以上得られる。基準（c=0）と最上段（c=max）を実測して正規化し、境界に近い値は予備の問い合わせで直接確かめる。
+
+- 適用条件: 評価式を自由に組め、べき乗など入力依存で重い計算が書ける。応答時間を測れ、問い合わせ回数が出力だけでは足りない
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Karatsuba の n^1.585 を多項式で打ち消して時間段階を等間隔にする（成功） — [出典](alpacahack-daily/true-or-false-2.md)
+
+多倍長のべき乗の時間は指数の約1.585乗で伸びるため、そのままでは段階の間隔が不均一になる。小さな整数 c に対し、w(c) ≈ (c/max)^(1/1.585) を整数係数の多項式で表して指数にすると、時間が c にほぼ比例する。四則演算しか使えない式でも書ける。
+
+- 適用条件: 時間差の情報路で多段階の値を読みたい。指数を任意の多項式で組める
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
 ## pwn
 
 ### printf leak -> libc base -> environ for stack secrets（成功） — [出典](alpacahack-daily/what-is-my-p-what-is-my-pointer-2.md)
@@ -867,6 +909,20 @@ inet_ntop で 16B ごとに文字列化された配列を ipaddress の packed �
 - 適用条件: 比較対象が定数としてコードに埋め込まれていること。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
+### 漏えいした co_code を同一バージョンの dis で逆アセンブルし検査を逆算（成功） — [出典](alpacahack-daily/greetings-i18n-2.md)
+
+リモートの関数から co_code・co_consts・co_names を読み出せる場合、手元の同一マイナーバージョンの Python で code.replace(...) に詰めて dis.dis する。実行せずに検査ロジックを読み、線形・モジュラな検査なら逆関数で入力を求める。
+
+- 適用条件: 属性参照で関数の __code__ を読める（format string injection 等）。リモートの Python バージョンが分かる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Anti-disassembly 区間を生バイトから手復号（成功） — [出典](alpacahack-daily/wrong-instruction.md)
+
+命令の途中へのジャンプや戻りアドレス加算を相対オフセット計算で追い、実際の処理を再構成して定数テーブルから入力を逆算する。
+
+- 適用条件: 逆アセンブル結果が不自然で、小さな検証関数と定数テーブルがある。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
 ## web
 
 ### 非再帰的な "../" 除去フィルタの重ね書きによる回避（成功） — [出典](alpacahack-daily/alpaca-rangers-2.md)
@@ -986,4 +1042,25 @@ secret が共通の別インスタンスの setup 情報から OTP secret を得
 文字列を想定するフィールドに {"$ne":..} / {"$regex":..} を渡し認証回避・値の blind 抽出を行う。
 
 - 適用条件: 入力が型検証なしでクエリに渡り、JSON ボディが解釈される。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 複数注入点でテンプレートリテラルを跨いで JS 文字列を抜ける（成功） — [出典](alpacahack-daily/xwitter.md)
+
+一方の注入点で末尾の \ により閉じバッククォートを無効化し、後続コードを飲み込ませて他方の注入点のバッククォートで終了させる。
+
+- 適用条件: JS 内に生で埋め込まれる 2 つの値があり、片方が \ と ` を通す
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### uuid.Parse の緩い形式を使った任意文字注入（成功） — [出典](alpacahack-daily/xwitter.md)
+
+長さ 38 の入力は先頭と末尾の 1 文字が検証されず、パスパラメータ経由で任意文字を挿入できる。
+
+- 適用条件: Go google/uuid で Parse 後も元文字列をそのまま出力に使っている
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 外部受信なしで XSS の結果をアプリ内のカウンタにビット単位で書き出す（成功） — [出典](alpacahack-daily/xwitter.md)
+
+bot の cookie などを外部へ送れない場合、アプリに誰でも増やせて誰でも読めるカウンタ（Like 数など）があれば、それを書き出し先にする。秘密の各ビットに1つずつカウンタを割り当て、ビットが立っているときだけ1回増やす。bot の滞在時間が短いときは、値そのものを回数で表すより送信数が少なく済む。
+
+- 適用条件: XSS が bot の文脈で動く。外部への送信が禁止または不可能。アプリに公開で読み書きできる状態（カウンタ、投稿など）がある
 - 根拠: official verdict: correct (verified solve recorded in the source run)
