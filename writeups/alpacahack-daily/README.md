@@ -1,8 +1,8 @@
 # AlpacaHack Daily
 
 - 形式: jeopardy
-- 進捗: 88 / 88 問解決、235.5 点
-- WriteUP: 88 件
+- 進捗: 89 / 89 問解決、236.5 点
+- WriteUP: 89 件
 
 | # | 問題 | カテゴリ | 配点 | 状態 | WriteUP |
 | --- | --- | --- | --- | --- | --- |
@@ -36,6 +36,7 @@
 | flag-obfuscation | flag obfuscation | rev | 1 | 解決済み | [WriteUP](flag-obfuscation.md) |
 | fsbase-modification | fsbase modification | pwn | 1 | 解決済み | [WriteUP](fsbase-modif-fsbase-modification.md) |
 | func-array | func-array | pwn | 2.5 | 解決済み | [WriteUP](func-array.md) |
+| help1 | help1 | misc | 1 | 解決済み | [WriteUP](help1.md) |
 | hidden-service | hidden service | misc | 5 | 解決済み | [WriteUP](hidden-service.md) |
 | html2png | HTML2PNG | web | 1 | 解決済み | [WriteUP](html2png.md) |
 | i-cannot-decrypt-rsa | I cannot decrypt RSA | crypto | 5 | 解決済み | [WriteUP](i-cannot-decrypt-rsa.md) |
