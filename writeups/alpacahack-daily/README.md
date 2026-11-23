@@ -1,14 +1,16 @@
 # AlpacaHack Daily
 
 - 形式: jeopardy
-- 進捗: 89 / 89 問解決、236.5 点
-- WriteUP: 89 件
+- 進捗: 96 / 96 問解決、243.5 点
+- WriteUP: 96 件
 
 | # | 問題 | カテゴリ | 配点 | 状態 | WriteUP |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 1️⃣ | misc | 1 | 解決済み | [WriteUP](1.md) |
 | aes-is-dead | AES is dead | crypto | 1 | 解決済み | [WriteUP](aes-is-dead.md) |
+| aesaesaesaesaesaes | AESAESAESAESAESAES | crypto | 1 | 解決済み | [WriteUP](aesaesaesaesaesaes.md) |
 | almost-shared-prime | Almost Shared Prime | crypto | 1 | 解決済み | [WriteUP](almost-share-almost-shared-prime.md) |
+| alpaca-day | Día Nacional de la Alpaca | misc | 1 | 解決済み | [WriteUP](alpaca-day-día-nacional-de-la-alpaca.md) |
 | alpaca-form | AlpacaForm | rev | 4 | 解決済み | [WriteUP](alpaca-form-alpacaform.md) |
 | alpaca-plus-plus | Alpaca++ | misc | 1.5 | 解決済み | [WriteUP](alpaca-plus-plus.md) |
 | alpaca-rangers-2 | Alpaca Rangers 2 | web | 1 | 解決済み | [WriteUP](alpaca-rangers-2.md) |
@@ -36,6 +38,7 @@
 | flag-obfuscation | flag obfuscation | rev | 1 | 解決済み | [WriteUP](flag-obfuscation.md) |
 | fsbase-modification | fsbase modification | pwn | 1 | 解決済み | [WriteUP](fsbase-modif-fsbase-modification.md) |
 | func-array | func-array | pwn | 2.5 | 解決済み | [WriteUP](func-array.md) |
+| greetings-i18n-2 | Greetings i18n 2 | web | 1 | 解決済み | [WriteUP](greetings-i18n-2.md) |
 | help1 | help1 | misc | 1 | 解決済み | [WriteUP](help1.md) |
 | hidden-service | hidden service | misc | 5 | 解決済み | [WriteUP](hidden-service.md) |
 | html2png | HTML2PNG | web | 1 | 解決済み | [WriteUP](html2png.md) |
@@ -50,6 +53,7 @@
 | litealpaca | LiteAlpaca | misc | 1 | 解決済み | [WriteUP](litealpaca.md) |
 | login-bonus-2 | login-bonus-2 | pwn | 1 | 解決済み | [WriteUP](login-bonus-2.md) |
 | login-bonus-3 | login-bonus-3 | pwn | 6.5 | 解決済み | [WriteUP](login-bonus-3.md) |
+| long-long-flag-printer-2026 | Long Long Flag Printer 2026 | misc | 1 | 解決済み | [WriteUP](long-long-flag-printer-2026.md) |
 | message-for-you | Message For You | web | 1 | 解決済み | [WriteUP](message-for-you.md) |
 | mirage | Mirage | rev | 2.5 | 解決済み | [WriteUP](mirage.md) |
 | multi-xor | multi-xor | crypto | 1 | 解決済み | [WriteUP](multi-xor.md) |
@@ -83,6 +87,7 @@
 | the-3rd | The 3rd | crypto | 7.5 | 解決済み | [WriteUP](the-3rd-the-3rd.md) |
 | the-horn | The Horn | crypto | 1 | 解決済み | [WriteUP](the-horn.md) |
 | time-travelers-otp | Time Travelers' OTP | web | 4.5 | 解決済み | [WriteUP](time-travelers-otp.md) |
+| true-or-false-2 | True or False 2 | misc | 1 | 解決済み | [WriteUP](true-or-false-2.md) |
 | tsukemono-loader | Tsukemono Loader | misc | 1 | 解決済み | [WriteUP](tsukemono-lo-tsukemono-loader.md) |
 | typhoon-pythoon | typhoon-pythoon | rev | 4.5 | 解決済み | [WriteUP](typhoon-pyth-typhoon-pythoon.md) |
 | unheard | unheard | misc | 1 | 解決済み | [WriteUP](unheard.md) |
@@ -92,8 +97,10 @@
 | what-is-my-pointer-2 | what is my pointer 2 | pwn | 7 | 解決済み | [WriteUP](what-is-my-p-what-is-my-pointer-2.md) |
 | what-is-my-pointer-4 | what is my pointer 4 | pwn | 1 | 解決済み | [WriteUP](what-is-my-p-what-is-my-pointer-4.md) |
 | wither | wither | crypto | 1 | 解決済み | [WriteUP](wither.md) |
+| wrong-instruction | wrong instruction | rev | 1 | 解決済み | [WriteUP](wrong-instruction.md) |
 | x32-abi-flag-checker | x32 ABI flag checker | rev | 1 | 解決済み | [WriteUP](x32-abi-flag-x32-abi-flag-checker.md) |
+| xwitter | Xwitter | web | 1 | 解決済み | [WriteUP](xwitter.md) |
 | yell | YELL | crypto | 1 | 解決済み | [WriteUP](yell-yell.md) |
 | you-are-my-friend | You are my friend | crypto | 1 | 解決済み | [WriteUP](you-are-my-friend.md) |
 
-<sub>METIS — 更新: 2026-11-23 20:38 JST</sub>
+<sub>METIS — 更新: 2026-11-23 23:27 JST</sub>

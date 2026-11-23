@@ -18,8 +18,18 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "aesaesaesaesaesaes",
+   "writeup": "alpacahack-daily/aesaesaesaesaesaes.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "almost-share-almost-shared-prime",
    "writeup": "alpacahack-daily/almost-share-almost-shared-prime.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "alpaca-day-día-nacional-de-la-alpaca",
+   "writeup": "alpacahack-daily/alpaca-day-día-nacional-de-la-alpaca.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -158,6 +168,11 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "greetings-i18n-2",
+   "writeup": "alpacahack-daily/greetings-i18n-2.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "help1",
    "writeup": "alpacahack-daily/help1.md"
   },
@@ -225,6 +240,11 @@
    "ctf": "alpacahack-daily",
    "problem": "login-bonus-3",
    "writeup": "alpacahack-daily/login-bonus-3.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "long-long-flag-printer-2026",
+   "writeup": "alpacahack-daily/long-long-flag-printer-2026.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -393,6 +413,11 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "true-or-false-2",
+   "writeup": "alpacahack-daily/true-or-false-2.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "tsukemono-lo-tsukemono-loader",
    "writeup": "alpacahack-daily/tsukemono-lo-tsukemono-loader.md"
   },
@@ -438,8 +463,18 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "wrong-instruction",
+   "writeup": "alpacahack-daily/wrong-instruction.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "x32-abi-flag-x32-abi-flag-checker",
    "writeup": "alpacahack-daily/x32-abi-flag-x32-abi-flag-checker.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "xwitter",
+   "writeup": "alpacahack-daily/xwitter.md"
   },
   {
    "ctf": "alpacahack-daily",
