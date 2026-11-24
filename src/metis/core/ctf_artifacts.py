@@ -83,7 +83,16 @@ def inspect_file(root: Path, name: str, tool: str, options: dict | None = None,
         size = os.fstat(stream.fileno()).st_size
         if tool in {"text", "hex", "strings", "disassemble"}:
             offset = bounded_integer(options, "offset", 0, 0, size)
-            default_length = 1_048_576 if tool == "strings" else 16_384 if tool == "text" else 256
+            if tool == "disassemble" and "vaddr" in options:
+                stream.seek(0)
+                mapped = _elf_vaddr_to_offset(stream.read(min(size, MAX_ARTIFACT)),
+                                              bounded_integer(options, "vaddr", 0, 0, (1 << 64) - 1))
+                if mapped is None:
+                    raise ValueError("vaddr is not inside a loadable ELF segment")
+                options["offset"], options["address"] = mapped, options.pop("vaddr")
+                offset = mapped
+            default_length = (1_048_576 if tool == "strings" else 16_384 if tool == "text"
+                              else 4096 if tool == "disassemble" else 256)
             maximum = MAX_ARTIFACT if tool == "strings" else 4096 if tool == "hex" else 65_536
             length = bounded_integer(options, "length", default_length, 1, maximum)
             if tool == "disassemble" and "architecture" not in options:
@@ -91,6 +100,12 @@ def inspect_file(root: Path, name: str, tool: str, options: dict | None = None,
                 detected = elf_architecture(stream.read(20))
                 if detected is not None:
                     options["architecture"] = detected
+            if tool == "disassemble" and "address" not in options:
+                # Label instructions with their run-time address when the window maps into an
+                # ELF segment, so call/jump targets read correctly without manual rebasing.
+                stream.seek(0)
+                mapped_address = _elf_offset_to_vaddr(stream.read(min(size, MAX_ARTIFACT)), offset)
+                options["address"] = offset if mapped_address is None else mapped_address
             stream.seek(offset)
             data = stream.read(length)
             if tool == "strings":
@@ -106,6 +121,9 @@ def inspect_file(root: Path, name: str, tool: str, options: dict | None = None,
                     item["offset"] += offset
             elif tool == "disassemble":
                 result["file_offset"] = offset
+                consumed = result.pop("consumed_bytes", 0)
+                result["next_offset"] = offset + consumed
+                result["more_instructions"] = offset + consumed < size
             else:
                 result["offset"] = offset
             return result
@@ -331,15 +349,45 @@ def _disassemble(data: bytes, options: dict) -> dict:
     if architecture not in architectures:
         raise ValueError("unsupported disassembly architecture")
     offset = bounded_integer(options, "offset", 0, 0, len(data))
-    length = bounded_integer(options, "length", 256, 1, 65_536)
-    count = bounded_integer(options, "count", 64, 1, 1024)
+    length = bounded_integer(options, "length", 4096, 1, 65_536)
+    count = bounded_integer(options, "count", 200, 1, 1024)
     address = bounded_integer(options, "address", 0, 0, (1 << 64) - 1)
     decoder = capstone.Cs(*architectures[architecture])
+    decoded = list(decoder.disasm(data[offset:offset + length], address, count=count))
     instructions = [{"address": hex(instruction.address), "bytes": instruction.bytes.hex(),
                      "mnemonic": instruction.mnemonic, "operands": instruction.op_str}
-                    for instruction in decoder.disasm(data[offset:offset + length], address, count=count)]
-    return {"architecture": architecture, "file_offset": offset,
-            "instructions": instructions, "executed": False}
+                    for instruction in decoded]
+    consumed = (decoded[-1].address + decoded[-1].size - address) if decoded else 0
+    return {"architecture": architecture, "file_offset": offset, "instructions": instructions,
+            "consumed_bytes": consumed, "executed": False}
+
+
+def _elf_segments(data: bytes) -> list[tuple[int, int, int]]:
+    """(file offset, virtual address, file size) of PT_LOAD segments; empty if not a parsable ELF."""
+    if not data.startswith(b"\x7fELF"):
+        return []
+    from elftools.elf.elffile import ELFFile
+
+    try:
+        elf = ELFFile(io.BytesIO(data))
+        return [(segment["p_offset"], segment["p_vaddr"], segment["p_filesz"])
+                for segment in elf.iter_segments() if segment["p_type"] == "PT_LOAD"]
+    except (ELFError, ValueError, struct.error):
+        return []
+
+
+def _elf_offset_to_vaddr(data: bytes, offset: int) -> int | None:
+    for file_offset, vaddr, size in _elf_segments(data):
+        if file_offset <= offset < file_offset + size:
+            return vaddr + offset - file_offset
+    return None
+
+
+def _elf_vaddr_to_offset(data: bytes, address: int) -> int | None:
+    for file_offset, vaddr, size in _elf_segments(data):
+        if vaddr <= address < vaddr + size:
+            return file_offset + address - vaddr
+    return None
 
 
 def _image(data: bytes, tool: str, options: dict) -> dict:
@@ -396,7 +444,7 @@ def _pcapng_to_classic(data: bytes, maximum: int) -> tuple[bytes, bool]:
     linktype: int | None = None
     while cursor < len(data) and packets < maximum:
         blocks += 1
-        if blocks > 4096 or cursor + 12 > len(data):
+        if blocks > 131_072 or cursor + 12 > len(data):
             raise ValueError("PCAPNG block limit or truncated header")
         if data[cursor:cursor + 4] == b"\x0a\x0d\x0d\x0a":
             magic = data[cursor + 8:cursor + 12]
@@ -515,7 +563,7 @@ ALLOWED_OPTIONS: dict[str, set[str]] = {
     "overview": set(), "strings": {"minimum", "limit"},
     "text": {"offset", "length"},
     "hex": {"offset", "length"}, "elf": set(),
-    "disassemble": {"architecture", "offset", "length", "count", "address"},
+    "disassemble": {"architecture", "offset", "length", "count", "address", "vaddr"},
     "zip_list": set(), "zip_read": {"member", "max_bytes", "password"}, "gzip": {"max_bytes"},
     "image": set(), "image_lsb": {"channels", "bit", "max_bytes"}, "pcap": {"packets"},
     "pcap_streams": {"packets", "limit", "preview"},
@@ -736,11 +784,20 @@ def _tar(data: bytes, tool: str, options: dict) -> dict:
         return {"member": name, **byte_view(content), "extracted": False}
 
 
+# Fixed, absolute locations only (system and Homebrew); never resolved through PATH.
+PDFTOTEXT_PATHS = ("/usr/bin/pdftotext", "/opt/homebrew/bin/pdftotext", "/usr/local/bin/pdftotext")
+
+
 def _pdf_text(data: bytes, options: dict) -> dict:
     import resource
 
-    if not data.startswith(b"%PDF-") or not Path("/usr/bin/pdftotext").is_file():
-        raise ValueError("PDF and the optional system pdftotext helper are required")
+    helper = next((path for path in PDFTOTEXT_PATHS if Path(path).is_file()), None)
+    if not data.startswith(b"%PDF-"):
+        raise ValueError("pdf_text needs a PDF")
+    if helper is None:
+        raise ValueError("pdftotext is not installed on this host; run it inside the sandbox instead: "
+                         "`metis sandbox run RUN_ID ARTIFACT --mode script --interpreter sh` with a "
+                         "script calling `pdftotext -layout ./ARTIFACT -` (the image ships poppler-utils)")
     pages = bounded_integer(options, "pages", 5, 1, 20)
 
     def limits() -> None:
@@ -751,7 +808,7 @@ def _pdf_text(data: bytes, options: dict) -> dict:
         resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
 
     with tempfile.TemporaryFile() as output:
-        result = subprocess.run(["/usr/bin/pdftotext", "-f", "1", "-l", str(pages),
+        result = subprocess.run([helper, "-f", "1", "-l", str(pages),
                                  "-layout", "-", "-"], input=data, stdout=output,
                                 stderr=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"},
                                 preexec_fn=limits, timeout=5, check=False)
