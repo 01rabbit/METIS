@@ -305,6 +305,21 @@ def cancel_registered_worker(database: Path, run_id: str) -> dict[str, Any]:
     return result
 
 
+def clear_stale_worker(database: Path, run_id: str) -> None:
+    """Retry teardown of a worker a failed run left registered; callers hold run_lock (#162).
+
+    A failed cleanup keeps the worker row on purpose (its container may still run). The next
+    execution of the same run therefore retries the removal first, instead of failing on the
+    table's unique run_id. If absence still cannot be confirmed, it stops with the operator fix.
+    """
+    result = cancel_registered_worker(database, run_id)
+    if result["status"] in {"not_running", "confirmed"}:
+        return
+    raise ValueError("a previous sandbox worker for this run is still registered and its removal "
+                     f"could not be confirmed ({result.get('reason', 'unknown')}); "
+                     f"run `metis codex recover {run_id}` and retry")
+
+
 def engine_check(engine: str) -> tuple[bool, str | None]:
     """Return (reachable, reason). The reason explains a failure for diagnosis."""
     if engine not in {"docker", "podman"}:
@@ -644,6 +659,7 @@ class Sandbox:
                             or self.session.context(run_id)["status"] != RunStatus.EXECUTING.value):
                         return {"run_id": run_id, "mode": request.mode, "ok": False,
                                 "error": "cancelled before sandbox launch", "cancelled": True}
+                    clear_stale_worker(self.session.database, run_id)
                     with sqlite3.connect(self.session.database) as db:
                         db.execute("INSERT INTO sandbox_workers VALUES (?, ?, ?, ?)",
                                    (run_id, self.engine, name, time.time()))

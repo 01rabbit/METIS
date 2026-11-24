@@ -1012,3 +1012,23 @@ def test_build_records_image_capabilities(tmp_path, monkeypatch):
     monkeypatch.setattr(ctf_sandbox, "engine_check", lambda engine_name: (True, None))
     monkeypatch.setattr(ctf_sandbox, "image_present", lambda engine_name, image: True)
     assert ctf_sandbox.status(database)["capabilities"] == ["7z", "python3", "steghide", "x86_64:libstdc++.so.6"]
+
+
+def test_stale_worker_is_cleared_or_reported_before_a_new_run(tmp_path, monkeypatch):
+    """Issue #162: a worker row left by an unconfirmed cleanup must not break the next run."""
+    from metis.core import ctf_sandbox
+
+    database, run_id = _run(tmp_path)
+    configure(database, engine="docker", image=IMAGE, platform=None)
+    Sandbox(database)  # creates the table
+    with sqlite3.connect(database) as db:
+        db.execute("INSERT INTO sandbox_workers VALUES (?, ?, ?, ?)", (run_id, "docker", "metis-sandbox-old", 0.0))
+    monkeypatch.setattr(ctf_sandbox, "_remove_container",
+                        lambda engine, name: {"status": "unknown", "reason": "container absence could not be confirmed"})
+    with pytest.raises(ValueError, match=rf"still registered.*metis codex recover {run_id}"):
+        ctf_sandbox.clear_stale_worker(database, run_id)
+    monkeypatch.setattr(ctf_sandbox, "_remove_container", lambda engine, name: {"status": "confirmed"})
+    ctf_sandbox.clear_stale_worker(database, run_id)
+    with sqlite3.connect(database) as db:
+        assert db.execute("SELECT COUNT(*) FROM sandbox_workers WHERE run_id=?", (run_id,)).fetchone()[0] == 0
+    ctf_sandbox.clear_stale_worker(database, run_id)  # nothing registered: no-op
