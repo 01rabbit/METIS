@@ -32,6 +32,22 @@ def test_disassemble_pages_with_elf_addresses(tmp_path):
     assert inspect_file(tmp_path, "raw", "disassemble")["instructions"][0]["address"] == "0x0"
 
 
+def test_disassemble_address_alone_starts_at_that_address(tmp_path):
+    (tmp_path / "bin").write_bytes(_elf_with_load(b"\x90" * 300 + b"\xc3"))
+    by_address = inspect_file(tmp_path, "bin", "disassemble", {"address": 0x400078 + 300, "count": 1})
+    assert by_address["file_offset"] == 420 and by_address["instructions"][0]["mnemonic"] == "ret"
+    assert by_address["instructions"][0]["address"] == hex(0x400078 + 300)
+    with pytest.raises(ValueError, match="loadable ELF segment"):
+        inspect_file(tmp_path, "bin", "disassemble", {"address": 0x10})
+    # With an explicit offset, address only labels the window (unchanged behaviour).
+    labelled = inspect_file(tmp_path, "bin", "disassemble", {"offset": 120, "address": 0x1000, "count": 1})
+    assert labelled["file_offset"] == 120 and labelled["instructions"][0]["address"] == "0x1000"
+    # Raw blobs keep address as the label base for a window starting at offset 0.
+    (tmp_path / "raw").write_bytes(b"\x90\x90\xc3")
+    raw = inspect_file(tmp_path, "raw", "disassemble", {"address": 0x8000})
+    assert raw["file_offset"] == 0 and raw["instructions"][0]["address"] == "0x8000"
+
+
 def _pcapng(packets: int) -> bytes:
     def block(kind, body):
         length = 12 + len(body)
