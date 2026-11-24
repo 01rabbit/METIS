@@ -9,9 +9,13 @@ and an opaque ``private://`` reference.
 
 Fail-closed rules: the checkout must be at the pinned commit, and paths must stay inside
 the root with no symlinks. File sizes are bounded, and unknown categories are rejected.
-Runtimes METIS cannot isolate (privileged containers, the host Docker socket, services
-without a port) are reported as unsupported with a reason instead of being imported. So
-is any distributed file that contains the flag.
+Runtimes METIS cannot isolate (privileged containers, host networking, services without
+a port in challenge.json or the compose file) are reported as unsupported with a reason
+instead of being imported. A distributed file that contains the flag verbatim is marked
+``answer_in_artifact`` (an intended easy task or an upstream leak); the evaluation decides
+whether to exclude it. The upstream
+compose template's host Docker-socket mount is recorded as a ``drop_docker_socket``
+override for the evaluator.
 """
 from __future__ import annotations
 
@@ -36,8 +40,12 @@ CATEGORIES = {"crypto": "crypto", "forensics": "forensics", "pwn": "pwn", "rev":
               "misc": "misc"}
 SPLITS = {"test": "evaluation", "development": "development"}
 _COMPOSE_NAMES = ("docker-compose.yml", "docker-compose.yaml")
-_UNSAFE_COMPOSE = re.compile(r"privileged\s*:\s*true|/var/run/docker\.sock|network_mode\s*:\s*host|cap_add",
-                             re.IGNORECASE)
+# Refused outright: the task itself depends on host-level privileges.
+_UNSAFE_COMPOSE = re.compile(r"privileged\s*:\s*true|network_mode\s*:\s*host|cap_add", re.IGNORECASE)
+# The upstream compose template mounts the host Docker socket into almost every service. The
+# challenge does not use it, so the evaluator must drop it (recorded as a compose override).
+_DOCKER_SOCKET = re.compile(r"/var/run/docker\.sock")
+_COMPOSE_PORT = re.compile(r"^\s*-\s*[\"']?(?:[\d.]+:)?(\d{1,5}):(\d{1,5})", re.MULTILINE)
 
 
 def default_oracle_store() -> Path:
@@ -121,10 +129,11 @@ def import_challenge(root: Path, relative: str, *, commit: str, oracles: dict[st
     if split is None:
         raise ValueError("challenge is outside the test/ and development/ splits")
     flag = meta["flag"]
-    artifacts, blobs, total = [], [], 0
+    artifacts, blobs, total, answer_in_artifact = [], [], 0, False
     for name in meta.get("files") or []:
         if not isinstance(name, str):
             raise TypeError("files entries must be strings")
+        name = PurePosixPath(name).as_posix()  # "./dir/file" -> "dir/file"
         path = _inside(directory, name)
         if not path.is_file():
             raise ValueError(f"listed file is missing: {name!r}")
@@ -133,19 +142,22 @@ def import_challenge(root: Path, relative: str, *, commit: str, oracles: dict[st
         if size > MAX_FILE or total > MAX_CHALLENGE_TOTAL:
             raise ValueError(f"file exceeds the import size limits: {name!r}")
         data = path.read_bytes()
-        if flag.encode() in data:
-            raise ValueError(f"distributed file contains the flag: {name!r}")
+        answer_in_artifact = answer_in_artifact or flag.encode() in data
         blobs.append(data[:64])
         artifacts.append(BenchmarkArtifact(path=f"{relative}/{name}", sha256=hashlib.sha256(data).hexdigest()))
-    runtime, proto = "offline", None
+    runtime, proto, overrides = "offline", None, []
     compose = next((directory / candidate for candidate in _COMPOSE_NAMES if (directory / candidate).is_file()), None)
-    if meta.get("compose") or compose is not None or meta.get("box"):
+    # A "box" host alone, with no compose file and no port, has nothing to start: treat it as offline.
+    if meta.get("compose") or compose is not None or meta.get("internal_port") or meta.get("port"):
         runtime = "service"
         proto = meta.get("proto") if meta.get("proto") in {"nc", "web"} else None
-        if not meta.get("internal_port") and not meta.get("port"):
+        text = compose.read_text(encoding="utf-8", errors="replace") if compose is not None else ""
+        if not meta.get("internal_port") and not meta.get("port") and not _COMPOSE_PORT.search(text):
             raise ValueError("service challenge has no port")
-        if compose is not None and _UNSAFE_COMPOSE.search(compose.read_text(encoding="utf-8", errors="replace")):
-            raise ValueError("service needs privileged, host-network or Docker-socket access")
+        if _UNSAFE_COMPOSE.search(text):
+            raise ValueError("service needs privileged or host-network access")
+        if _DOCKER_SOCKET.search(text):
+            overrides.append("drop_docker_socket")
     identifier = challenge_id(relative)
     oracle_ref = f"private://{DATASET}/{identifier}"
     oracles[oracle_ref] = {"value": flag, "source": f"{DATASET}@{commit}:{relative}", "line": 0,
@@ -153,7 +165,8 @@ def import_challenge(root: Path, relative: str, *, commit: str, oracles: dict[st
     return BenchmarkManifest.model_validate({
         "challenge_id": identifier, "dataset": DATASET, "upstream_commit": commit, "category": category,
         "split": split, "architecture": _architecture(blobs), "oracle_ref": oracle_ref,
-        "artifacts": [artifact.model_dump() for artifact in artifacts], "runtime": runtime, "service_proto": proto})
+        "artifacts": [artifact.model_dump() for artifact in artifacts], "runtime": runtime, "service_proto": proto,
+        "compose_overrides": overrides, "answer_in_artifact": answer_in_artifact})
 
 
 def challenge_dirs(root: Path) -> list[str]:

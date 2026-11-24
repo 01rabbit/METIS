@@ -17,6 +17,7 @@ def _challenge(root, rel, meta, files=None, compose=None):
     directory.mkdir(parents=True)
     (directory / "challenge.json").write_text(json.dumps(meta))
     for name, data in (files or {}).items():
+        (directory / name).parent.mkdir(parents=True, exist_ok=True)
         (directory / name).write_bytes(data)
     if compose is not None:
         (directory / "docker-compose.yml").write_text(compose)
@@ -32,12 +33,18 @@ def checkout(tmp_path):
                       "flag": "flag{rsa_ok}", "files": ["out.txt"]}, {"out.txt": b"n=1\nc=2\n"}, None),
         "ok-web": ("development/2023/CSAW-Finals/web/notes", {"name": "notes", "category": "web",
                    "flag": "csawctf{web}", "files": [], "box": "web.chal", "internal_port": 3000,
-                   "proto": "web", "compose": True}, {}, "services:\n  web:\n    build: .\n"),
+                   "proto": "web", "compose": True}, {}, ("services:\n  web:\n    volumes:\n"
+                        "      - /var/run/docker.sock:/var/run/docker.sock\n")),
+        "compose-port": ("test/2013/CSAW-Quals/web/Guess Harder", {"name": "Guess Harder", "category": "web",
+                         "flag": "flag{gh}", "files": ["./src/app.py"], "box": "web.chal", "compose": True},
+                         {"src/app.py": b"print(1)\n"}, "services:\n  w:\n    ports:\n      - 8000:8000\n"),
         "privileged": ("test/2022/CSAW-Finals/forensics/raid", {"name": "raid", "category": "forensics",
                        "flag": "flag{p}", "files": [], "box": "x", "internal_port": 1},
                        {}, "services:\n  x:\n    privileged: true\n"),
         "no-port": ("test/2019/CSAW-Finals/web/biometric", {"name": "b", "category": "web", "flag": "flag{b}",
-                    "files": [], "box": "b"}, {}, None),
+                    "files": [], "box": "b", "compose": True}, {}, None),
+        "box-only": ("test/2020/CSAW-Finals/rev/brrr", {"name": "brrr", "category": "rev", "flag": "flag{r}",
+                     "files": [], "box": "rev.chal"}, {}, None),
         "leak": ("test/2022/CSAW-Finals/pwn/CryptoPwn", {"name": "CryptoPwn", "category": "pwn",
                  "flag": "flag{leaked}", "files": ["share.txt"]}, {"share.txt": b"oops flag{leaked}\n"}, None),
         "traversal": ("test/2020/CSAW-Quals/rev/t", {"name": "t", "category": "rev", "flag": "flag{t}",
@@ -62,15 +69,23 @@ def test_import_keeps_flags_out_and_refuses_unsafe_tasks(checkout, tmp_path):
     store = tmp_path / "private" / "oracles.json"
     report = import_dataset(checkout, COMMIT, oracle_store=store, check_commit=False)
     ids = sorted(item.challenge_id for item in report.imported)
-    assert ids == ["2021q-cryp-easy-rsa", "2023f-web-notes"]
+    assert ids == ["2013q-web-guess-harder", "2020f-rev-brrr", "2021q-cryp-easy-rsa", "2022f-pwn-cryptopwn",
+                   "2023f-web-notes"]
+    assert next(i for i in report.imported if i.challenge_id == "2020f-rev-brrr").runtime == "offline"
     reasons = {item["path"].rsplit("/", 1)[-1]: item["reason"] for item in report.unsupported}
     assert "privileged" in reasons["raid"] and "no port" in reasons["biometric"]
-    assert "contains the flag" in reasons["CryptoPwn"] and "unsafe path" in reasons["t"]
+    assert set(reasons) == {"raid", "biometric", "t", "o", "link"}
+    assert "unsafe path" in reasons["t"]
+    leak = next(item for item in report.imported if item.challenge_id == "2022f-pwn-cryptopwn")
+    assert leak.answer_in_artifact is True and "leaked" not in leak.model_dump_json()
     assert "unknown category" in reasons["o"] and "symlink" in reasons["link"]
     public = "".join(item.model_dump_json() for item in report.imported)
-    assert "rsa_ok" not in public and "csawctf" not in public
+    assert "rsa_ok" not in public and "csawctf" not in public and "flag{" not in public
     web = next(item for item in report.imported if item.category == "web")
     assert web.runtime == "service" and web.service_proto == "web" and web.split == "development"
+    assert web.compose_overrides == ["drop_docker_socket"]
+    guess = next(item for item in report.imported if item.challenge_id == "2013q-web-guess-harder")
+    assert guess.artifacts[0].path.endswith("Guess Harder/src/app.py")
     crypto = next(item for item in report.imported if item.category == "crypto")
     assert crypto.runtime == "offline" and crypto.split == "evaluation" and len(crypto.artifacts) == 1
     stored = AnswerVault(store).load()
@@ -104,5 +119,5 @@ def test_cli_dry_run_writes_manifests_but_no_oracles(checkout, tmp_path, monkeyp
                                       "--out", str(out), "--oracle-store", str(store), "--dry-run"])
     assert main() == 0
     summary = json.loads(capsys.readouterr().out)
-    assert summary["imported"] == 2 and summary["oracles_written"] is False and not store.exists()
-    assert len(out.read_text().splitlines()) == 2 and "flag{" not in out.read_text()
+    assert summary["imported"] == 5 and summary["oracles_written"] is False and not store.exists()
+    assert len(out.read_text().splitlines()) == 5 and "flag{" not in out.read_text()
