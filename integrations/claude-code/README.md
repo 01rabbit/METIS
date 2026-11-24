@@ -25,6 +25,23 @@ still fails is listed under `skipped_files`, and `metis codex context` keeps
 listing it under `missing_files`. Fetch it before delegating, in the browser or
 outside the proxy, and add it with `metis codex add-file RUN_ID PATH`.
 
+Key- and credential-shaped artifacts stay unreadable inside the sandbox on
+purpose. Claude Code's default read-deny rules (`**/*.pem`, `**/*.key`,
+`**/*credential*`, `**/.env*`) also cover run artifacts, so
+`metis codex artifact RUN_ID 02-pubkey.pem text` fails with `Operation not
+permitted`. These rules protect real keys and credentials. METIS does not
+rename files to get around them, and agents must not either. When a challenge
+ships such a file (for example an RSA public key):
+
+- Subagents stop and report the artifact name. They do not retry with the
+  sandbox disabled on their own.
+- Daybreak (the operator) decides. Daybreak reads that one artifact outside the
+  sandbox for that single command, or asks the user to confirm its contents.
+  Then it passes the needed values (such as the modulus and exponent) to the
+  subagent as text.
+- Any permanent exception to the deny rules is a security-policy change for the
+  user or administrator. It is not something METIS or its agents configure.
+
 `metis writeup save` stores flags in the answer vault,
 `~/.local/share/metis/answers.json` by default. Claude Code's sandbox does not
 allow writes there by default, so the save fails with `Operation not permitted`.
