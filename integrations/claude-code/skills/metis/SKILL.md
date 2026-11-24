@@ -134,6 +134,12 @@ were offered. After the solve, record each offered card once:
 `metis contest results` reports these as `cards_offered` and `cards_used`, the
 data #157 needs to compare runs with and without MUNIN.
 
+Cards are immutable, because held-out snapshots pin each card's digest. To mark a
+card as outdated (for example, the tool bug it works around is fixed), Daybreak
+appends a note with `metis memory note CARD_ID "TEXT"`. Notes appear under
+`notes` in practice and competition searches. They never appear in a held-out
+run's frozen cards.
+
 ### Answers and write-ups
 
 Solved answers live in the answer vault outside the repository (`$METIS_ANSWER_VAULT`,

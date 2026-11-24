@@ -674,6 +674,9 @@ def build_parser() -> argparse.ArgumentParser:
     usage = memory_commands.add_parser("usage", help="cards offered to a run and their recorded verdicts")
     usage.add_argument("run_id")
     memory_commands.add_parser("learn", help="read an abstract technique card JSON from stdin")
+    note = memory_commands.add_parser("note", help="append a dated note to a card (cards themselves stay immutable)")
+    note.add_argument("card_id", type=int)
+    note.add_argument("text")
     reason = memory_commands.add_parser("reason", help="record a concise revised hypothesis, evidence and next step")
     reason.add_argument("run_id")
     reason.add_argument("--summary", required=True)
@@ -897,6 +900,8 @@ def main() -> int:
                 if len(raw) > 16_384:
                     raise ValueError("technique card exceeds limit")
                 output = knowledge.remember(TechniqueCard.model_validate_json(raw))
+            elif args.memory_command == "note":
+                output = knowledge.annotate(args.card_id, args.text)
             elif args.memory_command == "hypotheses":
                 output = {"hypotheses": knowledge.hypotheses(args.run_id)}
             else:
