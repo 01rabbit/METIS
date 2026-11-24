@@ -83,6 +83,19 @@ def inspect_file(root: Path, name: str, tool: str, options: dict | None = None,
         size = os.fstat(stream.fileno()).st_size
         if tool in {"text", "hex", "strings", "disassemble"}:
             offset = bounded_integer(options, "offset", 0, 0, size)
+            if tool == "disassemble" and "address" in options and "offset" not in options \
+                    and "vaddr" not in options:
+                # An address alone means "start here", as with vaddr. Without this the window
+                # silently began at the ELF header, merely labelled with the requested address.
+                # It stays a pure label for raw (non-ELF) blobs and when an offset is given.
+                stream.seek(0)
+                head = stream.read(min(size, MAX_ARTIFACT))
+                if _elf_segments(head):
+                    address = bounded_integer(options, "address", 0, 0, (1 << 64) - 1)
+                    if _elf_vaddr_to_offset(head, address) is None:
+                        raise ValueError("address is not inside a loadable ELF segment; pass offset "
+                                         "with address to label a file window explicitly")
+                    options["vaddr"] = options.pop("address")
             if tool == "disassemble" and "vaddr" in options:
                 stream.seek(0)
                 mapped = _elf_vaddr_to_offset(stream.read(min(size, MAX_ARTIFACT)),
