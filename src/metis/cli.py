@@ -310,6 +310,21 @@ def build_parser() -> argparse.ArgumentParser:
     contest_dispatch.add_argument("contest_id")
     contest_board = contest_commands.add_parser("board", help="show score, lifecycle and queue state")
     contest_board.add_argument("contest_id")
+    bench = sub.add_parser("benchmark", help="answer-free external benchmark manifests (NYU CTF Bench import)")
+    bench_commands = bench.add_subparsers(dest="benchmark_command", required=True)
+    bench_nyu = bench_commands.add_parser("import-nyu", help="read a pinned NYU_CTF_Bench checkout into manifests")
+    bench_nyu.add_argument("root", type=Path)
+    bench_nyu.add_argument("--commit", required=True, help="pinned 40-character upstream commit")
+    bench_nyu.add_argument("--out", type=Path, help="write manifests as JSON lines here")
+    bench_nyu.add_argument("--oracle-store", type=Path, help="private oracle file (default outside the checkout)")
+    bench_nyu.add_argument("--dry-run", action="store_true", help="validate only; write no oracle store")
+    bench_intake = bench_commands.add_parser("intake", help="create METIS runs for imported tasks (answer as commitment)")
+    bench_intake.add_argument("root", type=Path)
+    bench_intake.add_argument("--manifests", type=Path, required=True)
+    bench_intake.add_argument("--id", dest="ids", action="append", required=True, help="challenge_id (repeatable)")
+    bench_intake.add_argument("--split", choices=("heldout", "practice", "competition"), default="heldout")
+    bench_intake.add_argument("--oracle-store", type=Path)
+    bench_intake.add_argument("--database", type=Path, default=Path(".metis-state/metis.sqlite"))
     contest_results = contest_commands.add_parser(
         "results", help="answer-free per-challenge solve results across contests (issue #8/#6 data)")
     contest_results.add_argument("--no-prerequisites", action="store_true",
@@ -906,6 +921,29 @@ def main() -> int:
         except (OSError, ValueError, KeyError, TypeError, RuntimeError, sqlite3.Error) as exc:
             plan_reason = _explain_missing_session((str(exc).splitlines() or [type(exc).__name__])[0][:300])
             parser.exit(2, "Agent plan rejected: " + plan_reason + "\n")
+    if args.command == "benchmark" and args.benchmark_command == "intake":
+        from metis.benchmark_nyu import intake_task, load_manifests
+        try:
+            manifests = load_manifests(args.manifests)
+            session = CodexSession(args.database)
+            runs = [intake_task(session, args.root, manifests[identifier], oracle_store=args.oracle_store,
+                                split=args.split) for identifier in args.ids]
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            parser.exit(2, f"Benchmark intake rejected: {str(exc)[:300]}\n")
+        print(json.dumps({"runs": runs}))
+        return 0
+    if args.command == "benchmark":
+        from metis.benchmark_nyu import import_dataset
+        try:
+            report = import_dataset(args.root, args.commit, oracle_store=args.oracle_store,
+                                    write_oracles=not args.dry_run)
+        except (OSError, ValueError, TypeError) as exc:
+            parser.exit(2, f"Benchmark import rejected: {str(exc)[:300]}\n")
+        if args.out is not None:
+            args.out.write_text("".join(item.model_dump_json() + "\n" for item in report.imported), encoding="utf-8")
+        print(json.dumps({**report.summary(), "out": str(args.out) if args.out else None,
+                          "oracles_written": not args.dry_run and bool(report.imported)}))
+        return 0
     if args.command == "contest":
         try:
             contest_state = ContestBoard(args.database)

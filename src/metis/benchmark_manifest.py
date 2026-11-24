@@ -60,6 +60,14 @@ class BenchmarkManifest(BaseModel):
     architecture: Literal["any", "amd64", "arm64"]
     oracle_ref: str
     artifacts: list[BenchmarkArtifact] = Field(default_factory=list, max_length=32)
+    # "service" tasks need their container started by the evaluator (never on the host).
+    runtime: Literal["offline", "service"] = "offline"
+    service_proto: Literal["nc", "web"] | None = None
+    # Changes the evaluator must apply to the upstream compose file before starting it.
+    compose_overrides: list[Literal["drop_docker_socket"]] = Field(default_factory=list, max_length=4)
+    # A distributed file contains the flag verbatim (an intended easy task or an upstream leak).
+    # The flag itself is never stored here; evaluations decide whether to exclude such tasks.
+    answer_in_artifact: bool = False
 
     @field_validator("challenge_id", "dataset")
     @classmethod
