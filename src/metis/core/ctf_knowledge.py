@@ -30,6 +30,15 @@ def abstract_text(value: str) -> str:
     return value
 
 
+_SERIES_SUFFIX = re.compile(r"(?:[\s_-]+(?:\d{1,3}|ii|iii|iv|v|vi|revenge|again))+$")
+
+
+def title_stem(title: str) -> str:
+    """Series key of a challenge title: lowercase words with a trailing number/numeral removed."""
+    words = re.sub(r"[^0-9a-z]+", " ", title.lower()).strip()
+    return _SERIES_SUFFIX.sub("", words).strip()
+
+
 class TechniqueCard(Contract):
     schema_version: Literal[1] = 1
     title: str = Field(min_length=3, max_length=160)
@@ -171,6 +180,41 @@ class KnowledgeBase:
                 db.execute("INSERT INTO munin_fts(rowid,title,summary,conditions,failure_reason) VALUES (?,?,?,?,?)",
                            (identity, card.title, card.summary, card.conditions, card.failure_reason))
         return {"id": identity, "stored": True, "digest": digest}
+
+    def recall_status(self, run_id: str) -> dict:
+        """Say whether this run receives prior cards, and how an operator can enable them."""
+        split = self.session.context(run_id).get("evaluation_split")
+        if split in {"practice", "competition"}:
+            return {"enabled": True, "split": split}
+        if split == "heldout":
+            return {"enabled": True, "split": split, "scope": "frozen held-out snapshot only"}
+        return {"enabled": False, "split": split,
+                "hint": "unlisted runs receive no prior cards or related write-ups; set the split with "
+                        f"`metis codex split {run_id} practice` (or competition) before delegating"}
+
+    def related_writeups(self, run_id: str, title: str, *, limit: int = 3) -> list[dict]:
+        """Saved write-ups of the same series (title minus a trailing number), e.g. a solved prequel.
+
+        Only practice/competition runs see them; held-out and unlisted runs never do.
+        """
+        if self.session.context(run_id).get("evaluation_split") not in {"practice", "competition"}:
+            return []
+        stem = title_stem(title)
+        if len(stem) < 4:
+            return []
+        with sqlite3.connect(self.database) as db:
+            tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not {"ctf_writeups", "ctf_contest_challenges"} <= tables:
+                return []
+            rows = db.execute(
+                "SELECT w.contest_id, w.challenge_id, c.title, w.path FROM ctf_writeups w "
+                "JOIN ctf_contest_challenges c ON c.contest_id=w.contest_id AND c.challenge_id=w.challenge_id "
+                "WHERE w.run_id IS NULL OR w.run_id<>? ORDER BY w.updated DESC", (run_id,)).fetchall()
+        related = [{"contest_id": contest, "challenge_id": challenge, "title": other, "path": path,
+                    "treat_as": "prior write-up of the same series; check applicability"}
+                   for contest, challenge, other, path in rows
+                   if title_stem(other) == stem and other.strip().lower() != title.strip().lower()]
+        return related[:limit]
 
     def search_for_run(self, run_id: str, query: str, *, category: str | None = None,
                        limit: int = 5) -> list[dict]:
