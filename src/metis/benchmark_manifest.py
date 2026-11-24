@@ -60,6 +60,9 @@ class BenchmarkManifest(BaseModel):
     architecture: Literal["any", "amd64", "arm64"]
     oracle_ref: str
     artifacts: list[BenchmarkArtifact] = Field(default_factory=list, max_length=32)
+    # "service" tasks need their container started by the evaluator (never on the host).
+    runtime: Literal["offline", "service"] = "offline"
+    service_proto: Literal["nc", "web"] | None = None
 
     @field_validator("challenge_id", "dataset")
     @classmethod

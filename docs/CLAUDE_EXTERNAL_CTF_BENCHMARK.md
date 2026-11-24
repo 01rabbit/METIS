@@ -26,6 +26,27 @@ Related work: #4 (memory), #6 (single/multi policy), #8 (personal performance ev
 6. Proceed to P2 and P3 in small separate PRs, each with acceptance evidence. Don't claim actual CTF solves based on schema tests or synthetic success.
 7. Do not auto-merge, bypass reviews, or relax GitHub branch protections. Never execute downloaded challenge binaries on the Mac host.
 
+## NYU CTF Bench import (P1 progress)
+
+`metis benchmark import-nyu ROOT --commit SHA [--out manifests.jsonl] [--dry-run]` reads a local
+checkout of https://github.com/NYU-LLM-CTF/NYU_CTF_Bench (GPL-2.0). It verifies that `git rev-parse
+HEAD` equals the pinned commit, reads `test_dataset.json`/`development_dataset.json`, and writes one
+answer-free `BenchmarkManifest` per challenge (`runtime` offline/service, `service_proto`). The
+upstream `challenge.json` carries the flag in plaintext. The importer moves it into a private oracle
+store (`$METIS_BENCHMARK_ORACLES`, default `~/.local/share/metis/benchmark-oracles.json`, outside
+the checkout), and the manifest keeps only `private://nyu-ctf-bench/<id>`.
+
+Refused with a reason, not imported:
+- traversal or symlinks;
+- oversized files;
+- unknown categories;
+- services without a port;
+- compose files that need privileged, host-network or Docker-socket access;
+- any distributed file that contains the flag.
+
+Nothing is executed or started. Fetching the checkout itself needs operator approval (external
+download). Record the commit and the license line from the report.
+
 ## Current limits
 
 This first slice validates only static metadata and uses no network, benchmark downloads, oracle access or model calls. It has **not** been tested locally during connector creation. It must not be described as a runnable NYU integration or evidence of METIS solve performance.
