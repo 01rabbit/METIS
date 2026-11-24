@@ -117,6 +117,15 @@ with `metis codex prerequisites RUN_ID`. Each entry holds a `question`:
 intake, and keep solving other problems while you wait for the answer. Never
 assume the answer, and never start a slow workaround without asking first.
 
+### Recording card use
+
+Subagents look up cards with `metis memory search "<query>" --run RUN_ID` rather
+than a plain search. The run's split then applies, and METIS records which cards
+were offered. After the solve, record each offered card once:
+`metis memory used RUN_ID CARD_ID --verdict helped|not_helpful|not_applicable`.
+`metis contest results` reports these as `cards_offered` and `cards_used`, the
+data #157 needs to compare runs with and without MUNIN.
+
 ### Answers and write-ups
 
 Solved answers live in the answer vault outside the repository (`$METIS_ANSWER_VAULT`,

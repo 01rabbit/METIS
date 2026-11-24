@@ -12,7 +12,8 @@ Field caveats (also written to every export):
   idle and waiting time, so it is not active solving time.
 * ``site_solves`` / ``site_difficulty`` / ``released`` are parsed from the problem
   page captured at intake. ``site_solves`` is a snapshot at intake, not a final count.
-* ``cards_used`` is not recorded by METIS yet, so it is always ``null``.
+* ``cards_offered`` / ``cards_used`` come from the card exposure and usage logs.
+  Runs from before that logging have ``cards_used`` ``null`` (unknown).
 * Model calls and tokens are not measured for Claude Code subagents, so they are absent.
 """
 from __future__ import annotations
@@ -28,7 +29,8 @@ CAVEATS = (
     "event_span_minutes includes idle/waiting time and is not active solving time",
     ("site_solves/site_difficulty/released are parsed from the problem page captured at intake; "
      "site_solves is a snapshot at that time"),
-    "cards_used is not recorded by METIS yet (always null)",
+    ("cards_offered/cards_used come from munin_card_exposures/munin_card_usage; runs before that "
+     "logging existed have cards_used null (unknown), not an empty list"),
     "model calls/tokens are not measured for Claude Code subagents",
     "no flag, answer digest, candidate or write-up text is included",
 )
@@ -93,7 +95,7 @@ def export(database: Path, *, prerequisites: bool = True) -> dict[str, Any]:
                 "official_verified": bool(verified), "writeup": (contest_id, challenge_id) in writeups,
                 "evaluation_split": None, "run_status": None, "event_span_minutes": None,
                 "browser_correct": 0, "browser_incorrect": 0, "user_prerequisites": [],
-                "cards_used": None, "site_solves": solves or None,
+                "cards_offered": [], "cards_used": None, "site_solves": solves or None,
             }
             if run_id:
                 split = db.execute("SELECT evaluation_split, manifest FROM codex_sessions WHERE run_id=?",
@@ -111,6 +113,14 @@ def export(database: Path, *, prerequisites: bool = True) -> dict[str, Any]:
                             (run_id,)):
                         if verdict in {"correct", "incorrect"}:
                             row[f"browser_{verdict}"] = int(count)
+                if {"munin_card_exposures", "munin_card_usage"} <= tables:
+                    offered = [row[0] for row in db.execute(
+                        "SELECT DISTINCT card_id FROM munin_card_exposures WHERE run_id=? ORDER BY card_id",
+                        (run_id,))]
+                    used = [{"card_id": card, "verdict": verdict} for card, verdict in db.execute(
+                        "SELECT card_id, verdict FROM munin_card_usage WHERE run_id=? ORDER BY card_id", (run_id,))]
+                    row["cards_offered"] = offered
+                    row["cards_used"] = used if (used or offered) else None
                 if prerequisites:
                     try:
                         row["user_prerequisites"] = [item["kind"] for item in session.user_prerequisites(run_id)]
@@ -145,6 +155,9 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "challenges": len(selected), "solved_verified": len(solved),
             "first_try_correct": sum(1 for row in solved if row["browser_incorrect"] == 0),
             "with_user_prerequisites": sum(1 for row in selected if row["user_prerequisites"]),
+            "cards_helped_runs": sum(1 for row in selected
+                                     if any(item["verdict"] == "helped" for item in row["cards_used"] or [])),
+            "cards_logged_runs": sum(1 for row in selected if row["cards_used"] is not None),
             "median_event_span_minutes": median([row["event_span_minutes"] for row in solved
                                                  if row["event_span_minutes"] is not None]),
             "by_site_difficulty": by_difficulty,

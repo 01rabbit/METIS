@@ -576,6 +576,7 @@ class AgentScheduler:
             knowledge = KnowledgeBase(self.database)
             prior_knowledge = knowledge.search_for_run(
                 run_id, query, category=str(categories[0]) if categories else None, limit=3,
+                source="agent_brief",
             )
             related_writeups = knowledge.related_writeups(run_id, challenge.get("title", ""))
         observations = [event.sequence for event in self.session.store.read(run_id)

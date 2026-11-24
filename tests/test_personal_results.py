@@ -75,3 +75,22 @@ def test_unlisted_audit_and_relabel(state, monkeypatch, capsys):
                                       "--no-prerequisites"])
     assert main() == 0
     assert json.loads(capsys.readouterr().out)["rows"][0]["evaluation_split"] == "practice"
+
+
+def test_export_includes_card_logs(state):
+    import sqlite3
+    database, solved, _, _ = state
+    with sqlite3.connect(database) as db:
+        db.execute("INSERT INTO munin_cards(payload,category,title,summary,conditions,failure_reason,outcome,"
+                   "source_split,digest,created) VALUES ('{}','rev','t','s','c','','success','practice','d',0)")
+        card_id = db.execute("SELECT id FROM munin_cards").fetchone()[0]
+    from metis.core.ctf_knowledge import KnowledgeBase
+    knowledge = KnowledgeBase(database)
+    with sqlite3.connect(database) as db:
+        db.execute("INSERT INTO munin_card_exposures VALUES (?,?,?,0)", (solved, card_id, "memory_search"))
+    knowledge.record_use(solved, card_id, "helped")
+    result = export(database, prerequisites=False)
+    row = next(row for row in result["rows"] if row["challenge_id"] == "nop-variant")
+    assert row["cards_offered"] == [card_id] and row["cards_used"] == [{"card_id": card_id, "verdict": "helped"}]
+    assert result["summary"]["AlpacaHack Daily"]["cards_helped_runs"] == 1
+    assert next(r for r in result["rows"] if r["challenge_id"] == "open")["cards_used"] is None
