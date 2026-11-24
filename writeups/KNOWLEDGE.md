@@ -1,6 +1,6 @@
 # 手法ナレッジ（MUNIN）
 
-193 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
+232 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
 
 ## crypto
 
@@ -303,6 +303,48 @@ bcrypt を署名/MACとして秘密+メッセージに使うと72B以降が無�
 - 適用条件: 秘密長が既知で、メッセージ先頭 (72-秘密長) バイトを保てば残りを改変可能な構造。bcrypt 4.x など切り詰める実装。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
+### Lagrange interpolation at x=0 for Shamir shares（成功） — [出典](alpacahack-daily/3-pieces.md)
+
+しきい値以上のシェアから素体上でラグランジュ補間し f(0) を復元する。
+
+- 適用条件: 素数modの多項式、シェア数>=しきい値、x座標が既知で異なる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 小さい公開指数 RSA の整数 e 乗根（成功） — [出典](alpacahack-daily/small-e.md)
+
+パディング無しで m^e < n のとき、暗号文の整数 e 乗根が平文になる。
+
+- 適用条件: e が小さく平文が短い(m^e<n)、パディング無し。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### GF(2) 行列累乗で xorshift を超長ステップ進める（成功） — [出典](alpacahack-daily/xorshift521.md)
+
+shift/XOR のみの RNG は GF(2) 線形写像なので、行列化して位数で指数を縮約し二乗法で累乗する。
+
+- 適用条件: 遷移関数が線形で、状態ビット数程度の行列が扱え、周期(位数)の約数が分かる/検証できる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Hasse区間BSGSで点位数を求めてPohlig-Hellman（成功） — [出典](alpacahack-daily/elliptic-equation.md)
+
+小さい素数体上の曲線で、Hasse区間をBSGSで探索し点の位数の倍数を得て素因数分解、滑らかならPohlig-HellmanでDLPを解く。
+
+- 適用条件: 体が約64bit以下で位数が小さな素因数の積。sage/PARI無しでも可。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### DH small subgroup confinement（成功） — [出典](alpacahack-daily/a-piece-of-dhke.md)
+
+p-1 に小さい因数 r がある時、位数 r の元を公開値として送ると共有鍵が r 通りに限定され、総当たりで鍵を特定できる。
+
+- 適用条件: サーバが相手の公開値を部分群/位数検証せず、秘密指数で冪乗した結果から鍵を導出する。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Affine cipher break via E(0) and public linear map（成功） — [出典](alpacahack-daily/honk-the-klaxon.md)
+
+暗号がXORと公開の線形層のみならE(x)=Ax^bとなる。E(0)でbを取り、Aを公開構造から計算して逆変換する。
+
+- 適用条件: 鍵が加算(XOR)のみで混合され、拡散層がGF(2)線形かつ可逆。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
 ## forensics
 
 ### NTFS deleted-file ADS reassembly（成功） — [出典](ksnctf/18-usb-flash-drive.md)
@@ -370,6 +412,13 @@ TCP再構成後にPMSをRSA復号し、TLS1.0 PRFでmaster secretとkey blockを
 document.xmlのdocPr descrに残る作成環境パスを調べる
 
 - 適用条件: docPropsが削除された文書
+
+### 復号後の PNG チャンク CRC 検証（成功） — [出典](alpacahack-daily/xored-png.md)
+
+復号候補を PNG として解析し、各チャンクの CRC32 が一致するかで鍵と復号結果の正しさを確認する。
+
+- 適用条件: 画像形式で CRC を持つチャンク構造を持つこと。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
 
 ## misc
 
@@ -816,6 +865,125 @@ SandboxedEnvironment.getitem は安全確認を元の引数で、getattr を str
 - 適用条件: Jinja2 SandboxedEnvironment で、テンプレートから __str__ を上書きした str サブクラスを作れる（filter や global として登録されたクラスなど）。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
+### initramfs (newc cpio) の静的走査による同梱ファイル抽出（成功） — [出典](alpacahack-daily/voyage.md)
+
+カーネル CTF の initramfs.cpio は newc 形式の単純な連続構造なので、110 バイトのヘッダを読み、名前とファイルサイズで 4 バイト境界を揃えながら本体を切り出せば、カーネルを起動せずに中身を取り出せる。
+
+- 適用条件: 配布物に newc 形式の initramfs が含まれ、必要なファイルが平文または単純な XOR で保護されている場合。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 同梱復号スクリプトの鍵を使った単一バイト XOR の逆算（成功） — [出典](alpacahack-daily/voyage.md)
+
+配布された復号用スクリプトに鍵が書かれている場合、その鍵で暗号化済みファイルを直接 XOR すれば平文が得られる。ホスト上で challenge のプログラムを実行する必要はない。
+
+- 適用条件: 暗号化ファイルの鍵と方式が配布物内のスクリプトに明示されている場合。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 既知ファイルヘッダによる XOR 鍵の逆算（成功） — [出典](alpacahack-daily/xored-png.md)
+
+PNG のシグネチャと IHDR など固定の先頭バイトを既知平文として暗号文と XOR し、循環鍵を復元する。
+
+- 適用条件: 鍵長が既知または推定可能で、暗号化対象が固定ヘッダを持つファイル形式であること。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### vm 空サンドボックスからの constructor.constructor によるホスト Function 取得（成功） — [出典](alpacahack-daily/vm1.md)
+
+runInNewContext(code, {}) のグローバルの constructor.constructor はホスト側 Function になり、Function("return process...")() でプロセス環境へ到達できる。
+
+- 適用条件: node:vm の runInNewContext/runInContext に、ホスト由来の prototype を持つ sandbox オブジェクトを渡している。入力コードを実行し結果が返る。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 実行結果を出力する jail でのプロトタイプ連鎖によるグローバル到達（成功） — [出典](alpacahack-daily/vm1.md)
+
+サンドボックス内の式の戻り値がそのまま出力される場合、プロトタイプ連鎖で得た関数の戻り値（環境変数など）をそのまま表示させられる。
+
+- 適用条件: eval 結果が標準出力に表示される jail。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### POSIX normpath の先頭 // 保持による完全一致フィルタのすり抜け（成功） — [出典](alpacahack-daily/catrunner-2.md)
+
+abspath/normpath は先頭が正確に 2 つの / の場合にそれを残す。禁止対象の絶対パスを文字列比較で拒否する場合、// を前置した同一ファイルを指定すると比較をすり抜け、カーネルは同じファイルとして開ける。
+
+- 適用条件: 入力が os.path.abspath 等で正規化された後に完全一致で拒否され、その結果を cat などの外部コマンドや open に渡す。シェルは介さず、実ファイルのパスを指定できる。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 正規化後の文字列比較による禁止リストの不備を確認する手順（成功） — [出典](alpacahack-daily/catrunner-2.md)
+
+"/./x"、"/a/../x"、"//x" を abspath に通して結果を見比べ、正規化の差で比較を外れる表記を探す。
+
+- 適用条件: パス入力の拒否判定が文字列比較で、正規化関数の出力を比べている場合。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 10進リテラルと乗算結果の浮動小数点差分の利用（成功） — [出典](alpacahack-daily/floating-equality.md)
+
+float(s+"e9") と float(s)*1e9 は 2 進丸めの違いで一致しないことがあり、その差を条件に使えるチェッカーでは、差が閾値を超える短い入力を選ぶ。
+
+- 適用条件: 2 つの浮動小数点計算結果の差を EPS と比較し、差が閾値以上のときに秘密を出すチェッカーで、入力が正規表現と長さで制限されている場合。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 識別子の NFKC 正規化で文字数制限下の組み込み関数名を作る（成功） — [出典](alpacahack-daily/super-short-system-exit.md)
+
+文字数制限の eval 入力でも、NFKC で ASCII 名に変換される互換文字を使えば、短い式で組み込み関数（exit など）を呼べる。
+
+- 適用条件: eval/exec で識別子が解釈され、入力長が code point 単位で制限されている。組み込み名へ正規化される互換文字の組み合わせが存在する。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### except SystemExit で成功出力する jail の捕捉条件を満たす（成功） — [出典](alpacahack-daily/super-short-system-exit.md)
+
+SystemExit を except で捕まえて flag を表示する実装では、exit() 相当を評価できれば flag が出る。
+
+- 適用条件: eval 結果や例外の種類で分岐し、SystemExit 捕捉時だけ出力する。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### mode 入れ替えで root 所有シェルに setuid を移植する（成功） — [出典](alpacahack-daily/chmod-swapper.md)
+
+root が chmod(A, mode_B) と chmod(B, mode_A) を行うサービスでは、A に sh、B に setuid の通常ファイルを指定して A を 4755 にできる。その後の低権限シェルが setuid のシェルとして root の euid で動く。
+
+- 適用条件: root が任意パスの mode を入れ替えてから低権限でシェルを起動する。入力パスが拒否リストの文字列判定だけで守られ、setuid の mode を持つ既存ファイルを指定できる。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 拒否リストを resolve 後のパスで判定する前提の確認（成功） — [出典](alpacahack-daily/chmod-swapper.md)
+
+resolve() で symlink を解決した後の文字列だけを禁止リストと照合する場合、禁止対象の inode を別名で指す経路（hardlink、race など）が無いか確認する。今回は race の足場が無く、mode 移植の方が単純だった。
+
+- 適用条件: 入力パスが resolve されてから chmod まで同じ文字列で扱われる。事前に書き込み可能なディレクトリや別名が無い。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 安定ソートによる状態遷移の追跡（成功） — [出典](alpacahack-daily/rps-game.md)
+
+乱数キーでの sorted は安定ソートのため、出力先頭の遷移が有限状態の連鎖になる。観測から状態分布を追跡して次の出力を予測する。
+
+- 適用条件: 乱数で並べ替えられるが並べ替え元が前回の結果であり、状態が小さい有限集合である場合
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 閾値型ゲームでの予測勝率最大化（成功） — [出典](alpacahack-daily/rps-game.md)
+
+勝利数が閾値以上でフラグが出るゲームでは、毎ラウンドの予測確率が最大の手を出すことで平均勝率が閾値を上回る。失敗時は接続をやり直す。
+
+- 適用条件: 各接続が独立したゲームで、必要勝率が予測可能な確率より低い場合
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### CPython 小整数キャッシュの digit を /proc/self/mem で書き換える（成功） — [出典](alpacahack-daily/flag-printer-20xx.md)
+
+id(0) から既知オフセットにある小整数オブジェクトの ob_digit を 1 バイト書き換え、ループ境界や添字の値を変える。
+
+- 適用条件: id(0) などのアドレスが漏えいし、/proc/self/mem への 1 バイト書き込みが可能な Python プロセス。小整数は 64bit CPython でおおむね 32 バイト間隔。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 上限と添字が同じ整数の衝突を避けて分割読み出しする（成功） — [出典](alpacahack-daily/flag-printer-20xx.md)
+
+range の上限に使う整数を書き換えると、同じ値の添字位置も変わる。添字 k のオブジェクトを別の値に書き換えるか、上限側を書き換えるかを 1 回ずつ選び、2 接続で結合する。
+
+- 適用条件: 1 回の書き込みしか許されず、書き込み対象のオブジェクトが上限と添字の両方に使われる場合。負の添字は str の添字として有効な場合に限る。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### IEEE 754 decimal cohorts: equal value, different encoding（成功） — [出典](alpacahack-daily/decimal-float-101-0-decimal-float-101.0.md)
+
+_Decimal64 などの十進浮動小数点は正規化されないため、係数×10・指数-1 の別表現が同じ値になる。値の比較は等しく、バイト比較は異なる入力を作れる。
+
+- 適用条件: 十進浮動小数点の値の等価とビット表現の差を両方要求するチェック。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
 ## pwn
 
 ### printf leak -> libc base -> environ for stack secrets（成功） — [出典](alpacahack-daily/what-is-my-p-what-is-my-pointer-2.md)
@@ -931,6 +1099,27 @@ open/openat/read/writeのみ許可されたsandboxでファイルを読み出し
 gets から戻った直後の rdi は _IO_stdfile_0_lock を指す。return address を gets, system と並べ、2 回目の入力に '/bin' + chr(ord('/')+1) + 'sh' を送ると unlock の cnt 減算で "/bin/sh" になり、system(lock) で shell が取れる。pop rdi gadget も /bin/sh 文字列のオフセットも要らない。
 
 - 適用条件: gets による stack overflow、canary 無し、libc 関数アドレスの leak（gets と system のオフセットさえ合えばよい）、glibc 2.34 以降。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 隣接 chunk の size 偽造で malloc_usable_size を操作（成功） — [出典](alpacahack-daily/what-is-my-size.md)
+
+オーバーフローで次 chunk の size を書き換え、usable size を任意値にする。次 chunk 位置にも偽 size (PREV_INUSE) を置く。
+
+- 適用条件: 隣接 chunk へ届く heap overflow、usable size を検査する分岐
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Format string canary leak then ret2win（成功） — [出典](alpacahack-daily/only-forward.md)
+
+printf(buf) で canary と saved rbp を %N$p でリークし、バッファオーバーフローで canary を復元して win に戻る。
+
+- 適用条件: 書式文字列脆弱性とその後の大きな read、非 PIE の win 関数。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Skip function prologue push to fix alignment（成功） — [出典](alpacahack-daily/only-forward.md)
+
+ret2win で movaps により SIGSEGV する場合、win+5 (endbr64+push rbp をスキップ) へ飛んでスタックを 16 バイト整列させる。
+
+- 適用条件: ret ガジェットが使いにくい、win の先頭が endbr64;push rbp。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
 ## rev
@@ -1075,6 +1264,13 @@ inet_ntop で 16B ごとに文字列化された配列を ipaddress の packed �
 命令長を保ったまま ModRM mod/rm と SIB base=101 の disp32 形式を使いバイト列を変える。
 
 - 適用条件: プレフィックス禁止で長さ固定のバイト列制約
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 既知プレフィックスで位置依存キーストリームを推定（成功） — [出典](alpacahack-daily/cpp-flag-checker-c-flag-checker.md)
+
+byte単位の可逆変換で、キーが位置に依存する場合、既知の先頭文字から最初の数バイトのキーを求めて規則(連番・累乗)を推定する。
+
+- 適用条件: 定数テーブルと比較するチェッカーで、フラグ形式が既知。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
 ## web
@@ -1287,4 +1483,81 @@ nginx の proxy_cache は既定で proxy_cache_lock off のため、同じキー
 ヘッダ値に入る入力へ改行を混ぜ、Content-Type を上書きして空行以降に任意の本文を置く。
 
 - 適用条件: 入力が CGI などのヘッダ出力に未検証で入り、改行がデコードされる。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### X-Forwarded-For 偽装による IP 制限回避（成功） — [出典](alpacahack-daily/flag-for-localhost.md)
+
+リバースプロキシが XFF に追記するだけで、アプリが trust proxy 全信頼のとき、最左要素を偽装して送信元 IP 判定を突破する。
+
+- 適用条件: Express の trust proxy=true 等、XFF の最左値を信頼する構成。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### NUL バイトによる C 文字列キー切り詰め（成功） — [出典](alpacahack-daily/c-auth-cauth.md)
+
+Python 側では有効な NUL 入りキーが C 製 JSON パーサでは切り詰められ、予約キーと衝突する。
+
+- 適用条件: C 実装の JSON パーサを使い、先頭一致でキー検索する
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 平文 HTTP/2 (h2c) へ prior knowledge で接続（成功） — [出典](alpacahack-daily/site2-site-2.md)
+
+TLS なしの HTTP/2 サーバは Upgrade や ALPN が無く、curl --http2-prior-knowledge か手組みのフレームで接続する。
+
+- 適用条件: サーバが node:http2 の createServer など h2c のみで待ち受けている。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### TLS サーバ証明書のカスタム拡張を読む（成功） — [出典](alpacahack-daily/alpaca-certification.md)
+
+ハンドシェイクで提示される証明書を取得し、拡張フィールドや DER 内の文字列から埋め込み値を抽出する。
+
+- 適用条件: 対象が TLS で自己署名または任意の証明書を提示し、ソースに証明書生成設定がある場合
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 拡張子ベースのキャッシュ規則を使った Web Cache Deception（成功） — [出典](alpacahack-daily/secret-renderer.md)
+
+動的ページの URL 末尾に .css などを付けてキャッシュ対象にし、被害者(bot)に先にアクセスさせて秘密入りの応答を保存させ、攻撃者が同 URL を取得する。
+
+- 適用条件: プロキシが拡張子だけでキャッシュを決め、キーに認証情報を含まない。バックエンドが余分な拡張子付きパスを受理する。被害者を誘導できる。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### XSS から phpinfo を fetch して HttpOnly cookie を回収（成功） — [出典](alpacahack-daily/nano-services.md)
+
+同一オリジンの phpinfo() 出力は HTTP_COOKIE を含むため、HttpOnly でも XSS から fetch して読める。
+
+- 適用条件: 任意の引数なし関数を呼べる、または phpinfo/環境表示ページに到達できる。XSS が bot 上で動く
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 未制限の動的関数呼び出し (function_exists + $func())（成功） — [出典](alpacahack-daily/nano-services.md)
+
+function_exists による許可は組み込み関数も通すため、ホワイトリストが必要。
+
+- 適用条件: ユーザ入力が関数名として呼ばれる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Bot が攻撃者ページのフォームに入力する秘密を input イベントで窃取（成功） — [出典](alpacahack-daily/looks-like-alpacahack.md)
+
+bot が自分のページの入力欄に秘密を type する設計では、ページ側 JS の input リスナーで値を外部へ beacon する。
+
+- 適用条件: bot が任意 URL を開き、ページ条件(title など)を満たすと入力する。外部送信が可能。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### クエリ文字列でキャッシュキーを変えて upstream の初回応答だけ消費する（成功） — [出典](alpacahack-daily/cache-me-if-you-can.md)
+
+プロキシキャッシュのキーがクエリ文字列を含む場合、別クエリで初回リクエストを消費させ、本来のURLを後からミスさせて2回目以降の応答を得る。
+
+- 適用条件: upstream の応答が回数依存で、キャッシュキーに request_uri が含まれる（proxy_cache_key 未設定など）
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### CSS attribute selector exfiltration with var() layered backgrounds（成功） — [出典](alpacahack-daily/style-your-alpaca.md)
+
+属性値を ^= $= *= セレクタで判定し、一致ごとに別 custom property に url() を入れて多重 background-image で一括フェッチさせる。
+
+- 適用条件: CSS 注入可能、style-src unsafe-inline、img-src が外部許可、secret が属性に出る
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Reconstruct short secret from bigram set（成功） — [出典](alpacahack-daily/style-your-alpaca.md)
+
+先頭/末尾/bigram の存在集合から候補を列挙し、完全一致セレクタで検証して確定する。
+
+- 適用条件: secret が短く文字種が小さい
 - 根拠: official verdict: correct (verified solve recorded in the source run)
