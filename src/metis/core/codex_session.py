@@ -483,6 +483,10 @@ class CodexSession:
                _owner: tuple[str, str] | None = None, _defer_store: bool = False) -> dict:
         if tool not in DERIVE_TOOLS:
             raise ValueError("only bounded archive decoding can derive an artifact")
+        if tool in {"gzip", "zlib", "bzip2", "xz"} and "max_bytes" not in (options or {}):
+            # Deriving materializes a file, so decode up to the cap instead of the 64 KiB
+            # inline-view default; typical distributions decompress to ~100 KB (issue #175).
+            options = {**(options or {}), "max_bytes": 1_048_576}
         with operation_lock(self.database, run_id):
             observation = self.artifact(run_id, name, tool, options, _owner=_owner, _retain_operation=True)
             if not observation["ok"]:

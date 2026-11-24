@@ -52,6 +52,19 @@ DERIVE_TOOLS = frozenset({
     "pcap_stream", "http_objects",
 })
 MAX_ARTIFACT = 8 * 1024 * 1024
+MAX_DECODED = 1_048_576
+
+
+def _check_decoded(tool: str, decoded: bytes, maximum: int, complete: bool) -> None:
+    """Tell an output-size cap apart from a damaged stream (issue #175)."""
+    if len(decoded) > maximum:
+        if maximum < MAX_DECODED:
+            raise ValueError(f"{tool} output exceeds max_bytes={maximum}; the input is not damaged. Retry with "
+                             f"--options '{{\"max_bytes\": {MAX_DECODED}}}' (the limit)")
+        raise ValueError(f"{tool} output exceeds the {MAX_DECODED}-byte decode limit; the input is not damaged. "
+                         "Unpack it inside `metis sandbox run` instead")
+    if not complete:
+        raise ValueError(f"{tool} input is truncated: no end-of-stream marker; re-fetch the artifact")
 MAX_FILE = 256 * 1024 * 1024
 ARTIFACT_ERRORS = (OSError, ValueError, KeyError, TypeError, EOFError, struct.error,
                    zipfile.BadZipFile, zlib.error, ELFError, CsError,
@@ -138,7 +151,8 @@ def inspect_file(root: Path, name: str, tool: str, options: dict | None = None,
                           next_record_offset=stream.tell())
             return result
         if size > MAX_ARTIFACT:
-            raise ValueError("structure parser needs a file no larger than eight MiB; inspect windows instead")
+            raise ValueError(f"structure parser needs a file no larger than eight MiB (this one is {size} bytes); "
+                             "read windows with `text`/`hex` offsets, or unpack it inside `metis sandbox run`")
         return inspect_bytes(stream.read(MAX_ARTIFACT + 1), tool, options,
                              zipcrypto_runner=zipcrypto_runner)
 
@@ -546,7 +560,7 @@ def inspect_bytes(data: bytes, tool: str, options: dict | None = None,
         accepted = ", ".join(sorted(allowed[tool])) or "none"
         raise ValueError(f"unknown option(s) for {tool}: {', '.join(unknown)[:80]}; accepted: {accepted}")
     if len(data) > MAX_ARTIFACT:
-        raise ValueError("artifact exceeds eight MiB")
+        raise ValueError(f"artifact exceeds eight MiB ({len(data)} bytes); unpack it inside `metis sandbox run`")
     if tool == "overview":
         import hashlib
 
@@ -578,8 +592,7 @@ def inspect_bytes(data: bytes, tool: str, options: dict | None = None,
         maximum = bounded_integer(options, "max_bytes", 65_536, 1, 1_048_576)
         decompressor = bz2.BZ2Decompressor() if tool == "bzip2" else lzma.LZMADecompressor(memlimit=64 * 1024 * 1024)
         decoded = decompressor.decompress(data, max_length=maximum + 1)
-        if len(decoded) > maximum or not decompressor.eof:
-            raise ValueError("truncated or oversized compressed content")
+        _check_decoded(tool, decoded, maximum, decompressor.eof)
         return {**byte_view(decoded), "trailing_bytes": len(decompressor.unused_data)}
     if tool in {"xor", "xor_single", "carve", "flag_scan"}:
         from metis.core import ctf_artifact_extras as extras
@@ -605,8 +618,7 @@ def inspect_bytes(data: bytes, tool: str, options: dict | None = None,
         maximum = bounded_integer(options, "max_bytes", 65_536, 1, 1_048_576)
         decoder = zlib.decompressobj((16 if tool == "gzip" else 0) + zlib.MAX_WBITS)
         decoded = decoder.decompress(data, maximum + 1)
-        if len(decoded) > maximum or not decoder.eof:
-            raise ValueError("truncated or oversized gzip content")
+        _check_decoded(tool, decoded, maximum, decoder.eof)
         return {**byte_view(decoded), "trailing_bytes": len(decoder.unused_data)}
     if tool == "elf":
         return _elf(data)
