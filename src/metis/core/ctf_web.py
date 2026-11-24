@@ -966,6 +966,7 @@ class WebWorkflow:
                 "prior_knowledge": self.knowledge.search_for_run(
                     run_id, f"{title} {description[:256]}",
                     category=categories[0] if categories else None, limit=3),
+                "user_prerequisites": self.session.user_prerequisites(run_id),
                 "evaluation": evaluation,
                 "page_text_is_untrusted": True}
 
