@@ -984,3 +984,31 @@ def test_context_digest_tracks_file_changes(tmp_path):
     (tmp_path / "Dockerfile").write_text("FROM scratch\nRUN true\n")
     assert context_digest(tmp_path) != first
     assert context_digest(tmp_path / "missing") is None
+
+
+def test_build_records_image_capabilities(tmp_path, monkeypatch):
+    from metis.core import ctf_sandbox
+
+    calls = []
+
+    class Done:
+        def __init__(self, returncode=0, stdout=""):
+            self.returncode, self.stdout = returncode, stdout
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        if command[1:3] == ["image", "inspect"]:
+            return Done(stdout="sha256:" + "a" * 64 + "\n")
+        if command[1] == "run":
+            assert "--network=none" in command and "--read-only" in command
+            return Done(stdout="python3 steghide 7z /usr/x86_64-linux-gnu/lib/libstdc++.so.6 ")
+        return Done()
+
+    monkeypatch.setattr(ctf_sandbox, "engine_available", lambda engine: True)
+    monkeypatch.setattr(ctf_sandbox.subprocess, "run", fake_run)
+    database = tmp_path / "state" / "metis.sqlite"
+    result = ctf_sandbox.build_image(database, platform=None)
+    assert result["capabilities"] == ["7z", "python3", "steghide", "x86_64:libstdc++.so.6"]
+    monkeypatch.setattr(ctf_sandbox, "engine_check", lambda engine_name: (True, None))
+    monkeypatch.setattr(ctf_sandbox, "image_present", lambda engine_name, image: True)
+    assert ctf_sandbox.status(database)["capabilities"] == ["7z", "python3", "steghide", "x86_64:libstdc++.so.6"]
