@@ -117,6 +117,14 @@ with `metis codex prerequisites RUN_ID`. Each entry holds a `question`:
 intake, and keep solving other problems while you wait for the answer. Never
 assume the answer, and never start a slow workaround without asking first.
 
+### Key-shaped artifacts
+
+The sandbox read-deny rules cover `*.pem`, `*.key`, `*credential*` and `.env*`
+artifacts on purpose. Subagents must not bypass them. When one needs such a
+file, read that one artifact yourself, outside the sandbox for that single
+command, or ask the user. Then hand over only the needed values as text. See
+`integrations/claude-code/README.md`.
+
 ### Recording card use
 
 Subagents look up cards with `metis memory search "<query>" --run RUN_ID` rather
