@@ -13,8 +13,18 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "a-slight-mistake",
+   "writeup": "alpacahack-daily/a-slight-mistake.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "aes-is-dead",
    "writeup": "alpacahack-daily/aes-is-dead.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "aesaesaesaesaesaes",
+   "writeup": "alpacahack-daily/aesaesaesaesaesaes.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -23,8 +33,23 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "alpaca-blog",
+   "writeup": "alpacahack-daily/alpaca-blog.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "alpaca-day-día-nacional-de-la-alpaca",
+   "writeup": "alpacahack-daily/alpaca-day-día-nacional-de-la-alpaca.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "alpaca-form-alpacaform",
    "writeup": "alpacahack-daily/alpaca-form-alpacaform.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "alpaca-nation",
+   "writeup": "alpacahack-daily/alpaca-nation.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -35,6 +60,11 @@
    "ctf": "alpacahack-daily",
    "problem": "alpaca-rangers-2",
    "writeup": "alpacahack-daily/alpaca-rangers-2.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "anyrunner",
+   "writeup": "alpacahack-daily/anyrunner.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -58,6 +88,16 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "beat-the-alpaca-lord",
+   "writeup": "alpacahack-daily/beat-the-alpaca-lord.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "biribiri",
+   "writeup": "alpacahack-daily/biribiri.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "bitflip-rsa-bitflip-rsa",
    "writeup": "alpacahack-daily/bitflip-rsa-bitflip-rsa.md"
   },
@@ -68,6 +108,11 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "cache-me-if-you-can-2",
+   "writeup": "alpacahack-daily/cache-me-if-you-can-2.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "camelid-match",
    "writeup": "alpacahack-daily/camelid-match.md"
   },
@@ -75,6 +120,11 @@
    "ctf": "alpacahack-daily",
    "problem": "catrunner",
    "writeup": "alpacahack-daily/catrunner.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "compile-time-flag-checker",
+   "writeup": "alpacahack-daily/compile-time-flag-checker.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -118,6 +168,11 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "duplicate-entry",
+   "writeup": "alpacahack-daily/duplicate-entry.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "equation-cipher",
    "writeup": "alpacahack-daily/equation-cipher.md"
   },
@@ -143,6 +198,11 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "flag-is-a-plus-b-flag-is-a-b",
+   "writeup": "alpacahack-daily/flag-is-a-plus-b-flag-is-a-b.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "flag-obfuscation",
    "writeup": "alpacahack-daily/flag-obfuscation.md"
   },
@@ -155,6 +215,21 @@
    "ctf": "alpacahack-daily",
    "problem": "func-array",
    "writeup": "alpacahack-daily/func-array.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "greetings-cgi",
+   "writeup": "alpacahack-daily/greetings-cgi.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "greetings-i18n-2",
+   "writeup": "alpacahack-daily/greetings-i18n-2.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "greetings-i18n",
+   "writeup": "alpacahack-daily/greetings-i18n.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -193,8 +268,18 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "ip-blocked-secret",
+   "writeup": "alpacahack-daily/ip-blocked-secret.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "is-nan",
    "writeup": "alpacahack-daily/is-nan.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "jinjail",
+   "writeup": "alpacahack-daily/jinjail.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -203,8 +288,23 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "lazy-rsa",
+   "writeup": "alpacahack-daily/lazy-rsa.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "lean-as-a-se-lean-as-a-service",
    "writeup": "alpacahack-daily/lean-as-a-se-lean-as-a-service.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "lets-poly1305-2-let-s-poly1305-2",
+   "writeup": "alpacahack-daily/lets-poly1305-2-let-s-poly1305-2.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "lets-poly1305-let-s-poly1305",
+   "writeup": "alpacahack-daily/lets-poly1305-let-s-poly1305.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -225,6 +325,16 @@
    "ctf": "alpacahack-daily",
    "problem": "login-bonus-3",
    "writeup": "alpacahack-daily/login-bonus-3.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "long-long-flag-printer-2026",
+   "writeup": "alpacahack-daily/long-long-flag-printer-2026.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "lucky-redirect",
+   "writeup": "alpacahack-daily/lucky-redirect.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -260,6 +370,21 @@
    "ctf": "alpacahack-daily",
    "problem": "no-parentheses-o",
    "writeup": "alpacahack-daily/no-parentheses-o.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "no-win-func",
+   "writeup": "alpacahack-daily/no-win-func.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "nop-variant",
+   "writeup": "alpacahack-daily/nop-variant.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "one-more-approval",
+   "writeup": "alpacahack-daily/one-more-approval.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -303,6 +428,11 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "private-method",
+   "writeup": "alpacahack-daily/private-method.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "python-impossible",
    "writeup": "alpacahack-daily/python-impossible.md"
   },
@@ -318,8 +448,18 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "redirecting-to-login-page",
+   "writeup": "alpacahack-daily/redirecting-to-login-page.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "remnant-remnant",
    "writeup": "alpacahack-daily/remnant-remnant.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "renda",
+   "writeup": "alpacahack-daily/renda.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -330,6 +470,11 @@
    "ctf": "alpacahack-daily",
    "problem": "secret-table-2",
    "writeup": "alpacahack-daily/secret-table-2.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "secret-table-3",
+   "writeup": "alpacahack-daily/secret-table-3.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -355,6 +500,11 @@
    "ctf": "alpacahack-daily",
    "problem": "small-d",
    "writeup": "alpacahack-daily/small-d.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "small-image-uploader-2",
+   "writeup": "alpacahack-daily/small-image-uploader-2.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -390,6 +540,16 @@
    "ctf": "alpacahack-daily",
    "problem": "time-travelers-otp",
    "writeup": "alpacahack-daily/time-travelers-otp.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "true-or-false-2",
+   "writeup": "alpacahack-daily/true-or-false-2.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "true-or-false",
+   "writeup": "alpacahack-daily/true-or-false.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -433,13 +593,28 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "what-is-my-pointer",
+   "writeup": "alpacahack-daily/what-is-my-pointer.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "wither",
    "writeup": "alpacahack-daily/wither.md"
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "wrong-instruction",
+   "writeup": "alpacahack-daily/wrong-instruction.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "x32-abi-flag-x32-abi-flag-checker",
    "writeup": "alpacahack-daily/x32-abi-flag-x32-abi-flag-checker.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "xwitter",
+   "writeup": "alpacahack-daily/xwitter.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -450,6 +625,16 @@
    "ctf": "alpacahack-daily",
    "problem": "you-are-my-friend",
    "writeup": "alpacahack-daily/you-are-my-friend.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "youve-got-shlex-you-ve-got-shlex",
+   "writeup": "alpacahack-daily/youve-got-shlex-you-ve-got-shlex.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "zen-zip-zen.zip",
+   "writeup": "alpacahack-daily/zen-zip-zen.zip.md"
   },
   {
    "ctf": "alpacahack-daily-2026-08-metis-evaluation",

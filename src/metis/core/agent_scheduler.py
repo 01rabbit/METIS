@@ -557,6 +557,7 @@ class AgentScheduler:
         visible_artifacts = (declared_artifacts if artifact_scope is None
                              else [name for name in declared_artifacts if name in artifact_scope])
         prior_knowledge: list[dict[str, Any]] = []
+        related_writeups: list[dict[str, Any]] = []
         from metis.evaluation.heldout_arm import binding
         heldout = binding(self.database, run_id)
         memory_enabled = (heldout["arm_config"]["memory_enabled"] if heldout is not None
@@ -572,9 +573,12 @@ class AgentScheduler:
                 categories = [inferred] if isinstance(inferred, str) and inferred else []
             query = " ".join([challenge.get("title", ""), *[str(item) for item in categories],
                               challenge.get("description", "")[:512]])
-            prior_knowledge = KnowledgeBase(self.database).search_for_run(
+            knowledge = KnowledgeBase(self.database)
+            prior_knowledge = knowledge.search_for_run(
                 run_id, query, category=str(categories[0]) if categories else None, limit=3,
+                source="agent_brief",
             )
+            related_writeups = knowledge.related_writeups(run_id, challenge.get("title", ""))
         observations = [event.sequence for event in self.session.store.read(run_id)
                         if event.status == RunStatus.OBSERVING][-10:]
         with self._db() as db:
@@ -603,6 +607,7 @@ class AgentScheduler:
             "evidence_refs": observations, "hypotheses": hypotheses, "rejected_actions": rejected,
             "prior_reports": prior_reports,
             "prior_knowledge": prior_knowledge,
+            "related_writeups": related_writeups,
             "tools": profile.recommended_tools, "max_turns": next(
                 (job["max_turns"] for job in self.jobs(run_id) if job["assignment_id"] == assignment["assignment_id"]),
                 assignment.get("max_turns", profile.max_turns)),

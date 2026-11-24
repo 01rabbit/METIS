@@ -952,3 +952,35 @@ def test_unreachable_engine_fails_before_reserving(tmp_path, engine, monkeypatch
     with sqlite3.connect(database) as db:
         assert not db.execute("SELECT 1 FROM codex_active_operations WHERE run_id=?", (run_id,)).fetchone()
     assert sandbox.session.context(run_id)["actions_remaining"] == before
+
+
+def test_status_flags_image_built_from_an_older_context(tmp_path, monkeypatch):
+    """Issue #162: an image built before sandbox/ changed (e.g. numpy added) is reported stale."""
+    from metis.core import ctf_sandbox
+
+    database = tmp_path / "state" / "metis.sqlite"
+    monkeypatch.setattr(ctf_sandbox, "engine_check", lambda engine_name: (True, None))
+    monkeypatch.setattr(ctf_sandbox, "image_present", lambda engine_name, image: True)
+    current = ctf_sandbox.context_digest()
+    assert current is not None and len(current) == 64
+
+    configure(database, engine="docker", image=IMAGE, platform=None, context_sha256=current)
+    fresh = ctf_sandbox.status(database)
+    assert fresh["image_stale"] is False and fresh["hint"] is None
+
+    configure(database, engine="docker", image=IMAGE, platform=None, context_sha256="0" * 64)
+    stale = ctf_sandbox.status(database)
+    assert stale["image_stale"] is True and "metis sandbox build" in stale["hint"]
+
+    configure(database, engine="docker", image=IMAGE, platform=None)
+    assert ctf_sandbox.status(database)["image_stale"] is None
+
+
+def test_context_digest_tracks_file_changes(tmp_path):
+    from metis.core.ctf_sandbox import context_digest
+
+    (tmp_path / "Dockerfile").write_text("FROM scratch\n")
+    first = context_digest(tmp_path)
+    (tmp_path / "Dockerfile").write_text("FROM scratch\nRUN true\n")
+    assert context_digest(tmp_path) != first
+    assert context_digest(tmp_path / "missing") is None

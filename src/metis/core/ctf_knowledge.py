@@ -30,6 +30,15 @@ def abstract_text(value: str) -> str:
     return value
 
 
+_SERIES_SUFFIX = re.compile(r"(?:[\s_-]+(?:\d{1,3}|ii|iii|iv|v|vi|revenge|again))+$")
+
+
+def title_stem(title: str) -> str:
+    """Series key of a challenge title: lowercase words with a trailing number/numeral removed."""
+    words = re.sub(r"[^0-9a-z]+", " ", title.lower()).strip()
+    return _SERIES_SUFFIX.sub("", words).strip()
+
+
 class TechniqueCard(Contract):
     schema_version: Literal[1] = 1
     title: str = Field(min_length=3, max_length=160)
@@ -79,6 +88,9 @@ def validate_heldout_snapshot_source(
     _validate_prior_source(db, payload, source[2], source[3], run[0])
 
 
+USE_VERDICTS = frozenset({"helped", "not_helpful", "not_applicable"})
+
+
 class KnowledgeBase:
     def __init__(self, database: Path):
         self.session = CodexSession(database)
@@ -89,6 +101,12 @@ class KnowledgeBase:
                 title TEXT NOT NULL, summary TEXT NOT NULL, conditions TEXT NOT NULL,
                 failure_reason TEXT NOT NULL, outcome TEXT NOT NULL, source_split TEXT NOT NULL,
                 digest TEXT NOT NULL UNIQUE, created REAL NOT NULL)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS munin_card_exposures (
+                run_id TEXT NOT NULL, card_id INTEGER NOT NULL, source TEXT NOT NULL, created REAL NOT NULL,
+                PRIMARY KEY(run_id, card_id, source))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS munin_card_usage (
+                run_id TEXT NOT NULL, card_id INTEGER NOT NULL, verdict TEXT NOT NULL, note TEXT NOT NULL,
+                offered INTEGER NOT NULL, created REAL NOT NULL, PRIMARY KEY(run_id, card_id))""")
             db.execute("""CREATE TABLE IF NOT EXISTS ctf_hypotheses (
                 id INTEGER PRIMARY KEY, run_id TEXT NOT NULL, status TEXT NOT NULL,
                 summary TEXT NOT NULL, evidence TEXT NOT NULL, next_step TEXT NOT NULL,
@@ -172,8 +190,84 @@ class KnowledgeBase:
                            (identity, card.title, card.summary, card.conditions, card.failure_reason))
         return {"id": identity, "stored": True, "digest": digest}
 
+    def recall_status(self, run_id: str) -> dict:
+        """Say whether this run receives prior cards, and how an operator can enable them."""
+        split = self.session.context(run_id).get("evaluation_split")
+        if split in {"practice", "competition"}:
+            return {"enabled": True, "split": split}
+        if split == "heldout":
+            return {"enabled": True, "split": split, "scope": "frozen held-out snapshot only"}
+        return {"enabled": False, "split": split,
+                "hint": "unlisted runs receive no prior cards or related write-ups; set the split with "
+                        f"`metis codex split {run_id} practice` (or competition) before delegating"}
+
+    def related_writeups(self, run_id: str, title: str, *, limit: int = 3) -> list[dict]:
+        """Saved write-ups of the same series (title minus a trailing number), e.g. a solved prequel.
+
+        Only practice/competition runs see them; held-out and unlisted runs never do.
+        """
+        if self.session.context(run_id).get("evaluation_split") not in {"practice", "competition"}:
+            return []
+        stem = title_stem(title)
+        if len(stem) < 4:
+            return []
+        with sqlite3.connect(self.database) as db:
+            tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not {"ctf_writeups", "ctf_contest_challenges"} <= tables:
+                return []
+            rows = db.execute(
+                "SELECT w.contest_id, w.challenge_id, c.title, w.path FROM ctf_writeups w "
+                "JOIN ctf_contest_challenges c ON c.contest_id=w.contest_id AND c.challenge_id=w.challenge_id "
+                "WHERE w.run_id IS NULL OR w.run_id<>? ORDER BY w.updated DESC", (run_id,)).fetchall()
+        related = [{"contest_id": contest, "challenge_id": challenge, "title": other, "path": path,
+                    "treat_as": "prior write-up of the same series; check applicability"}
+                   for contest, challenge, other, path in rows
+                   if title_stem(other) == stem and other.strip().lower() != title.strip().lower()]
+        return related[:limit]
+
     def search_for_run(self, run_id: str, query: str, *, category: str | None = None,
-                       limit: int = 5) -> list[dict]:
+                       limit: int = 5, source: str = "search") -> list[dict]:
+        """Retrieve cards for a run and record which cards were offered (issue #157 data)."""
+        cards = self._search_for_run(run_id, query, category=category, limit=limit)
+        if cards:
+            now = time.time()
+            with sqlite3.connect(self.database) as db:
+                db.executemany("INSERT OR IGNORE INTO munin_card_exposures(run_id,card_id,source,created) "
+                               "VALUES (?,?,?,?)", [(run_id, int(card["id"]), source[:40], now) for card in cards])
+        return cards
+
+    def record_use(self, run_id: str, card_id: int, verdict: str, note: str = "") -> dict:
+        """Record whether an offered card helped this run. The latest verdict per card wins."""
+        if verdict not in USE_VERDICTS:
+            raise ValueError("verdict must be one of " + ", ".join(sorted(USE_VERDICTS)))
+        if len(note) > 300:
+            raise ValueError("note must be at most 300 characters")
+        self.session.context(run_id)
+        with sqlite3.connect(self.database) as db:
+            if not db.execute("SELECT 1 FROM munin_cards WHERE id=?", (card_id,)).fetchone():
+                raise ValueError("unknown card")
+            offered = db.execute("SELECT 1 FROM munin_card_exposures WHERE run_id=? AND card_id=?",
+                                 (run_id, card_id)).fetchone() is not None
+            db.execute("INSERT INTO munin_card_usage(run_id,card_id,verdict,note,offered,created) "
+                       "VALUES (?,?,?,?,?,?) ON CONFLICT(run_id,card_id) DO UPDATE SET "
+                       "verdict=excluded.verdict, note=excluded.note, offered=excluded.offered, "
+                       "created=excluded.created",
+                       (run_id, card_id, verdict, note, int(offered), time.time()))
+        return {"run_id": run_id, "card_id": card_id, "verdict": verdict, "offered": offered}
+
+    def usage(self, run_id: str) -> dict:
+        """Cards offered to a run and the verdicts recorded for them."""
+        with sqlite3.connect(self.database) as db:
+            offered = sorted({row[0] for row in db.execute(
+                "SELECT card_id FROM munin_card_exposures WHERE run_id=?", (run_id,))})
+            used = [{"card_id": card, "verdict": verdict, "offered": bool(was_offered)}
+                    for card, verdict, was_offered in db.execute(
+                        "SELECT card_id,verdict,offered FROM munin_card_usage WHERE run_id=? ORDER BY card_id",
+                        (run_id,))]
+        return {"offered": offered, "used": used}
+
+    def _search_for_run(self, run_id: str, query: str, *, category: str | None = None,
+                        limit: int = 5) -> list[dict]:
         """Retrieve cards according to the run's evaluation split.
 
         Held-out runs can receive only frozen cards with corroborated source sessions.

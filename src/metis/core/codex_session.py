@@ -230,15 +230,42 @@ class CodexSession:
 
     def _reserve(self, run_id: str, operation: str, **detail: str) -> None:
         context = self.context(run_id)
+        exhausted = ValueError(
+            "session budget exhausted; an operator can resume this run with "
+            f"`metis codex extend {run_id} --actions N --seconds S`"
+        )
+        if (context["status"] == RunStatus.EXHAUSTED.value
+                and self.store.read(run_id)[-1].detail.get("reason") == "budget_limit"):
+            raise exhausted
         if context["status"] != RunStatus.PLANNING.value:
             raise ValueError("session is not awaiting a decision")
         if not context["actions_remaining"] or not context["seconds_remaining"]:
             self._emit(run_id, RunStatus.EXHAUSTED, reason="budget_limit")
-            raise ValueError("session budget exhausted")
+            raise exhausted
         with sqlite3.connect(self.database) as db:
             db.execute("UPDATE codex_sessions SET activated=? WHERE run_id=? AND activated IS NULL",
                        (time.time(), run_id))
         self._emit(run_id, RunStatus.EXECUTING, operation=operation, **detail)
+
+    @locked
+    def set_split(self, run_id: str, split: str) -> dict:
+        """Operator decision: label an unlisted run practice or competition so MUNIN recall applies.
+
+        Held-out runs, and moves into held-out, are refused: held-out isolation is fixed at intake.
+        """
+        if split not in {"practice", "competition"}:
+            raise ValueError("split must be practice or competition")
+        current = self.context(run_id)["evaluation_split"]
+        if current == "heldout":
+            raise ValueError("held-out runs keep their split")
+        if current == split:
+            return {"run_id": run_id, "evaluation_split": split, "changed": False}
+        if current != "unlisted":
+            raise ValueError("only unlisted runs can be relabelled")
+        with sqlite3.connect(self.database) as db:
+            db.execute("UPDATE codex_sessions SET evaluation_split=? WHERE run_id=? AND evaluation_split='unlisted'",
+                       (split, run_id))
+        return {"run_id": run_id, "evaluation_split": split, "changed": True}
 
     @locked
     def extend(self, run_id: str, *, actions: int = 0, seconds: int = 0) -> dict:
@@ -505,6 +532,15 @@ class CodexSession:
             except OSError:
                 continue
         return magics
+
+    def user_prerequisites(self, run_id: str) -> list[dict]:
+        """Questions only the user can answer (external receiver, exact libc); see ctf_prerequisites."""
+        from metis.core.ctf_prerequisites import detect
+
+        root = self.artifact_root(run_id)
+        manifest = ChallengeManifest.model_validate_json(self._session(run_id)[0])
+        files = [root / name for name in manifest.artifacts] if root is not None else []
+        return detect(files, manifest.title + "\n" + manifest.description)
 
     def artifact_root(self, run_id: str) -> Path | None:
         """Snapshot directory of a run; relative roots live beside the database."""

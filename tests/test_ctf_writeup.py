@@ -161,3 +161,30 @@ def test_slug_ids_are_not_duplicated_in_file_names(solved):
         db.execute("UPDATE ctf_writeups SET path=? WHERE challenge_id='base-16-32-64'", (str(old),))
     again = book.save(contest_id, "base-16-32-64", WriteupInput(summary="再保存で名前が揃うことの確認。"))
     assert Path(again["path"]).exists() and not old.exists()
+
+
+def test_long_accepted_flag_is_stored_and_matched(solved):
+    """Issue #163: a 1024-byte flag accepted by the platform must be storable and checkable."""
+    import hmac as hmac_module
+    import sqlite3
+    database, contest_id, run_id = solved
+    salt = "22" * 32
+    long_flag = "Alpaca{" + "A" * 1016 + "}"
+    assert len(long_flag) == 1024
+    WriteupBook(database)
+    with sqlite3.connect(database) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS web_runs (run_id TEXT PRIMARY KEY, config TEXT NOT NULL, "
+                   "state TEXT NOT NULL, forms TEXT NOT NULL, links TEXT NOT NULL, salt TEXT NOT NULL, "
+                   "paused_until REAL NOT NULL DEFAULT 0)")
+        db.execute("CREATE TABLE IF NOT EXISTS web_attempts (run_id TEXT NOT NULL, digest TEXT NOT NULL, "
+                   "verdict TEXT NOT NULL, created REAL NOT NULL, attempts INTEGER NOT NULL DEFAULT 1, "
+                   "PRIMARY KEY(run_id, digest))")
+        db.execute("INSERT INTO web_runs VALUES (?,?,?,?,?,?,0)",
+                   (run_id, json.dumps({"page_url": "https://ksnctf.sweetduet.info/problem/2"}), "{}", "[]", "[]", salt))
+        digest = hmac_module.new(bytes.fromhex(salt), long_flag.encode(), hashlib.sha256).hexdigest()
+        db.execute("INSERT INTO web_attempts VALUES (?,?,?,?,1)", (run_id, digest, "correct", 1.0))
+    saved = WriteupBook(database).save(contest_id, "2", WriteupInput(summary="長い flag の照合テスト", flag=long_flag))
+    assert saved["flag_check"] == "match"
+    assert long_flag not in Path(saved["path"]).read_text()
+    with pytest.raises(ValueError):
+        WriteupInput(summary="上限を超える flag の拒否", flag="x" * 4097)

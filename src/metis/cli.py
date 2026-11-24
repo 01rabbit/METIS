@@ -310,6 +310,14 @@ def build_parser() -> argparse.ArgumentParser:
     contest_dispatch.add_argument("contest_id")
     contest_board = contest_commands.add_parser("board", help="show score, lifecycle and queue state")
     contest_board.add_argument("contest_id")
+    contest_results = contest_commands.add_parser(
+        "results", help="answer-free per-challenge solve results across contests (issue #8/#6 data)")
+    contest_results.add_argument("--no-prerequisites", action="store_true",
+                                 help="skip the static artifact scan for user-only prerequisites")
+    contest_audit = contest_commands.add_parser(
+        "audit-unlisted", help="classify unlisted runs; --relabel marks solved ones practice")
+    contest_audit.add_argument("--relabel", action="store_true",
+                               help="label solved unlisted runs that have a write-up or a solved board entry practice")
     agent = sub.add_parser("agent", help="record and synthesize bounded subagent evidence")
     agent.add_argument("--database", type=Path, default=Path(".metis-state/metis.sqlite"))
     agent_commands = agent.add_subparsers(dest="agent_command", required=True)
@@ -641,6 +649,15 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument("query")
     search.add_argument("--category", choices=("web", "crypto", "pwn", "rev", "forensics", "misc"))
     search.add_argument("--limit", type=int, default=5)
+    search.add_argument("--run", dest="run_id",
+                        help="search as this run (respects its split) and record the cards it was offered")
+    used = memory_commands.add_parser("used", help="record whether an offered card helped a run")
+    used.add_argument("run_id")
+    used.add_argument("card_id", type=int)
+    used.add_argument("--verdict", required=True, choices=("helped", "not_helpful", "not_applicable"))
+    used.add_argument("--note", default="")
+    usage = memory_commands.add_parser("usage", help="cards offered to a run and their recorded verdicts")
+    usage.add_argument("run_id")
     memory_commands.add_parser("learn", help="read an abstract technique card JSON from stdin")
     reason = memory_commands.add_parser("reason", help="record a concise revised hypothesis, evidence and next step")
     reason.add_argument("run_id")
@@ -737,11 +754,14 @@ def build_parser() -> argparse.ArgumentParser:
     retention = commands.add_parser("retention-derived", help="preview age-based generated-artifact removal")
     retention.add_argument("--older-than-days", type=int, required=True)
     retention.add_argument("--apply", action="store_true", help="purge eligible inactive runs")
+    split = commands.add_parser("split", help="operator: label an unlisted run practice/competition for MUNIN recall")
+    split.add_argument("run_id")
+    split.add_argument("split", choices=("practice", "competition"))
     extend = commands.add_parser("extend", help="operator budget extension; resumes a budget-exhausted run")
     extend.add_argument("run_id")
     extend.add_argument("--actions", type=int, default=0)
     extend.add_argument("--seconds", type=int, default=0)
-    for command in ("context", "act", "submit", "cancel", "recover"):
+    for command in ("context", "act", "submit", "cancel", "recover", "prerequisites"):
         action = commands.add_parser(command)
         action.add_argument("run_id")
         if command == "act":
@@ -848,7 +868,15 @@ def main() -> int:
         try:
             knowledge = KnowledgeBase(args.database)
             if args.memory_command == "search":
-                output = {"cards": knowledge.search(args.query, category=args.category, limit=args.limit)}
+                if args.run_id:
+                    output = {"cards": knowledge.search_for_run(args.run_id, args.query, category=args.category,
+                                                                limit=args.limit, source="memory_search")}
+                else:
+                    output = {"cards": knowledge.search(args.query, category=args.category, limit=args.limit)}
+            elif args.memory_command == "used":
+                output = knowledge.record_use(args.run_id, args.card_id, args.verdict, args.note)
+            elif args.memory_command == "usage":
+                output = {"run_id": args.run_id, **knowledge.usage(args.run_id)}
             elif args.memory_command == "learn":
                 raw = sys.stdin.buffer.read(16_385)
                 if len(raw) > 16_384:
@@ -902,6 +930,20 @@ def main() -> int:
                 output = contest_state.update(args.contest_id, args.challenge_id, payload)
             elif args.contest_command == "list":
                 output = {"contests": contest_state.contests()}
+            elif args.contest_command == "results":
+                from metis.evaluation.personal_results import export
+                output = export(args.database, prerequisites=not args.no_prerequisites)
+            elif args.contest_command == "audit-unlisted":
+                from metis.evaluation.personal_results import unlisted_audit
+                groups = unlisted_audit(args.database)
+                relabelled = []
+                if args.relabel:
+                    session = CodexSession(args.database)
+                    for run_id in groups["solved_with_writeup"] + groups["solved_on_board"]:
+                        if session.set_split(run_id, "practice")["changed"]:
+                            relabelled.append(run_id)
+                output = {"counts": {key: len(value) for key, value in groups.items()},
+                          "relabelled_practice": len(relabelled), "groups": groups}
             elif args.contest_command == "new":
                 output = contest_state.new(args.url, args.name, max_parallel=args.max_parallel)
             elif args.contest_command == "configure":
@@ -1039,7 +1081,8 @@ def main() -> int:
                 http.client.HTTPException) as exc:
             # Never echo submitted candidates or credentials; METIS validation messages are safe.
             web_reason = ""
-            if args.web_command in {"grant", "request", "open", "catalog", "attest", "browser-plan"}:
+            if args.web_command in {"grant", "request", "open", "catalog", "attest", "browser-plan",
+                                    "prepare-browser"}:
                 web_reason = ": " + (str(exc).splitlines() or [type(exc).__name__])[0][:300]
             parser.exit(2, "CTF web command rejected" + web_reason
                         + " (check target scope, credentials, form configuration and limits)\n")
@@ -1159,6 +1202,7 @@ def main() -> int:
             sandbox_reason = (str(exc).splitlines() or [type(exc).__name__])[0][:300]
             parser.exit(2, "Sandbox command rejected: " + sandbox_reason + "\n")
     if args.command == "doctor":
+        from metis.core.answer_vault import vault_status
         packages: dict[str, str | None] = {}
         for package in ("pydantic", "Pillow", "pyelftools", "capstone", "cryptography", "paramiko"):
             try:
@@ -1173,6 +1217,7 @@ def main() -> int:
                               ("file", "strings", "readelf", "objdump", "gdb", "tshark", "exiftool", "pdftotext")},
                           "binary_execution": "isolated container only (metis sandbox); never on the host",
                           "sandbox": sandbox_status(Path(".metis-state/metis.sqlite")),
+                          "answer_vault": vault_status(),
                           "remote_services": "metis remote grant/exchange/pipe/connect/ssh for authorized endpoints",
                           "network_route": describe_environment(),
                           "web_adapters": ["html", "ctfd", "rctf", "ksnctf"],
@@ -1202,6 +1247,7 @@ def main() -> int:
                                         commitment=args.expected_sha256,
                                         max_actions=args.max_actions, wall_seconds=args.wall_seconds,
                                         evaluation_split=args.evaluation_split)
+                output["user_prerequisites"] = session.user_prerequisites(output["run_id"])
             elif args.codex_command == "start":
                 manifest = ChallengeManifest.model_validate_json(read_artifact(
                     args.manifest.parent, args.manifest.name,
@@ -1220,6 +1266,11 @@ def main() -> int:
                 output = operation(args.run_id, args.name, args.analysis, options)
             elif args.codex_command == "context":
                 output = session.context(args.run_id)
+                output["memory_recall"] = KnowledgeBase(args.database).recall_status(args.run_id)
+            elif args.codex_command == "split":
+                output = session.set_split(args.run_id, args.split)
+            elif args.codex_command == "prerequisites":
+                output = {"run_id": args.run_id, "user_prerequisites": session.user_prerequisites(args.run_id)}
             elif args.codex_command == "add-file":
                 output = session.add_file(args.run_id, args.path)
             elif args.codex_command == "purge-derived":

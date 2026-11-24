@@ -108,6 +108,24 @@ refuses to run; `--isolation none` is an explicit, recorded opt-out. An untested
 CLI version is refused unless `codex-probe --ping` passes and you add
 `--allow-untested-codex`.
 
+### Questions only the user can answer
+
+`metis web open` and `metis codex intake` report `user_prerequisites`. Recompute it
+with `metis codex prerequisites RUN_ID`. Each entry holds a `question`:
+`external_receiver` (an admin bot holds a readable flag cookie) or `exact_libc`
+(a dynamic binary without its libc, low confidence). Ask it once, right after
+intake, and keep solving other problems while you wait for the answer. Never
+assume the answer, and never start a slow workaround without asking first.
+
+### Recording card use
+
+Subagents look up cards with `metis memory search "<query>" --run RUN_ID` rather
+than a plain search. The run's split then applies, and METIS records which cards
+were offered. After the solve, record each offered card once:
+`metis memory used RUN_ID CARD_ID --verdict helped|not_helpful|not_applicable`.
+`metis contest results` reports these as `cards_offered` and `cards_used`, the
+data #157 needs to compare runs with and without MUNIN.
+
 ### Answers and write-ups
 
 Solved answers live in the answer vault outside the repository (`$METIS_ANSWER_VAULT`,
@@ -116,6 +134,14 @@ Neither you nor subagents read the vault while solving. `metis web open` reports
 `evaluation.split`; for `practice` problems a write-up exists, so do not open it when
 the user asks for an independent solve. `metis writeup save` moves any flag in the
 narrative or scripts into the vault automatically.
+
+`metis web open` and `metis codex context` also report `memory_recall`. New runs
+are `unlisted`; they get no prior cards until you label them with
+`metis codex split RUN_ID practice` (or `competition`). Do this right after
+intake, before delegating. Practice and competition runs also list
+`related_writeups`: saved write-ups of the same series (the title without a
+trailing number, for example a solved prequel). Pass them to the subagent as
+leads, but not when the user asked for an independent solve.
 
 ## 3. Tools you and the subagents use
 

@@ -19,6 +19,14 @@ proxy automatically. Add every host the problems use to the sandbox network
 allowlist (for ksnctf: `ksnctf.sweetduet.info` and the challenge server host
 named in the statements). No command needs to run outside the sandbox.
 
+`metis writeup save` stores flags in the answer vault,
+`~/.local/share/metis/answers.json` by default. Claude Code's sandbox does not
+allow writes there by default, so the save fails with `Operation not permitted`.
+`metis doctor` reports this under `answer_vault`. Either allow the directory in
+`sandbox.filesystem.allowWrite`, or point `METIS_ANSWER_VAULT` to a writable
+path. Keep the vault outside the checkout and outside any path agents read or
+search: it holds plaintext answers.
+
 Optional permissions (`.claude/settings.json`) that reduce prompts while keeping
 the private state database unreadable:
 
