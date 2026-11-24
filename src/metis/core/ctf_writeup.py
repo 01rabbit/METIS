@@ -64,7 +64,7 @@ class WriteupInput(BaseModel):
     summary: str = Field(min_length=10, max_length=4000)
     analysis: str = Field(default="", max_length=40_000)
     solution: str = Field(default="", max_length=60_000)
-    flag: str | None = Field(default=None, max_length=512)
+    flag: str | None = Field(default=None, max_length=4096)  # accepted flags can exceed 1 KiB (#163)
     lessons: str = Field(default="", max_length=10_000)
     tags: list[str] = Field(default_factory=list, max_length=16)
     references: list[str] = Field(default_factory=list, max_length=16)
