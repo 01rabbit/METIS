@@ -737,6 +737,9 @@ def build_parser() -> argparse.ArgumentParser:
     retention = commands.add_parser("retention-derived", help="preview age-based generated-artifact removal")
     retention.add_argument("--older-than-days", type=int, required=True)
     retention.add_argument("--apply", action="store_true", help="purge eligible inactive runs")
+    split = commands.add_parser("split", help="operator: label an unlisted run practice/competition for MUNIN recall")
+    split.add_argument("run_id")
+    split.add_argument("split", choices=("practice", "competition"))
     extend = commands.add_parser("extend", help="operator budget extension; resumes a budget-exhausted run")
     extend.add_argument("run_id")
     extend.add_argument("--actions", type=int, default=0)
@@ -1224,6 +1227,9 @@ def main() -> int:
                 output = operation(args.run_id, args.name, args.analysis, options)
             elif args.codex_command == "context":
                 output = session.context(args.run_id)
+                output["memory_recall"] = KnowledgeBase(args.database).recall_status(args.run_id)
+            elif args.codex_command == "split":
+                output = session.set_split(args.run_id, args.split)
             elif args.codex_command == "prerequisites":
                 output = {"run_id": args.run_id, "user_prerequisites": session.user_prerequisites(args.run_id)}
             elif args.codex_command == "add-file":

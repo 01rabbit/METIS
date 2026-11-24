@@ -362,6 +362,18 @@ def engine_available(engine: str) -> bool:
     return engine_check(engine)[0]
 
 
+def context_digest(context: Path | None = None) -> str | None:
+    """SHA-256 over the bundled sandbox build context (relative names and contents)."""
+    context = context or ROOT / "sandbox"
+    if not context.is_dir():
+        return None
+    digest = hashlib.sha256()
+    for path in sorted(p for p in context.rglob("*") if p.is_file()):
+        digest.update(path.relative_to(context).as_posix().encode() + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def build_image(database: Path, *, engine: str = "docker", platform: str | None = "auto",
                 context: Path | None = None) -> dict[str, Any]:
     """Build the bundled sandbox image locally and record its immutable image ID.
@@ -389,10 +401,12 @@ def build_image(database: Path, *, engine: str = "docker", platform: str | None 
     image = inspected.stdout.strip()
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
         raise ValueError("could not determine immutable image ID")
-    return configure(database, engine=engine, image=image, platform=platform)
+    return configure(database, engine=engine, image=image, platform=platform,
+                     context_sha256=context_digest(context))
 
 
-def configure(database: Path, *, engine: str, image: str, platform: str | None) -> dict[str, Any]:
+def configure(database: Path, *, engine: str, image: str, platform: str | None,
+              context_sha256: str | None = None) -> dict[str, Any]:
     if engine not in {"docker", "podman"} or not IMAGE_PATTERN.fullmatch(image):
         raise ValueError("sandbox image must be an immutable sha256 image ID or digest reference")
     if platform is not None and not PLATFORM_PATTERN.fullmatch(platform):
@@ -400,6 +414,8 @@ def configure(database: Path, *, engine: str, image: str, platform: str | None) 
     database.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     config = {"engine": engine, "image": image, "platform": platform,
               "arch": PLATFORM_ARCH.get(platform or "", host_arch())}
+    if context_sha256 is not None:
+        config["context_sha256"] = context_sha256
     path = _config_path(database)
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(descriptor, "w") as stream:
@@ -413,13 +429,18 @@ def status(database: Path) -> dict[str, Any]:
     reachable, reason = engine_check(engine)
     present = image_present(engine, config.get("image")) if reachable else None
     hint = None
+    built_from = config.get("context_sha256")
+    stale = None if built_from is None else built_from != context_digest()
     if not config.get("image") or present is False:
         hint = "run `.venv/bin/metis sandbox build` (images are per machine and per engine)"
+    elif stale:
+        hint = ("the image was built from an older sandbox/ context; rebuild with "
+                "`.venv/bin/metis sandbox build` to get the current tools")
     if not reachable:
         hint = socket_permission_hint(reason) or hint
     return {"configured": bool(config.get("image")) and present is not False, "engine": engine,
             "engine_available": reachable, "engine_error": reason, "image": config.get("image"),
-            "image_present": present, "hint": hint,
+            "image_present": present, "image_stale": stale, "hint": hint,
             "platform": config.get("platform"), "arch": config.get("arch"), "modes": list(MODES),
             "emulation": "QEMU user-mode for foreign-architecture ELF targets (gdb via gdb stub)",
             "host_execution": False, "network": "none"}

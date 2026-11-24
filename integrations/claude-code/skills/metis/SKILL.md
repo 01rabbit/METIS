@@ -126,6 +126,14 @@ Neither you nor subagents read the vault while solving. `metis web open` reports
 the user asks for an independent solve. `metis writeup save` moves any flag in the
 narrative or scripts into the vault automatically.
 
+`metis web open` and `metis codex context` also report `memory_recall`. New runs
+are `unlisted`; they get no prior cards until you label them with
+`metis codex split RUN_ID practice` (or `competition`). Do this right after
+intake, before delegating. Practice and competition runs also list
+`related_writeups`: saved write-ups of the same series (the title without a
+trailing number, for example a solved prequel). Pass them to the subagent as
+leads, but not when the user asked for an independent solve.
+
 ## 3. Tools you and the subagents use
 
 - Static: `metis codex tools`, `metis codex artifact RUN_ID NAME TOOL [--options JSON]`,

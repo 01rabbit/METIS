@@ -248,6 +248,26 @@ class CodexSession:
         self._emit(run_id, RunStatus.EXECUTING, operation=operation, **detail)
 
     @locked
+    def set_split(self, run_id: str, split: str) -> dict:
+        """Operator decision: label an unlisted run practice or competition so MUNIN recall applies.
+
+        Held-out runs, and moves into held-out, are refused: held-out isolation is fixed at intake.
+        """
+        if split not in {"practice", "competition"}:
+            raise ValueError("split must be practice or competition")
+        current = self.context(run_id)["evaluation_split"]
+        if current == "heldout":
+            raise ValueError("held-out runs keep their split")
+        if current == split:
+            return {"run_id": run_id, "evaluation_split": split, "changed": False}
+        if current != "unlisted":
+            raise ValueError("only unlisted runs can be relabelled")
+        with sqlite3.connect(self.database) as db:
+            db.execute("UPDATE codex_sessions SET evaluation_split=? WHERE run_id=? AND evaluation_split='unlisted'",
+                       (split, run_id))
+        return {"run_id": run_id, "evaluation_split": split, "changed": True}
+
+    @locked
     def extend(self, run_id: str, *, actions: int = 0, seconds: int = 0) -> dict:
         """Operator-approved budget extension; also resumes a budget-exhausted run.
 
