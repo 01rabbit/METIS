@@ -782,3 +782,38 @@ def test_specialist_intents_full_search_decrypt_and_xor(tmp_path):
     """Run the full intent chain in the bounded container, then decrypt and combine members."""
     _specialist_intent_zipcrypto_chain(
         tmp_path, seconds=300, sandbox_image=os.environ["METIS_TEST_SANDBOX_IMAGE"])
+
+
+def test_zipcrypto_failure_carries_redacted_diagnostics():
+    """Issue #162: a failed worker or engine must say why, without leaking answers or keys."""
+    from metis.core.ctf_zipcrypto_worker import _sandbox_failure
+
+    crashed = _sandbox_failure({
+        "ok": False, "exit_code": 1, "timed_out": False,
+        "stdout": {"text": "METIS_PHASE:worker-imports\nMETIS_PHASE:archive-parsing\n"},
+        "stderr": {"text": "Traceback (most recent call last):\n  ...\n"
+                           "ValueError: bad member Alpaca{leaked_flag} keys deadbeefdeadbeefdeadbeefdeadbeef0123\n"}})
+    assert crashed["reason"] == "worker_failed" and crashed["stage"] == "sandbox"
+    assert crashed["exit_code"] == 1 and crashed["phase"] == "archive-parsing"
+    assert "ValueError: bad member" in crashed["stderr_tail"]
+    assert "leaked_flag" not in crashed["stderr_tail"] and "deadbeef" not in crashed["stderr_tail"]
+
+    long_tail = _sandbox_failure({"ok": False, "exit_code": 1, "stderr": {"text": "line of log\n" * 1000 + "END"}})
+    assert len(long_tail["stderr_tail"]) <= 600 and long_tail["stderr_tail"].endswith("END")
+
+    engine = _sandbox_failure({"ok": False, "error": "sandbox engine failed", "engine_exit_code": 1,
+                               "engine_stderr": "permission denied while trying to connect to the docker API"})
+    assert engine == {"found": False, "reason": "isolation_unavailable", "stage": "sandbox-engine",
+                      "detail": "sandbox engine failed", "engine_exit_code": 1,
+                      "engine_stderr_tail": "permission denied while trying to connect to the docker API"}
+    unavailable = _sandbox_failure({"ok": False, "error": "sandbox engine unavailable: FileNotFoundError"})
+    assert unavailable["reason"] == "isolation_unavailable" and "engine_stderr_tail" not in unavailable
+
+
+def test_zipcrypto_missing_numpy_points_to_rebuild():
+    from metis.core.ctf_zipcrypto_worker import _sandbox_failure
+
+    failure = _sandbox_failure({"ok": False, "exit_code": 1,
+                                "stdout": {"text": "METIS_PHASE:worker-imports\n"},
+                                "stderr": {"text": "ModuleNotFoundError: No module named 'numpy'\n"}})
+    assert failure["phase"] == "worker-imports" and "metis sandbox build" in failure["hint"]
