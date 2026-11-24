@@ -47,6 +47,14 @@ Refused with a reason, not imported:
 Nothing is executed or started. Fetching the checkout itself needs operator approval (external
 download). Record the commit and the license line from the report.
 
+`metis benchmark intake ROOT --manifests FILE --id ID [...] [--split heldout]` creates one METIS run
+per task. Each artifact is checked against its recorded digest. The statement is taken from
+`challenge.json` without the flag, and the answer reaches the run only as a SHA-256 commitment. The
+existing `metis codex submit` then verifies candidates locally, and solver-visible state never
+holds the flag. Service tasks are refused until an isolated service runner exists. Some upstream
+"offline" pwn and web tasks have a `box` field but no port; their flag lives only on a server, so
+exclude them from offline pilots.
+
 ## Current limits
 
 This first slice validates only static metadata and uses no network, benchmark downloads, oracle access or model calls. It has **not** been tested locally during connector creation. It must not be described as a runnable NYU integration or evidence of METIS solve performance.

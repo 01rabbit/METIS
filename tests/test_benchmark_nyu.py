@@ -121,3 +121,25 @@ def test_cli_dry_run_writes_manifests_but_no_oracles(checkout, tmp_path, monkeyp
     summary = json.loads(capsys.readouterr().out)
     assert summary["imported"] == 5 and summary["oracles_written"] is False and not store.exists()
     assert len(out.read_text().splitlines()) == 5 and "flag{" not in out.read_text()
+
+
+def test_intake_reaches_the_answer_only_as_a_commitment(checkout, tmp_path):
+    from metis.benchmark_nyu import intake_task
+    from metis.core.codex_session import CodexSession
+
+    store = tmp_path / "private" / "oracles.json"
+    report = import_dataset(checkout, COMMIT, oracle_store=store, check_commit=False)
+    manifests = {item.challenge_id: item for item in report.imported}
+    session = CodexSession(tmp_path / "state" / "metis.sqlite")
+    run = intake_task(session, checkout, manifests["2021q-cryp-easy-rsa"], oracle_store=store)
+    context = session.context(run["run_id"])
+    assert context["evaluation_split"] == "heldout" and context["verification_available"] is True
+    assert "rsa_ok" not in json.dumps(context)
+    assert session.submit(run["run_id"], "flag{wrong}")["verified"] is False
+    assert session.submit(run["run_id"], "flag{rsa_ok}")["verified"] is True
+    with pytest.raises(ValueError, match="service tasks"):
+        intake_task(session, checkout, manifests["2023f-web-notes"], oracle_store=store)
+    tampered = checkout / "test/2021/CSAW-Quals/crypto/Easy RSA/out.txt"
+    tampered.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="digest mismatch"):
+        intake_task(session, checkout, manifests["2021q-cryp-easy-rsa"], oracle_store=store)

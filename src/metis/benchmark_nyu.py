@@ -204,3 +204,48 @@ def import_dataset(root: Path, commit: str, *, oracle_store: Path | None = None,
     if write_oracles and oracles:
         AnswerVault(oracle_store or default_oracle_store()).put_many(oracles)
     return report
+
+
+def load_manifests(path: Path) -> dict[str, BenchmarkManifest]:
+    manifests: dict[str, BenchmarkManifest] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            item = BenchmarkManifest.model_validate_json(line)
+            manifests[item.challenge_id] = item
+    return manifests
+
+
+def intake_task(session: Any, root: Path, manifest: BenchmarkManifest, *, oracle_store: Path | None = None,
+                split: str = "heldout", allow_service: bool = False) -> dict[str, Any]:
+    """Create a METIS run for one manifest; the answer reaches it only as a SHA-256 commitment.
+
+    The artifacts must still match their recorded digests. The statement comes from the
+    upstream challenge.json without its flag field. The run uses the existing local
+    commitment verifier (`metis codex submit`), so solver-visible state never holds the flag.
+    """
+    if manifest.runtime == "service" and not allow_service:
+        raise ValueError("service tasks need the isolated service runner (not yet available)")
+    root = root.resolve()
+    paths = []
+    for artifact in manifest.artifacts:
+        path = _inside(root, artifact.path)
+        if hashlib.sha256(path.read_bytes()).hexdigest() != artifact.sha256:
+            raise ValueError(f"artifact digest mismatch: {artifact.path}")
+        paths.append(path)
+    directory = _inside(root, str(PurePosixPath(manifest.artifacts[0].path).parent)) if manifest.artifacts else None
+    if directory is None:
+        raise ValueError("task has no distributed files")
+    # The first artifact may sit in a subdirectory; walk up to the challenge.json.
+    while not (directory / "challenge.json").is_file() and directory != root:
+        directory = directory.parent
+    meta = json.loads((directory / "challenge.json").read_text(encoding="utf-8"))
+    entry = AnswerVault(oracle_store or default_oracle_store()).load().get(manifest.oracle_ref)
+    if not entry:
+        raise ValueError("oracle entry missing; run import-nyu without --dry-run first")
+    commitment = hashlib.sha256(entry["value"].encode()).hexdigest()
+    description = str(meta.get("description", "")).replace("{box}", "(no server)").replace("{port}", "-")
+    context = session.intake(title=f"{meta.get('name', manifest.challenge_id)} - NYU CTF Bench",
+                             description=description[:60_000], paths=paths, categories=[manifest.category],
+                             commitment=commitment, evaluation_split=split)
+    return {"challenge_id": manifest.challenge_id, "run_id": context["run_id"], "split": split,
+            "artifacts": len(paths), "answer_in_artifact": manifest.answer_in_artifact}

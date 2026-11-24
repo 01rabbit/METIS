@@ -318,6 +318,13 @@ def build_parser() -> argparse.ArgumentParser:
     bench_nyu.add_argument("--out", type=Path, help="write manifests as JSON lines here")
     bench_nyu.add_argument("--oracle-store", type=Path, help="private oracle file (default outside the checkout)")
     bench_nyu.add_argument("--dry-run", action="store_true", help="validate only; write no oracle store")
+    bench_intake = bench_commands.add_parser("intake", help="create METIS runs for imported tasks (answer as commitment)")
+    bench_intake.add_argument("root", type=Path)
+    bench_intake.add_argument("--manifests", type=Path, required=True)
+    bench_intake.add_argument("--id", dest="ids", action="append", required=True, help="challenge_id (repeatable)")
+    bench_intake.add_argument("--split", choices=("heldout", "practice", "competition"), default="heldout")
+    bench_intake.add_argument("--oracle-store", type=Path)
+    bench_intake.add_argument("--database", type=Path, default=Path(".metis-state/metis.sqlite"))
     contest_results = contest_commands.add_parser(
         "results", help="answer-free per-challenge solve results across contests (issue #8/#6 data)")
     contest_results.add_argument("--no-prerequisites", action="store_true",
@@ -914,6 +921,17 @@ def main() -> int:
         except (OSError, ValueError, KeyError, TypeError, RuntimeError, sqlite3.Error) as exc:
             plan_reason = _explain_missing_session((str(exc).splitlines() or [type(exc).__name__])[0][:300])
             parser.exit(2, "Agent plan rejected: " + plan_reason + "\n")
+    if args.command == "benchmark" and args.benchmark_command == "intake":
+        from metis.benchmark_nyu import intake_task, load_manifests
+        try:
+            manifests = load_manifests(args.manifests)
+            session = CodexSession(args.database)
+            runs = [intake_task(session, args.root, manifests[identifier], oracle_store=args.oracle_store,
+                                split=args.split) for identifier in args.ids]
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            parser.exit(2, f"Benchmark intake rejected: {str(exc)[:300]}\n")
+        print(json.dumps({"runs": runs}))
+        return 0
     if args.command == "benchmark":
         from metis.benchmark_nyu import import_dataset
         try:
