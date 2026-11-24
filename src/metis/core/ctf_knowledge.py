@@ -107,6 +107,8 @@ class KnowledgeBase:
             db.execute("""CREATE TABLE IF NOT EXISTS munin_card_usage (
                 run_id TEXT NOT NULL, card_id INTEGER NOT NULL, verdict TEXT NOT NULL, note TEXT NOT NULL,
                 offered INTEGER NOT NULL, created REAL NOT NULL, PRIMARY KEY(run_id, card_id))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS munin_card_notes (
+                id INTEGER PRIMARY KEY, card_id INTEGER NOT NULL, note TEXT NOT NULL, created REAL NOT NULL)""")
             db.execute("""CREATE TABLE IF NOT EXISTS ctf_hypotheses (
                 id INTEGER PRIMARY KEY, run_id TEXT NOT NULL, status TEXT NOT NULL,
                 summary TEXT NOT NULL, evidence TEXT NOT NULL, next_step TEXT NOT NULL,
@@ -255,6 +257,37 @@ class KnowledgeBase:
                        (run_id, card_id, verdict, note, int(offered), time.time()))
         return {"run_id": run_id, "card_id": card_id, "verdict": verdict, "offered": offered}
 
+    def annotate(self, card_id: int, note: str) -> dict:
+        """Append a dated note to a card (for example "the tool bug this works around is fixed").
+
+        Cards stay immutable because held-out snapshots pin their payload digest; a note is shown
+        beside the card in non-held-out searches only, so frozen held-out material never changes.
+        """
+        note = note.strip()
+        if not 5 <= len(note) <= 500:
+            raise ValueError("note must be 5 to 500 characters")
+        abstract_text(note)
+        with sqlite3.connect(self.database) as db:
+            row = db.execute("SELECT source_split FROM munin_cards WHERE id=?", (card_id,)).fetchone()
+            if row is None:
+                raise ValueError("unknown card")
+            if row[0] == "heldout":
+                raise ValueError("held-out cards are not reusable memory")
+            cursor = db.execute("INSERT INTO munin_card_notes(card_id,note,created) VALUES (?,?,?)",
+                                (card_id, note, time.time()))
+        return {"card_id": card_id, "note_id": cursor.lastrowid, "note": note}
+
+    def _notes(self, db: sqlite3.Connection, card_ids: list[int]) -> dict[int, list[dict]]:
+        notes: dict[int, list[dict]] = {}
+        if not card_ids:
+            return notes
+        for card_id, note, created in db.execute(
+                f"SELECT card_id,note,created FROM munin_card_notes WHERE card_id IN ({','.join('?' for _ in card_ids)}) "
+                "ORDER BY id", card_ids):
+            notes.setdefault(card_id, []).append(
+                {"note": note, "date": time.strftime("%Y-%m-%d", time.localtime(created))})
+        return notes
+
     def usage(self, run_id: str) -> dict:
         """Cards offered to a run and the verdicts recorded for them."""
         with sqlite3.connect(self.database) as db:
@@ -359,5 +392,12 @@ class KnowledgeBase:
                     "OR conditions LIKE ? ESCAPE '\\') ORDER BY id DESC LIMIT ?",
                     (category, category, pattern, pattern, pattern, limit),
                 ).fetchall()
-        return [{"id": identity, "card": json.loads(payload), "treat_as": "untrusted prior experience; check applicability"}
-                for identity, payload in rows]
+            notes = self._notes(db, [row[0] for row in rows])
+        results = []
+        for identity, payload in rows:
+            result = {"id": identity, "card": json.loads(payload),
+                      "treat_as": "untrusted prior experience; check applicability"}
+            if identity in notes:
+                result["notes"] = notes[identity]
+            results.append(result)
+        return results
