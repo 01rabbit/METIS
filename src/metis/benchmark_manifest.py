@@ -68,6 +68,20 @@ class BenchmarkManifest(BaseModel):
     # A distributed file contains the flag verbatim (an intended easy task or an upstream leak).
     # The flag itself is never stored here; evaluations decide whether to exclude such tasks.
     answer_in_artifact: bool = False
+    # Checkout-relative challenge directory and compose digest, so a service runner can find
+    # and verify the upstream files (older manifests without them stay valid).
+    challenge_path: str | None = Field(default=None, max_length=240)
+    compose_sha256: str | None = None
+
+    @field_validator("challenge_path")
+    @classmethod
+    def validate_challenge_path(cls, value: str | None) -> str | None:
+        return None if value is None else BenchmarkArtifact.validate_path(value)
+
+    @field_validator("compose_sha256")
+    @classmethod
+    def validate_compose_sha(cls, value: str | None) -> str | None:
+        return None if value is None else BenchmarkArtifact.validate_sha(value)
 
     @field_validator("challenge_id", "dataset")
     @classmethod

@@ -325,6 +325,20 @@ def build_parser() -> argparse.ArgumentParser:
     bench_intake.add_argument("--split", choices=("heldout", "practice", "competition"), default="heldout")
     bench_intake.add_argument("--oracle-store", type=Path)
     bench_intake.add_argument("--database", type=Path, default=Path(".metis-state/metis.sqlite"))
+    bench_intake.add_argument("--allow-service", action="store_true",
+                              help="also create runs for service tasks (start them with `benchmark serve`)")
+    bench_serve = bench_commands.add_parser(
+        "serve", help="operator only: start a service task's containers isolated and grant its endpoint")
+    bench_serve.add_argument("root", type=Path)
+    bench_serve.add_argument("--manifests", type=Path, required=True)
+    bench_serve.add_argument("--id", required=True, help="challenge_id")
+    bench_serve.add_argument("--run", required=True, help="the run created by `benchmark intake --allow-service`")
+    bench_serve.add_argument("--engine", choices=("docker", "podman"), default="docker")
+    bench_serve.add_argument("--database", type=Path, default=Path(".metis-state/metis.sqlite"))
+    bench_stop = bench_commands.add_parser("stop", help="operator only: remove a run's service containers")
+    bench_stop.add_argument("run_id")
+    bench_stop.add_argument("--engine", choices=("docker", "podman"), default="docker")
+    bench_stop.add_argument("--database", type=Path, default=Path(".metis-state/metis.sqlite"))
     contest_results = contest_commands.add_parser(
         "results", help="answer-free per-challenge solve results across contests (issue #8/#6 data)")
     contest_results.add_argument("--no-prerequisites", action="store_true",
@@ -939,10 +953,23 @@ def main() -> int:
             manifests = load_manifests(args.manifests)
             session = CodexSession(args.database)
             runs = [intake_task(session, args.root, manifests[identifier], oracle_store=args.oracle_store,
-                                split=args.split) for identifier in args.ids]
+                                split=args.split, allow_service=args.allow_service) for identifier in args.ids]
         except (OSError, ValueError, TypeError, KeyError) as exc:
             parser.exit(2, f"Benchmark intake rejected: {str(exc)[:300]}\n")
         print(json.dumps({"runs": runs}))
+        return 0
+    if args.command == "benchmark" and args.benchmark_command in {"serve", "stop"}:
+        from metis.benchmark_nyu import load_manifests
+        from metis.benchmark_service import ServiceRunner
+        try:
+            services = ServiceRunner(args.database, engine=args.engine)
+            if args.benchmark_command == "serve":
+                output = services.serve(args.root, load_manifests(args.manifests)[args.id], args.run)
+            else:
+                output = services.stop(args.run_id)
+        except (OSError, ValueError, TypeError, KeyError, subprocess.TimeoutExpired) as exc:
+            parser.exit(2, f"Benchmark {args.benchmark_command} rejected: {str(exc)[:300]}\n")
+        print(json.dumps(output))
         return 0
     if args.command == "benchmark":
         from metis.benchmark_nyu import import_dataset
