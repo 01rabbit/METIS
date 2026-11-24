@@ -814,3 +814,46 @@ def test_exhausted_budget_names_the_extend_command(site, tmp_path, monkeypatch, 
         main()
     err = capsys.readouterr().err
     assert "budget exhausted" in err and "codex extend" in err and "private-candidate" not in err
+
+
+def _flaky_files(fake_ctfd, monkeypatch, failures):
+    import http.client
+
+    from metis.core import ctf_web
+    monkeypatch.setattr(ctf_web.time, "sleep", lambda seconds: None)
+    original = fake_ctfd.request
+    left = {"n": failures}
+
+    def request(url, **kw):
+        if "/files/" in url and left["n"] > 0:
+            left["n"] -= 1
+            raise http.client.IncompleteRead(b"", 8853)
+        return original(url, **kw)
+    monkeypatch.setattr(SafeHTTP, "request", lambda self, url, **kw: request(url, **kw))
+
+
+def test_attachment_download_retries_through_a_flaky_proxy(fake_ctfd, tmp_path, monkeypatch):
+    """Issue #176: a proxy that drops bodies at random must not lose the distribution file."""
+    _flaky_files(fake_ctfd, monkeypatch, failures=4)
+    result = WebWorkflow(tmp_path / "s.sqlite").open(
+        fake_ctfd.BASE, adapter="ctfd", challenge_id=1, token_env="TEST_CTF_TOKEN")
+    assert result["downloaded_files"] == 1 and result["skipped_files"] == []
+    assert list(result["download_retries"].values()) == [5]
+
+
+def test_persistent_download_failure_stays_listed_until_added(fake_ctfd, tmp_path, monkeypatch, capsys):
+    _flaky_files(fake_ctfd, monkeypatch, failures=99)
+    database = tmp_path / "s.sqlite"
+    workflow = WebWorkflow(database)
+    result = workflow.open(fake_ctfd.BASE, adapter="ctfd", challenge_id=1, token_env="TEST_CTF_TOKEN")
+    run_id = result["context"]["run_id"]
+    [skipped] = result["skipped_files"]
+    assert "after 6 attempts" in skipped["reason"] and "before delegating" in skipped["next"]
+    [missing] = workflow.context(run_id)["web"]["missing_files"]
+    monkeypatch.setattr(sys, "argv", ["metis", "codex", "--database", str(database), "context", run_id])
+    assert main() == 0
+    assert json.loads(capsys.readouterr().out)["missing_files"][0]["name"] == missing["name"]
+    supplied = tmp_path / missing["name"]
+    supplied.write_bytes(b"zipdata")
+    workflow.session.add_file(run_id, supplied)
+    assert WebWorkflow(database).context(run_id)["web"]["missing_files"] == []

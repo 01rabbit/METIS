@@ -1305,6 +1305,9 @@ def main() -> int:
             elif args.codex_command == "context":
                 output = session.context(args.run_id)
                 output["memory_recall"] = KnowledgeBase(args.database).recall_status(args.run_id)
+                from metis.core.ctf_web import missing_files
+                if missing := missing_files(args.database, args.run_id):
+                    output["missing_files"] = missing
             elif args.codex_command == "split":
                 output = session.set_split(args.run_id, args.split)
             elif args.codex_command == "prerequisites":
