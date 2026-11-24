@@ -19,6 +19,12 @@ proxy automatically. Add every host the problems use to the sandbox network
 allowlist (for ksnctf: `ksnctf.sweetduet.info` and the challenge server host
 named in the statements). No command needs to run outside the sandbox.
 
+Downloads through the sandbox proxy can fail at random with `IncompleteRead`.
+`metis web open` retries each distribution file up to six times. A file that
+still fails is listed under `skipped_files`, and `metis codex context` keeps
+listing it under `missing_files`. Fetch it before delegating, in the browser or
+outside the proxy, and add it with `metis codex add-file RUN_ID PATH`.
+
 `metis writeup save` stores flags in the answer vault,
 `~/.local/share/metis/answers.json` by default. Claude Code's sandbox does not
 allow writes there by default, so the save fails with `Operation not permitted`.

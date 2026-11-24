@@ -151,6 +151,24 @@ class WebRequest(BaseModel):
         return None, headers
 
 
+# Downloads through a filtering proxy (e.g. the Claude Code sandbox) can drop the body of
+# roughly half the responses at random; six attempts make a persistent skip unlikely (#176).
+DOWNLOAD_ATTEMPTS = 6
+def missing_files(database: Path, run_id: str) -> list[dict]:
+    """Distribution files intake could not download that no `codex add-file` has supplied yet."""
+    with sqlite3.connect(database) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='web_runs'").fetchone():
+            return []
+        row = db.execute("SELECT config FROM web_runs WHERE run_id=?", (run_id,)).fetchone()
+        manifest = db.execute("SELECT manifest FROM codex_sessions WHERE run_id=?", (run_id,)).fetchone()
+    if row is None:
+        return []
+    added = {Path(name).name for name in (json.loads(manifest[0]).get("artifacts", []) if manifest else [])
+             if name.startswith(".metis-added/")}
+    return [{**item, "next": "download it in the browser, then `metis codex add-file RUN_ID PATH`"}
+            for item in json.loads(row[0]).get("missing_files", []) if item.get("name") not in added]
+
+
 TRANSIENT_DOWNLOAD_ERRORS = (http.client.IncompleteRead, http.client.RemoteDisconnected,
                              ConnectionResetError, TimeoutError, urllib.error.URLError)
 # Distribution files that a platform serves from its own storage on another origin.
@@ -884,6 +902,7 @@ class WebWorkflow:
             captured.chmod(0o600)
             paths = [captured]
             skipped = []
+            retried: dict[str, int] = {}
             total = 0
             if download:
                 for index, file_url in enumerate(dict.fromkeys(files)):
@@ -903,12 +922,14 @@ class WebWorkflow:
                     downloaded = None
                     failure = ""
                     redirect_origin = ""
-                    for attempt in range(3):
+                    for attempt in range(DOWNLOAD_ATTEMPTS):
                         descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
                         try:
                             with os.fdopen(descriptor, "wb") as sink:
                                 downloaded = client.request(file_url, sink=sink, max_bytes=256 * 1024 * 1024,
                                                             deadline=300)
+                            if attempt:
+                                retried[filename] = attempt + 1
                             break
                         except OutOfScopeRedirect as exc:
                             # Never follow it; let the operator grant the destination origin explicitly.
@@ -919,8 +940,8 @@ class WebWorkflow:
                             # Idempotent GET of a distribution file: retry dropped or truncated transfers.
                             downloaded, failure = None, type(exc).__name__
                             client.requests = 0
-                            if attempt < 2:
-                                time.sleep(2 * (attempt + 1))
+                            if attempt < DOWNLOAD_ATTEMPTS - 1:
+                                time.sleep(min(2 * (attempt + 1), 8))
                     if downloaded is None and redirect_origin:
                         path.unlink(missing_ok=True)
                         skipped.append({"url": display_url(file_url),
@@ -932,8 +953,10 @@ class WebWorkflow:
                         continue
                     if downloaded is None:
                         path.unlink(missing_ok=True)
-                        skipped.append({"url": display_url(file_url), "reason": f"download failed ({failure})",
-                                        "next": "download it in the browser, then run "
+                        skipped.append({"url": display_url(file_url), "name": basename,
+                                        "reason": f"download failed ({failure}) after {DOWNLOAD_ATTEMPTS} attempts",
+                                        "next": "fetch it before delegating: download it in the browser (or outside "
+                                                "the Claude Code sandbox proxy), then run "
                                                 "`metis codex add-file RUN_ID PATH`"})
                         continue
                     if downloaded.status != 200:
@@ -947,6 +970,7 @@ class WebWorkflow:
                                            categories=categories, max_actions=120, wall_seconds=7200,
                                            evaluation_split=evaluation["split"])
         run_id = context["run_id"]
+        config["missing_files"] = [{"name": item["name"], "url": item["url"]} for item in skipped if item.get("name")]
         private_storage = self._check_web_storage()
         with sqlite3.connect(self.database) as db:
             db.execute("BEGIN IMMEDIATE")
@@ -962,6 +986,7 @@ class WebWorkflow:
                         json.dumps(page.forms), json.dumps(links), secrets.token_hex(32)))
         return {"context": context, "web": self.context(run_id)["web"],
                 "downloaded_files": len(paths) - 1, "skipped_files": skipped,
+                **({"download_retries": retried} if retried else {}),
                 **({"render": rendered} if rendered else {}),
                 "prior_knowledge": self.knowledge.search_for_run(
                     run_id, f"{title} {description[:256]}",
@@ -988,6 +1013,7 @@ class WebWorkflow:
                        if urllib.parse.urlsplit(link["url"]).scheme in {"http", "https"} else False}
                       for index, link in enumerate(links)],
             "verdicts": [row[0] for row in attempts], "paused_until": paused,
+            "missing_files": missing_files(self.database, run_id),
             "verification_configured": config["adapter"] in {"ctfd", "ksnctf", "rctf"}
             or bool(config.get("submission")),
             "submission_mode": ("api" if config["adapter"] in {"ctfd", "ksnctf", "rctf"} or config.get("submission")
