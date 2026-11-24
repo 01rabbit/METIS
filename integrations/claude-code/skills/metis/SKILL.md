@@ -108,6 +108,15 @@ refuses to run; `--isolation none` is an explicit, recorded opt-out. An untested
 CLI version is refused unless `codex-probe --ping` passes and you add
 `--allow-untested-codex`.
 
+### Questions only the user can answer
+
+`metis web open` and `metis codex intake` report `user_prerequisites`. Recompute it
+with `metis codex prerequisites RUN_ID`. Each entry holds a `question`:
+`external_receiver` (an admin bot holds a readable flag cookie) or `exact_libc`
+(a dynamic binary without its libc, low confidence). Ask it once, right after
+intake, and keep solving other problems while you wait for the answer. Never
+assume the answer, and never start a slow workaround without asking first.
+
 ### Answers and write-ups
 
 Solved answers live in the answer vault outside the repository (`$METIS_ANSWER_VAULT`,

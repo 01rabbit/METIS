@@ -744,7 +744,7 @@ def build_parser() -> argparse.ArgumentParser:
     extend.add_argument("run_id")
     extend.add_argument("--actions", type=int, default=0)
     extend.add_argument("--seconds", type=int, default=0)
-    for command in ("context", "act", "submit", "cancel", "recover"):
+    for command in ("context", "act", "submit", "cancel", "recover", "prerequisites"):
         action = commands.add_parser(command)
         action.add_argument("run_id")
         if command == "act":
@@ -1208,6 +1208,7 @@ def main() -> int:
                                         commitment=args.expected_sha256,
                                         max_actions=args.max_actions, wall_seconds=args.wall_seconds,
                                         evaluation_split=args.evaluation_split)
+                output["user_prerequisites"] = session.user_prerequisites(output["run_id"])
             elif args.codex_command == "start":
                 manifest = ChallengeManifest.model_validate_json(read_artifact(
                     args.manifest.parent, args.manifest.name,
@@ -1229,6 +1230,8 @@ def main() -> int:
                 output["memory_recall"] = KnowledgeBase(args.database).recall_status(args.run_id)
             elif args.codex_command == "split":
                 output = session.set_split(args.run_id, args.split)
+            elif args.codex_command == "prerequisites":
+                output = {"run_id": args.run_id, "user_prerequisites": session.user_prerequisites(args.run_id)}
             elif args.codex_command == "add-file":
                 output = session.add_file(args.run_id, args.path)
             elif args.codex_command == "purge-derived":

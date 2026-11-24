@@ -533,6 +533,15 @@ class CodexSession:
                 continue
         return magics
 
+    def user_prerequisites(self, run_id: str) -> list[dict]:
+        """Questions only the user can answer (external receiver, exact libc); see ctf_prerequisites."""
+        from metis.core.ctf_prerequisites import detect
+
+        root = self.artifact_root(run_id)
+        manifest = ChallengeManifest.model_validate_json(self._session(run_id)[0])
+        files = [root / name for name in manifest.artifacts] if root is not None else []
+        return detect(files, manifest.title + "\n" + manifest.description)
+
     def artifact_root(self, run_id: str) -> Path | None:
         """Snapshot directory of a run; relative roots live beside the database."""
         self._session(run_id)
