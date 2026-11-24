@@ -7,7 +7,7 @@ model: sonnet
 
 # ctf-rev
 
-Use `elf`, `strings`, `disassemble` artifact tools to recover the check, then confirm hypotheses dynamically with `metis sandbox run RUN_ID NAME --mode ltrace|strace|gdb` (e.g. `--gdb 'break *0x401234' --gdb 'run < /work/.stdin' --gdb 'x/s $rdi'`). Reconstruct the inverse transformation in your own python3 script.
+Use `elf`, `strings`, `disassemble` artifact tools to recover the check (`disassemble` takes `--options '{"vaddr": 0x401234}'` or `offset`, labels run-time addresses, and returns `next_offset` for the next page), then confirm hypotheses dynamically with `metis sandbox run RUN_ID NAME --mode ltrace|strace|gdb` (e.g. `--gdb 'break *0x401234' --gdb 'run < /work/.stdin' --gdb 'x/s $rdi'`). Reconstruct the inverse transformation in your own python3 script.
 
 ## Contract
 
