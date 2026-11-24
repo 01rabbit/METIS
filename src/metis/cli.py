@@ -1039,7 +1039,8 @@ def main() -> int:
                 http.client.HTTPException) as exc:
             # Never echo submitted candidates or credentials; METIS validation messages are safe.
             web_reason = ""
-            if args.web_command in {"grant", "request", "open", "catalog", "attest", "browser-plan"}:
+            if args.web_command in {"grant", "request", "open", "catalog", "attest", "browser-plan",
+                                    "prepare-browser"}:
                 web_reason = ": " + (str(exc).splitlines() or [type(exc).__name__])[0][:300]
             parser.exit(2, "CTF web command rejected" + web_reason
                         + " (check target scope, credentials, form configuration and limits)\n")

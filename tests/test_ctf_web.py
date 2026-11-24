@@ -796,3 +796,21 @@ def test_ctfd_cookie_submit_without_nonce_fails_clearly_before_sending(fake_ctfd
     with pytest.raises(ValueError, match="csrfNonce not found"):
         workflow.submit(run_id, "cookie-cand")
     assert not any(url.endswith("/attempt") for _, url, _ in fake_ctfd.calls)
+
+
+def test_exhausted_budget_names_the_extend_command(site, tmp_path, monkeypatch, capsys):
+    """Issue #160: a budget rejection must say why and how an operator resumes the run."""
+    base, _ = site
+    database = tmp_path / "browser.sqlite"
+    workflow = WebWorkflow(database)
+    run_id = workflow.open(base + "/problem")["context"]["run_id"]
+    with sqlite3.connect(database) as db:
+        db.execute("UPDATE codex_sessions SET max_actions=0 WHERE run_id=?", (run_id,))
+    with pytest.raises(ValueError, match=rf"budget exhausted.*metis codex extend {run_id}"):
+        workflow.prepare_browser(run_id, "private-candidate")
+    monkeypatch.setattr(sys, "argv", ["metis", "web", "--database", str(database), "prepare-browser", run_id])
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"private-candidate")))
+    with pytest.raises(SystemExit):
+        main()
+    err = capsys.readouterr().err
+    assert "budget exhausted" in err and "codex extend" in err and "private-candidate" not in err

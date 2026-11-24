@@ -230,11 +230,18 @@ class CodexSession:
 
     def _reserve(self, run_id: str, operation: str, **detail: str) -> None:
         context = self.context(run_id)
+        exhausted = ValueError(
+            "session budget exhausted; an operator can resume this run with "
+            f"`metis codex extend {run_id} --actions N --seconds S`"
+        )
+        if (context["status"] == RunStatus.EXHAUSTED.value
+                and self.store.read(run_id)[-1].detail.get("reason") == "budget_limit"):
+            raise exhausted
         if context["status"] != RunStatus.PLANNING.value:
             raise ValueError("session is not awaiting a decision")
         if not context["actions_remaining"] or not context["seconds_remaining"]:
             self._emit(run_id, RunStatus.EXHAUSTED, reason="budget_limit")
-            raise ValueError("session budget exhausted")
+            raise exhausted
         with sqlite3.connect(self.database) as db:
             db.execute("UPDATE codex_sessions SET activated=? WHERE run_id=? AND activated IS NULL",
                        (time.time(), run_id))
