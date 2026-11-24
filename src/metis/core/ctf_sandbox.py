@@ -402,20 +402,52 @@ def build_image(database: Path, *, engine: str = "docker", platform: str | None 
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
         raise ValueError("could not determine immutable image ID")
     return configure(database, engine=engine, image=image, platform=platform,
-                     context_sha256=context_digest(context))
+                     context_sha256=context_digest(context),
+                     capabilities=probe_capabilities(engine, image))
+
+
+# Tools and cross runtimes that decide whether common CTF artifacts can be run or
+# inspected inside the image (C++/Rust/pthread x86-64 binaries need the cross
+# libstdc++/libgcc_s; steganography, 7z and PDF artifacts need their tools).
+CAPABILITY_PROBE = (
+    "for t in python3 gdb-multiarch qemu-x86_64 qemu-i386 strace ltrace steghide 7z pdftotext; do "
+    "command -v $t >/dev/null && printf '%s ' $t; done; "
+    "for f in /usr/x86_64-linux-gnu/lib/libstdc++.so.6 /usr/x86_64-linux-gnu/lib/libgcc_s.so.1 "
+    "/usr/i686-linux-gnu/lib/libstdc++.so.6; do [ -e $f ] && printf '%s ' $f; done"
+)
+
+
+def probe_capabilities(engine: str, image: str) -> list[str] | None:
+    """List the tools and cross runtimes present in a freshly built image (no network, read-only)."""
+    try:
+        result = subprocess.run([engine, "run", "--rm", "--network=none", "--read-only", image, "sh", "-c",
+                                 CAPABILITY_PROBE], capture_output=True, text=True, timeout=120, check=False,
+                                env=_engine_environment())
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode:
+        return None
+    def label(item: str) -> str:
+        # "/usr/x86_64-linux-gnu/lib/libstdc++.so.6" -> "x86_64:libstdc++.so.6"
+        parts = item.split("/")
+        return f"{parts[2].split('-')[0]}:{parts[-1]}" if item.startswith("/usr/") and len(parts) > 3 else item
+
+    return sorted(label(item) for item in result.stdout.split())
 
 
 def configure(database: Path, *, engine: str, image: str, platform: str | None,
-              context_sha256: str | None = None) -> dict[str, Any]:
+              context_sha256: str | None = None, capabilities: list[str] | None = None) -> dict[str, Any]:
     if engine not in {"docker", "podman"} or not IMAGE_PATTERN.fullmatch(image):
         raise ValueError("sandbox image must be an immutable sha256 image ID or digest reference")
     if platform is not None and not PLATFORM_PATTERN.fullmatch(platform):
         raise ValueError("unsupported platform")
     database.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    config = {"engine": engine, "image": image, "platform": platform,
+    config: dict[str, Any] = {"engine": engine, "image": image, "platform": platform,
               "arch": PLATFORM_ARCH.get(platform or "", host_arch())}
     if context_sha256 is not None:
         config["context_sha256"] = context_sha256
+    if capabilities is not None:
+        config["capabilities"] = capabilities
     path = _config_path(database)
     descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(descriptor, "w") as stream:
@@ -441,6 +473,7 @@ def status(database: Path) -> dict[str, Any]:
     return {"configured": bool(config.get("image")) and present is not False, "engine": engine,
             "engine_available": reachable, "engine_error": reason, "image": config.get("image"),
             "image_present": present, "image_stale": stale, "hint": hint,
+            "capabilities": config.get("capabilities"),
             "platform": config.get("platform"), "arch": config.get("arch"), "modes": list(MODES),
             "emulation": "QEMU user-mode for foreign-architecture ELF targets (gdb via gdb stub)",
             "host_execution": False, "network": "none"}
