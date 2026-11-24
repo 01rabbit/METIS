@@ -1159,6 +1159,7 @@ def main() -> int:
             sandbox_reason = (str(exc).splitlines() or [type(exc).__name__])[0][:300]
             parser.exit(2, "Sandbox command rejected: " + sandbox_reason + "\n")
     if args.command == "doctor":
+        from metis.core.answer_vault import vault_status
         packages: dict[str, str | None] = {}
         for package in ("pydantic", "Pillow", "pyelftools", "capstone", "cryptography", "paramiko"):
             try:
@@ -1173,6 +1174,7 @@ def main() -> int:
                               ("file", "strings", "readelf", "objdump", "gdb", "tshark", "exiftool", "pdftotext")},
                           "binary_execution": "isolated container only (metis sandbox); never on the host",
                           "sandbox": sandbox_status(Path(".metis-state/metis.sqlite")),
+                          "answer_vault": vault_status(),
                           "remote_services": "metis remote grant/exchange/pipe/connect/ssh for authorized endpoints",
                           "network_route": describe_environment(),
                           "web_adapters": ["html", "ctfd", "rctf", "ksnctf"],

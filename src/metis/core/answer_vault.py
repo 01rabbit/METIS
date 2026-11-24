@@ -38,6 +38,27 @@ def default_vault() -> Path:
     return base / "metis" / "answers.json"
 
 
+def vault_status(path: Path | None = None) -> dict[str, Any]:
+    """Probe whether the answer vault can be written, without touching the vault itself.
+
+    `writeup save` fails late when the vault directory is not writable, for example
+    inside Claude Code's Bash sandbox, whose default write allowlist excludes
+    ``~/.local/share``. The probe creates and removes one empty file beside the vault.
+    """
+    target = path or default_vault()
+    probe = target.with_name(f".{target.name}.{os.getpid()}.probe")
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.close(os.open(probe, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+        probe.unlink()
+    except OSError as exc:
+        return {"path": str(target), "writable": False, "error": exc.strerror or type(exc).__name__,
+                "hint": "writeup save will fail. Allow writes to this directory (Claude Code: "
+                        "sandbox.filesystem.allowWrite), or set METIS_ANSWER_VAULT to a writable "
+                        "path outside the checkout"}
+    return {"path": str(target), "writable": True}
+
+
 def is_answer(value: str) -> bool:
     return bool(ANSWER.fullmatch(value)) and not EXAMPLE.fullmatch(value)
 
