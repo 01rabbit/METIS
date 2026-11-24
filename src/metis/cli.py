@@ -310,6 +310,14 @@ def build_parser() -> argparse.ArgumentParser:
     contest_dispatch.add_argument("contest_id")
     contest_board = contest_commands.add_parser("board", help="show score, lifecycle and queue state")
     contest_board.add_argument("contest_id")
+    contest_results = contest_commands.add_parser(
+        "results", help="answer-free per-challenge solve results across contests (issue #8/#6 data)")
+    contest_results.add_argument("--no-prerequisites", action="store_true",
+                                 help="skip the static artifact scan for user-only prerequisites")
+    contest_audit = contest_commands.add_parser(
+        "audit-unlisted", help="classify unlisted runs; --relabel marks solved ones practice")
+    contest_audit.add_argument("--relabel", action="store_true",
+                               help="label solved unlisted runs that have a write-up or a solved board entry practice")
     agent = sub.add_parser("agent", help="record and synthesize bounded subagent evidence")
     agent.add_argument("--database", type=Path, default=Path(".metis-state/metis.sqlite"))
     agent_commands = agent.add_subparsers(dest="agent_command", required=True)
@@ -905,6 +913,20 @@ def main() -> int:
                 output = contest_state.update(args.contest_id, args.challenge_id, payload)
             elif args.contest_command == "list":
                 output = {"contests": contest_state.contests()}
+            elif args.contest_command == "results":
+                from metis.evaluation.personal_results import export
+                output = export(args.database, prerequisites=not args.no_prerequisites)
+            elif args.contest_command == "audit-unlisted":
+                from metis.evaluation.personal_results import unlisted_audit
+                groups = unlisted_audit(args.database)
+                relabelled = []
+                if args.relabel:
+                    session = CodexSession(args.database)
+                    for run_id in groups["solved_with_writeup"] + groups["solved_on_board"]:
+                        if session.set_split(run_id, "practice")["changed"]:
+                            relabelled.append(run_id)
+                output = {"counts": {key: len(value) for key, value in groups.items()},
+                          "relabelled_practice": len(relabelled), "groups": groups}
             elif args.contest_command == "new":
                 output = contest_state.new(args.url, args.name, max_parallel=args.max_parallel)
             elif args.contest_command == "configure":
