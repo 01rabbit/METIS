@@ -694,6 +694,33 @@ def _sandbox_failure(result: dict[str, Any]) -> dict[str, Any] | None:
         return {"found": False, "reason": "worker_failed", "stage": result.get("failure_stage", "sandbox-engine"),
                 "detail": "container engine operation exceeded its timeout"}
     if not result.get("ok"):
-        return {"found": False, "reason": "worker_failed", "stage": "sandbox",
-                "exit_code": result.get("exit_code")}
+        if result.get("error") and "exit_code" not in result:
+            # The container never produced a worker result: engine/socket problem
+            # (for example Claude Code's Bash sandbox blocking the engine socket).
+            failure = {"found": False, "reason": "isolation_unavailable", "stage": "sandbox-engine",
+                       "detail": str(result["error"])[:160]}
+            if result.get("engine_exit_code") is not None:
+                failure["engine_exit_code"] = result["engine_exit_code"]
+            if result.get("engine_stderr"):
+                failure["engine_stderr_tail"] = _diagnostic_tail(str(result["engine_stderr"]))
+            return failure
+        failure = {"found": False, "reason": "worker_failed", "stage": "sandbox",
+                   "exit_code": result.get("exit_code")}
+        if worker_phase is not None:
+            failure["phase"] = worker_phase
+        stderr = result.get("stderr")
+        if isinstance(stderr, dict) and stderr.get("text"):
+            failure["stderr_tail"] = _diagnostic_tail(stderr["text"])
+            if "No module named 'numpy'" in stderr["text"]:
+                failure["hint"] = ("the sandbox image predates the ZipCrypto worker's numpy dependency; "
+                                   "rebuild it with `.venv/bin/metis sandbox build`")
+        return failure
     return None
+
+
+_SECRET_LIKE = re.compile(r"[A-Za-z0-9_]{1,32}\{[^{}\r\n]{0,200}\}|[0-9A-Fa-f]{32,}|[A-Za-z0-9+/=]{48,}")
+
+
+def _diagnostic_tail(text: str, limit: int = 600) -> str:
+    """Bounded end of a failure stream with flag-, key- and blob-shaped values removed."""
+    return _SECRET_LIKE.sub("<redacted>", text[-4 * limit:])[-limit:]
