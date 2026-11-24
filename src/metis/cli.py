@@ -649,6 +649,15 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument("query")
     search.add_argument("--category", choices=("web", "crypto", "pwn", "rev", "forensics", "misc"))
     search.add_argument("--limit", type=int, default=5)
+    search.add_argument("--run", dest="run_id",
+                        help="search as this run (respects its split) and record the cards it was offered")
+    used = memory_commands.add_parser("used", help="record whether an offered card helped a run")
+    used.add_argument("run_id")
+    used.add_argument("card_id", type=int)
+    used.add_argument("--verdict", required=True, choices=("helped", "not_helpful", "not_applicable"))
+    used.add_argument("--note", default="")
+    usage = memory_commands.add_parser("usage", help="cards offered to a run and their recorded verdicts")
+    usage.add_argument("run_id")
     memory_commands.add_parser("learn", help="read an abstract technique card JSON from stdin")
     reason = memory_commands.add_parser("reason", help="record a concise revised hypothesis, evidence and next step")
     reason.add_argument("run_id")
@@ -859,7 +868,15 @@ def main() -> int:
         try:
             knowledge = KnowledgeBase(args.database)
             if args.memory_command == "search":
-                output = {"cards": knowledge.search(args.query, category=args.category, limit=args.limit)}
+                if args.run_id:
+                    output = {"cards": knowledge.search_for_run(args.run_id, args.query, category=args.category,
+                                                                limit=args.limit, source="memory_search")}
+                else:
+                    output = {"cards": knowledge.search(args.query, category=args.category, limit=args.limit)}
+            elif args.memory_command == "used":
+                output = knowledge.record_use(args.run_id, args.card_id, args.verdict, args.note)
+            elif args.memory_command == "usage":
+                output = {"run_id": args.run_id, **knowledge.usage(args.run_id)}
             elif args.memory_command == "learn":
                 raw = sys.stdin.buffer.read(16_385)
                 if len(raw) > 16_384:
