@@ -13,6 +13,16 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "3",
+   "writeup": "alpacahack-daily/3-pieces.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "a-piece-of-dhke",
+   "writeup": "alpacahack-daily/a-piece-of-dhke.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "a-slight-mistake",
    "writeup": "alpacahack-daily/a-slight-mistake.md"
   },
@@ -35,6 +45,11 @@
    "ctf": "alpacahack-daily",
    "problem": "alpaca-blog",
    "writeup": "alpacahack-daily/alpaca-blog.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "alpaca-certification",
+   "writeup": "alpacahack-daily/alpaca-certification.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -108,8 +123,18 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "c-auth-cauth",
+   "writeup": "alpacahack-daily/c-auth-cauth.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "cache-me-if-you-can-2",
    "writeup": "alpacahack-daily/cache-me-if-you-can-2.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "cache-me-if-you-can",
+   "writeup": "alpacahack-daily/cache-me-if-you-can.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -118,8 +143,18 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "catrunner-2",
+   "writeup": "alpacahack-daily/catrunner-2.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "catrunner",
    "writeup": "alpacahack-daily/catrunner.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "chmod-swapper",
+   "writeup": "alpacahack-daily/chmod-swapper.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -138,6 +173,11 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "cpp-flag-checker-c-flag-checker",
+   "writeup": "alpacahack-daily/cpp-flag-checker-c-flag-checker.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "csharp-file--c-file-based-app",
    "writeup": "alpacahack-daily/csharp-file--c-file-based-app.md"
   },
@@ -150,6 +190,11 @@
    "ctf": "alpacahack-daily",
    "problem": "curl-as-a-service",
    "writeup": "alpacahack-daily/curl-as-a-service.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "decimal-float-101-0-decimal-float-101.0",
+   "writeup": "alpacahack-daily/decimal-float-101-0-decimal-float-101.0.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -173,6 +218,11 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "elliptic-equation",
+   "writeup": "alpacahack-daily/elliptic-equation.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "equation-cipher",
    "writeup": "alpacahack-daily/equation-cipher.md"
   },
@@ -193,6 +243,11 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "flag-for-localhost",
+   "writeup": "alpacahack-daily/flag-for-localhost.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "flag-for-switch",
    "writeup": "alpacahack-daily/flag-for-switch.md"
   },
@@ -205,6 +260,16 @@
    "ctf": "alpacahack-daily",
    "problem": "flag-obfuscation",
    "writeup": "alpacahack-daily/flag-obfuscation.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "flag-printer-20xx",
+   "writeup": "alpacahack-daily/flag-printer-20xx.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "floating-equality",
+   "writeup": "alpacahack-daily/floating-equality.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -233,6 +298,11 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "half-year-recap",
+   "writeup": "alpacahack-daily/half-year-recap.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "help1",
    "writeup": "alpacahack-daily/help1.md"
   },
@@ -240,6 +310,11 @@
    "ctf": "alpacahack-daily",
    "problem": "hidden-service",
    "writeup": "alpacahack-daily/hidden-service.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "honk-the-klaxon",
+   "writeup": "alpacahack-daily/honk-the-klaxon.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -333,6 +408,11 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "looks-like-alpacahack",
+   "writeup": "alpacahack-daily/looks-like-alpacahack.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "lucky-redirect",
    "writeup": "alpacahack-daily/lucky-redirect.md"
   },
@@ -350,6 +430,11 @@
    "ctf": "alpacahack-daily",
    "problem": "multi-xor",
    "writeup": "alpacahack-daily/multi-xor.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "nano-services",
+   "writeup": "alpacahack-daily/nano-services.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -390,6 +475,11 @@
    "ctf": "alpacahack-daily",
    "problem": "one-more-login-challenge",
    "writeup": "alpacahack-daily/one-more-login-challenge.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "only-forward",
+   "writeup": "alpacahack-daily/only-forward.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -468,6 +558,16 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "rps-game",
+   "writeup": "alpacahack-daily/rps-game.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "secret-renderer",
+   "writeup": "alpacahack-daily/secret-renderer.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "secret-table-2",
    "writeup": "alpacahack-daily/secret-table-2.md"
   },
@@ -498,8 +598,18 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "site2-site-2",
+   "writeup": "alpacahack-daily/site2-site-2.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "small-d",
    "writeup": "alpacahack-daily/small-d.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "small-e",
+   "writeup": "alpacahack-daily/small-e.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -518,8 +628,18 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "style-your-alpaca",
+   "writeup": "alpacahack-daily/style-your-alpaca.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "super-short-python-golf",
    "writeup": "alpacahack-daily/super-short-python-golf.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "super-short-system-exit",
+   "writeup": "alpacahack-daily/super-short-system-exit.md"
   },
   {
    "ctf": "alpacahack-daily",
@@ -583,6 +703,16 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "vm1",
+   "writeup": "alpacahack-daily/vm1.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "voyage",
+   "writeup": "alpacahack-daily/voyage.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "what-is-my-p-what-is-my-pointer-2",
    "writeup": "alpacahack-daily/what-is-my-p-what-is-my-pointer-2.md"
   },
@@ -598,6 +728,11 @@
   },
   {
    "ctf": "alpacahack-daily",
+   "problem": "what-is-my-size",
+   "writeup": "alpacahack-daily/what-is-my-size.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
    "problem": "wither",
    "writeup": "alpacahack-daily/wither.md"
   },
@@ -610,6 +745,16 @@
    "ctf": "alpacahack-daily",
    "problem": "x32-abi-flag-x32-abi-flag-checker",
    "writeup": "alpacahack-daily/x32-abi-flag-x32-abi-flag-checker.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "xored-png",
+   "writeup": "alpacahack-daily/xored-png.md"
+  },
+  {
+   "ctf": "alpacahack-daily",
+   "problem": "xorshift521",
+   "writeup": "alpacahack-daily/xorshift521.md"
   },
   {
    "ctf": "alpacahack-daily",
