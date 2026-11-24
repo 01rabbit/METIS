@@ -13,21 +13,60 @@ from metis.core.ctf_sandbox import Sandbox, SandboxRequest
 MEMORY_LIMIT = 512 * 1024 * 1024
 
 _CGROUP_GUARD = r'''
-def cgroup_limits_ok():
+def _cgroup_cpu_ok(quota, period):
+    return quota > 0 and period > 0 and quota <= 4 * period
+
+
+def _cgroup_v2_limits_ok(root):
+    memory_max = (root / "memory.max").read_text().strip()
+    swap_max = (root / "memory.swap.max").read_text().strip()
+    cpu_max = (root / "cpu.max").read_text().split()
+    pids_max = (root / "pids.max").read_text().strip()
+    memory_events = dict(line.split() for line in (root / "memory.events").read_text().splitlines())
+    return (memory_max.isdigit() and int(memory_max) <= 2147483648
+            and swap_max.isdigit() and int(swap_max) <= 2147483648
+            and len(cpu_max) == 2 and all(value.isdigit() for value in cpu_max)
+            and _cgroup_cpu_ok(int(cpu_max[0]), int(cpu_max[1]))
+            and pids_max.isdigit() and int(pids_max) <= 128
+            and "oom_kill" in memory_events)
+
+
+def _cgroup_v1_limits_ok(root, meminfo):
+    # Same bounds as cgroup v2, read from the v1 controller files Docker writes
+    # on hosts that still mount the legacy hierarchy.
+    memory = root / "memory"
+    memory_max = int((memory / "memory.limit_in_bytes").read_text())
+    if not 0 < memory_max <= 2147483648:
+        return False
+    memsw = memory / "memory.memsw.limit_in_bytes"
+    if memsw.exists():
+        if not memory_max <= int(memsw.read_text()) <= 2147483648:
+            return False
+    else:
+        # Without swap accounting the swap limit cannot be read; accept that
+        # only when the host has no swap to use.
+        swap = dict(line.split(":", 1) for line in meminfo.read_text().splitlines() if ":" in line)
+        if swap.get("SwapTotal", "").split() != ["0", "kB"]:
+            return False
+    oom = dict(line.split() for line in (memory / "memory.oom_control").read_text().splitlines())
+    if oom.get("oom_kill_disable") != "0":
+        return False
+    cpu = next((root / name for name in ("cpu", "cpu,cpuacct", "cpuacct,cpu")
+                if (root / name / "cpu.cfs_quota_us").exists()), None)
+    if cpu is None or not _cgroup_cpu_ok(int((cpu / "cpu.cfs_quota_us").read_text()),
+                                         int((cpu / "cpu.cfs_period_us").read_text())):
+        return False
+    pids_max = (root / "pids" / "pids.max").read_text().strip()
+    return pids_max.isdigit() and int(pids_max) <= 128
+
+
+def cgroup_limits_ok(root="/sys/fs/cgroup", meminfo="/proc/meminfo"):
     from pathlib import Path
+    root, meminfo = Path(root), Path(meminfo)
     try:
-        memory_max = Path("/sys/fs/cgroup/memory.max").read_text().strip()
-        swap_max = Path("/sys/fs/cgroup/memory.swap.max").read_text().strip()
-        cpu_max = Path("/sys/fs/cgroup/cpu.max").read_text().split()
-        pids_max = Path("/sys/fs/cgroup/pids.max").read_text().strip()
-        memory_events = dict(line.split() for line in Path("/sys/fs/cgroup/memory.events").read_text().splitlines())
-        return (memory_max.isdigit() and int(memory_max) <= 2147483648
-                and swap_max.isdigit() and int(swap_max) <= 2147483648
-                and len(cpu_max) == 2 and all(value.isdigit() for value in cpu_max)
-                and int(cpu_max[0]) > 0 and int(cpu_max[1]) > 0
-                and int(cpu_max[0]) <= 4 * int(cpu_max[1])
-                and pids_max.isdigit() and int(pids_max) <= 128
-                and "oom_kill" in memory_events)
+        if (root / "cgroup.controllers").exists():
+            return _cgroup_v2_limits_ok(root)
+        return _cgroup_v1_limits_ok(root, meminfo)
     except (OSError, ValueError):
         return False
 '''

@@ -24,7 +24,10 @@ similar is not evidence; an incomplete reader report is a lead, not a conclusion
   (Daybreak) owns scope, credentials, submissions and synthesis.
 - Use only `.venv/bin/metis ...` commands and plain read-only shell utilities
   (`file`, `strings`, `xxd`, `python3` for your own arithmetic/decoding code).
-  Write any helper scripts under `.metis-state/work/`. Run every `metis` command
+  Write any helper scripts under `.metis-state/work/`. When your own static tools
+  need the raw bytes, copy the file with `metis codex export RUN_ID NAME --to
+  .metis-state/work/<dir>`; never read run snapshots (`.metis-state/.metis-artifacts-*`)
+  directly. Run every `metis` command
   from the repository root (the default database path is relative). Run
   `metis sandbox` bare (no pipes/redirects); if it reports the engine
   unreachable or `sandbox cleanup could not be confirmed`, stop retrying and

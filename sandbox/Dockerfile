@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # METIS dynamic-analysis sandbox image.
 #
 # Build for the host CPU (the default). Targets for another architecture, such
@@ -32,7 +33,15 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # pwntools for local exploit development inside the sandbox (script mode).
-RUN pip3 install --no-cache-dir --break-system-packages "pwntools>=4.12" "numpy>=2.0,<3" \
+# `metis sandbox build --ca-cert PATH` passes a TLS-intercepting proxy's CA as a
+# build secret: pip trusts it for this step only, and it never enters a layer.
+RUN --mount=type=secret,id=proxy_ca,required=false \
+    if [ -s /run/secrets/proxy_ca ]; then \
+      cat /etc/ssl/certs/ca-certificates.crt /run/secrets/proxy_ca > /tmp/metis-ca.pem; \
+      export PIP_CERT=/tmp/metis-ca.pem; \
+    fi \
+ && pip3 install --no-cache-dir --break-system-packages "pwntools>=4.12" "numpy>=2.0,<3" \
+ && rm -f /tmp/metis-ca.pem \
  && python3 -c "import pwn" \
  && mkdir -p /work && chmod 1777 /work
 

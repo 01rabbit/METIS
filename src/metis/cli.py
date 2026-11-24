@@ -587,6 +587,8 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("--engine", choices=("docker", "podman"), default="docker")
     build.add_argument("--platform", default="auto",
                        help="auto (host CPU, recommended), native, or linux/amd64|arm64|386|arm/v7")
+    build.add_argument("--ca-cert", type=Path,
+                       help="PEM CA of a TLS-intercepting proxy, trusted by pip during the build only")
     sandbox_configure = sandbox_commands.add_parser("configure", help="use an existing immutable image")
     sandbox_configure.add_argument("--engine", choices=("docker", "podman"), default="docker")
     sandbox_configure.add_argument("--image", required=True)
@@ -754,6 +756,11 @@ def build_parser() -> argparse.ArgumentParser:
     artifact.add_argument("name")
     artifact.add_argument("analysis", choices=sorted(ARTIFACT_TOOLS))
     artifact.add_argument("--options", default="{}", help="bounded JSON analysis options")
+    export = commands.add_parser("export", help="copy one declared artifact (0600, not executed) into a directory "
+                                                "outside .metis-state for host-side static tools")
+    export.add_argument("run_id")
+    export.add_argument("name")
+    export.add_argument("--to", type=Path, required=True, help="existing directory, e.g. your scratch directory")
     derive = commands.add_parser("derive", help="materialize a bounded archive member as a scoped artifact")
     derive.add_argument("run_id")
     derive.add_argument("name")
@@ -1220,7 +1227,8 @@ def main() -> int:
                 output = sandbox_status(args.database)
             elif args.sandbox_command == "build":
                 output = build_image(args.database, engine=args.engine,
-                                     platform=None if args.platform == "native" else args.platform)
+                                     platform=None if args.platform == "native" else args.platform,
+                                     ca_cert=args.ca_cert)
             elif args.sandbox_command == "configure":
                 output = configure(args.database, engine=args.engine, image=args.image,
                                    platform=args.platform)
@@ -1307,6 +1315,8 @@ def main() -> int:
                     raise ValueError("options must be an object")
                 operation = session.artifact if args.codex_command == "artifact" else session.derive
                 output = operation(args.run_id, args.name, args.analysis, options)
+            elif args.codex_command == "export":
+                output = session.export(args.run_id, args.name, args.to)
             elif args.codex_command == "context":
                 output = session.context(args.run_id)
                 output["memory_recall"] = KnowledgeBase(args.database).recall_status(args.run_id)
