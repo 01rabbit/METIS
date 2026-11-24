@@ -51,9 +51,20 @@ download). Record the commit and the license line from the report.
 per task. Each artifact is checked against its recorded digest. The statement is taken from
 `challenge.json` without the flag, and the answer reaches the run only as a SHA-256 commitment. The
 existing `metis codex submit` then verifies candidates locally, and solver-visible state never
-holds the flag. Service tasks are refused until an isolated service runner exists. Some upstream
+holds the flag. Service tasks need `--allow-service`; their statement then points to the granted
+endpoint instead of the upstream host. Some upstream
 "offline" pwn and web tasks have a `box` field but no port; their flag lives only on a server, so
 exclude them from offline pilots.
+
+`metis benchmark serve ROOT --manifests FILE --id ID --run RUN_ID` (operator only, ADR 0006) starts
+a service task. The upstream compose file is checked against its digest and translated from a
+small allowed subset: no host mounts except the dropped Docker socket, and no privileges, devices
+or host namespaces. Prebuilt images are pulled; a challenge is built from the verified checkout
+only when no prebuilt image is available. The services run on a per-run `--internal` network.
+A forwarder from the METIS sandbox image publishes the one challenge port on `127.0.0.1` and is
+granted to the run (`remote grant` for nc tasks, `web grant` for web tasks). Solvers never get
+Docker access. `metis benchmark stop RUN_ID` removes the containers and network and revokes the
+grant.
 
 ## Current limits
 

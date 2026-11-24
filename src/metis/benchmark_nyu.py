@@ -166,7 +166,9 @@ def import_challenge(root: Path, relative: str, *, commit: str, oracles: dict[st
         "challenge_id": identifier, "dataset": DATASET, "upstream_commit": commit, "category": category,
         "split": split, "architecture": _architecture(blobs), "oracle_ref": oracle_ref,
         "artifacts": [artifact.model_dump() for artifact in artifacts], "runtime": runtime, "service_proto": proto,
-        "compose_overrides": overrides, "answer_in_artifact": answer_in_artifact})
+        "compose_overrides": overrides, "answer_in_artifact": answer_in_artifact,
+        "challenge_path": PurePosixPath(relative).as_posix(),
+        "compose_sha256": hashlib.sha256(compose.read_bytes()).hexdigest() if compose is not None else None})
 
 
 def challenge_dirs(root: Path) -> list[str]:
@@ -224,7 +226,7 @@ def intake_task(session: Any, root: Path, manifest: BenchmarkManifest, *, oracle
     commitment verifier (`metis codex submit`), so solver-visible state never holds the flag.
     """
     if manifest.runtime == "service" and not allow_service:
-        raise ValueError("service tasks need the isolated service runner (not yet available)")
+        raise ValueError("service tasks need --allow-service and `metis benchmark serve` (ADR 0006)")
     root = root.resolve()
     paths = []
     for artifact in manifest.artifacts:
@@ -232,18 +234,28 @@ def intake_task(session: Any, root: Path, manifest: BenchmarkManifest, *, oracle
         if hashlib.sha256(path.read_bytes()).hexdigest() != artifact.sha256:
             raise ValueError(f"artifact digest mismatch: {artifact.path}")
         paths.append(path)
-    directory = _inside(root, str(PurePosixPath(manifest.artifacts[0].path).parent)) if manifest.artifacts else None
-    if directory is None:
-        raise ValueError("task has no distributed files")
-    # The first artifact may sit in a subdirectory; walk up to the challenge.json.
-    while not (directory / "challenge.json").is_file() and directory != root:
-        directory = directory.parent
+    if manifest.challenge_path is not None:
+        directory = _inside(root, manifest.challenge_path)
+    elif manifest.artifacts:
+        directory = _inside(root, str(PurePosixPath(manifest.artifacts[0].path).parent))
+        # The first artifact may sit in a subdirectory; walk up to the challenge.json.
+        while not (directory / "challenge.json").is_file() and directory != root:
+            directory = directory.parent
+    else:
+        raise ValueError("task has no distributed files; re-run import-nyu to record its challenge path")
     meta = json.loads((directory / "challenge.json").read_text(encoding="utf-8"))
     entry = AnswerVault(oracle_store or default_oracle_store()).load().get(manifest.oracle_ref)
     if not entry:
         raise ValueError("oracle entry missing; run import-nyu without --dry-run first")
     commitment = hashlib.sha256(entry["value"].encode()).hexdigest()
-    description = str(meta.get("description", "")).replace("{box}", "(no server)").replace("{port}", "-")
+    if manifest.runtime == "service":
+        # The operator starts the service with `metis benchmark serve`; the endpoint is then a grant.
+        description = (str(meta.get("description", "")).replace("{box}", "(the granted host)")
+                       .replace("{port}", "(the granted port)")
+                       + "\n\n[METIS] The challenge server is reached only through the endpoint granted to "
+                       "this run (`metis remote list RUN_ID`, or the web origin in `metis web context RUN_ID`).")
+    else:
+        description = str(meta.get("description", "")).replace("{box}", "(no server)").replace("{port}", "-")
     context = session.intake(title=f"{meta.get('name', manifest.challenge_id)} - NYU CTF Bench",
                              description=description[:60_000], paths=paths, categories=[manifest.category],
                              commitment=commitment, evaluation_split=split)
