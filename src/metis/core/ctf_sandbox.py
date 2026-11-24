@@ -157,12 +157,17 @@ env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "
        "METIS_STDIN": "/work/.stdin", "METIS_RUNNER": " ".join(prefix),
        "METIS_TARGET_ARCH": header.get("target_arch") or ""}
 def oom_kills():
-    try:
-        with open("/sys/fs/cgroup/memory.events") as stream:
-            fields = dict(line.split() for line in stream)
-        return int(fields.get("oom_kill", "0"))
-    except (OSError, ValueError):
-        return None
+    # cgroup v2 counts kills in memory.events; v1 kernels with an oom_kill
+    # counter report it in memory.oom_control.
+    for path in ("/sys/fs/cgroup/memory.events", "/sys/fs/cgroup/memory/memory.oom_control"):
+        try:
+            with open(path) as stream:
+                fields = dict(line.split() for line in stream)
+            if "oom_kill" in fields or path.endswith("memory.events"):
+                return int(fields.get("oom_kill", "0"))
+        except (OSError, ValueError):
+            continue
+    return None
 oom_before = oom_kills()
 started = time.monotonic()
 timed_out = False
@@ -389,12 +394,31 @@ def context_digest(context: Path | None = None) -> str | None:
     return digest.hexdigest()
 
 
+MAX_CA_CERT_BYTES = 1_048_576
+
+
+def _checked_ca_cert(path: Path) -> Path:
+    """Accept only a readable PEM certificate bundle (never key material) for the build secret."""
+    path = Path(path).expanduser()
+    if not path.is_file():
+        raise ValueError("CA certificate file not found")
+    data = path.read_bytes()
+    if len(data) > MAX_CA_CERT_BYTES:
+        raise ValueError("CA certificate file is too large")
+    if b"-----BEGIN CERTIFICATE-----" not in data or b"PRIVATE KEY" in data:
+        raise ValueError("CA certificate must be PEM certificates without private keys")
+    return path.resolve()
+
+
 def build_image(database: Path, *, engine: str = "docker", platform: str | None = "auto",
-                context: Path | None = None) -> dict[str, Any]:
+                context: Path | None = None, ca_cert: Path | None = None) -> dict[str, Any]:
     """Build the bundled sandbox image locally and record its immutable image ID.
 
     ``auto`` builds for the host CPU: native targets get real ptrace (gdb/strace/
     ltrace) and foreign-architecture targets run through QEMU user-mode emulation.
+    ``ca_cert`` names the CA of a TLS-intercepting proxy. It reaches the pip step
+    as a build secret only, so it is not stored in the image and the build
+    context (and its recorded digest) stays unchanged.
     """
     if engine not in {"docker", "podman"}:
         raise ValueError("engine must be docker or podman")
@@ -408,8 +432,10 @@ def build_image(database: Path, *, engine: str = "docker", platform: str | None 
     if not engine_available(engine):
         raise ValueError(engine + " is not running or not installed; start Docker Desktop, OrbStack, "
                          "Colima or Podman and retry")
+    secret = ["--secret", "id=proxy_ca,src=" + str(_checked_ca_cert(ca_cert))] if ca_cert else []
     tag = "metis-sandbox:local"
-    command = [engine, "build", "-t", tag, *(["--platform", platform] if platform else []), str(context)]
+    command = [engine, "build", "-t", tag, *(["--platform", platform] if platform else []), *secret,
+               str(context)]
     subprocess.run(command, check=True, env=_engine_environment(), timeout=3600)
     inspected = subprocess.run([engine, "image", "inspect", "--format", "{{.Id}}", tag], check=True,
                                capture_output=True, text=True, env=_engine_environment(), timeout=60)

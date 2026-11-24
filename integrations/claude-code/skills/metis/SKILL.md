@@ -161,6 +161,10 @@ leads, but not when the user asked for an independent solve.
 
 - Static: `metis codex tools`, `metis codex artifact RUN_ID NAME TOOL [--options JSON]`,
   `metis codex derive ...`, `metis codex act RUN_ID TOOL --data ...`.
+  `metis codex export RUN_ID NAME --to DIR` copies one declared artifact
+  (0600, logged) for host-side static tools such as `objdump` or capstone when
+  the bounded `hex`/`text` windows are too small. Agents must use it instead of
+  reading `.metis-state/.metis-artifacts-*` directly.
   `metis codex tools` lists every tool's accepted options. Useful forensics
   tools: `carve` (embedded files and trailing data; `derive ... carve --options
   '{"index":N}'` extracts one), `flag_scan` (flag-shaped strings across raw,

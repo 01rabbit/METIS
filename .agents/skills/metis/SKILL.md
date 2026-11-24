@@ -105,6 +105,7 @@ Inspect state with `metis web context RUN_ID` and files with:
 
 ```sh
 .venv/bin/metis codex artifact RUN_ID FILE TOOL
+.venv/bin/metis codex export RUN_ID FILE --to .metis-state/work/DIR   # raw copy for static tools
 ```
 
 Use `metis codex tools` to list bounded transforms. Inspect file type before

@@ -424,6 +424,61 @@ class CodexSession:
             return {key: value for key, value in output.items() if key != "_tool"} | {
                 "_evidence_sequence": evidence_sequence}
 
+    def export(self, run_id: str, name: str, destination: Path) -> dict:
+        """Copy one declared artifact into a directory for host-side static tools.
+
+        The copy is non-executable (0600) and recorded as evidence. Challenge
+        programs still run only through ``metis sandbox``. The destination must
+        lie outside the private state directory (agents must not read it) or in
+        its ``work/`` directory, where agents keep their helper files.
+        """
+        operation_id = uuid4().hex
+        target_dir = Path(destination).expanduser().resolve(strict=True)
+        if not target_dir.is_dir():
+            raise ValueError("export destination must be an existing directory")
+        state = self.database.parent.resolve()
+        work = state / "work"
+        if (target_dir == state or state in target_dir.parents) \
+                and not (target_dir == work or work in target_dir.parents):
+            raise ValueError("export destination must be outside the METIS state directory "
+                             "(its work/ directory is allowed)")
+        with operation_lock(self.database, run_id):
+            with run_lock(self.database, run_id):
+                manifest = ChallengeManifest.model_validate_json(self._session(run_id)[0])
+                if name not in manifest.artifacts:
+                    raise ValueError("artifact is outside the declared scope")
+                root = self.artifact_root(run_id)
+                if root is None:
+                    raise ValueError("no artifact root registered")
+                self._reserve(run_id, "read_only_artifact_analysis", tool="export")
+                with sqlite3.connect(self.database) as db:
+                    db.execute("INSERT OR REPLACE INTO codex_active_operations "
+                               "(run_id,operation_id,assignment_id,attempt_id,cancel_requested,started) "
+                               "VALUES (?,?,NULL,NULL,0,?)", (run_id, operation_id, time.time()))
+            target = target_dir / re.sub(r"[^\w.-]", "_", name)
+            created = False
+            try:
+                digest, size = hashlib.sha256(), 0
+                descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+                created = True
+                with (os.fdopen(descriptor, "wb") as stream,
+                      artifact_stream(root, name, max_bytes=MAX_FILE) as source):
+                    while chunk := source.read(1_048_576):
+                        size += len(chunk)
+                        digest.update(chunk)
+                        stream.write(chunk)
+                output = {"run_id": run_id, "ok": True, "_tool": "export",
+                          "result": {"path": str(target), "size": size, "sha256": digest.hexdigest()}}
+            except (OSError, ValueError) as exc:
+                if created:
+                    target.unlink(missing_ok=True)
+                output = {"run_id": run_id, "ok": False, "error": "export failed",
+                          "error_type": type(exc).__name__, "detail": _safe_cause(exc), "_tool": "export"}
+            except BaseException:
+                self._finish_artifact_operation(run_id, operation_id, {"ok": False})
+                raise
+            return self._finish_artifact_operation(run_id, operation_id, output)
+
     def cancel_active_operation(self, run_id: str, assignment_id: str, attempt_id: str) -> dict:
         """Request cancellation of this assignment's active artifact operation."""
         with run_lock(self.database, run_id):

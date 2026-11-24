@@ -108,7 +108,11 @@ such as Claude Code's where raw sockets and local DNS are blocked.
 Challenge programs run only in `metis sandbox`: a fresh no-network, read-only,
 capability-free container per call (Docker Desktop, OrbStack, Colima or Podman),
 with `run`, `strace`, `ltrace`, `gdb` and `script` modes and pwntools inside.
-Build the bundled image once with `metis sandbox build`.
+Build the bundled image once with `metis sandbox build`. Behind a
+TLS-intercepting proxy, add `--ca-cert PATH` (the proxy's PEM CA). pip trusts
+it for the build only, through a build secret, so it is not stored in the
+image. The ZipCrypto workers check their container limits on both cgroup v2
+and cgroup v1 hosts.
 
 Each CTF gets a directory under `writeups/` with one Markdown write-up per
 problem (`metis writeup save`), a progress table, and a cross-CTF technique
