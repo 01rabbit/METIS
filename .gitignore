@@ -19,8 +19,9 @@ artifacts/
 .metis-cache/
 .metis-bootstrap/
 .metis-web-stage-*/
-# Machine-specific Claude Code settings (absolute paths, local allowlists)
-.claude/settings.local.json
+# Claude Code integration: copied from integrations/claude-code by scripts/setup.py,
+# plus machine-specific settings (absolute paths, local allowlists)
+.claude/
 *.py[cod]
 
 # METIS Blue runtime private state (metis blue)
