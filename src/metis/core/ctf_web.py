@@ -1089,6 +1089,26 @@ class WebWorkflow:
         ]
         return plan
 
+    def attach_service(self, run_id: str, url: str) -> dict:
+        """Give an existing run (a benchmark service task) a web workflow for its local origin.
+
+        `metis web open` creates this row for runs it creates itself. Benchmark runs come
+        from `metis benchmark intake`, so the service runner attaches the served origin here.
+        Re-attaching only adds the origin to the existing allowlist.
+        """
+        self.session.context(run_id)
+        key = origin(url)
+        with sqlite3.connect(self.database) as db:
+            exists = db.execute("SELECT 1 FROM web_runs WHERE run_id=?", (run_id,)).fetchone()
+            if not exists:
+                config = {"page_url": url, "adapter": "html", "challenge_id": None, "origins": [key],
+                          "auth_origin": key, "token_env": None, "cookie_env": None}
+                db.execute("INSERT INTO web_runs(run_id,config,state,forms,links,salt) VALUES (?,?,?,?,?,?)",
+                           (run_id, json.dumps(config), json.dumps({}), "[]", "[]", secrets.token_hex(32)))
+        if exists:
+            return self.grant_origin(run_id, url)
+        return {"run_id": run_id, "origins": [key]}
+
     def grant_origin(self, run_id: str, url: str) -> dict:
         """Add a user-authorized challenge origin (e.g. the challenge's web server) to a run."""
         config, _, _, _, _, _ = self._load(run_id)

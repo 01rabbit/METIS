@@ -52,6 +52,7 @@ def test_nyu_style_compose_becomes_an_internal_plan():
 @pytest.mark.parametrize("service", [
     "privileged: true", "cap_add: [SYS_ADMIN]", "network_mode: host", "devices: ['/dev/kvm']",
     "pid: host", "volumes: ['/etc:/host-etc']", "volumes: ['data:/data']", "security_opt: [seccomp=unconfined]",
+    "security_opt: ['seccomp=chrome.json']", "security_opt: ['apparmor=unconfined']",
     "build: ../../other", "extra_hosts: ['a:1.2.3.4']", "networks: {n: {ipv4_address: 10.0.0.2}}",
 ])
 def test_unsafe_or_unknown_compose_keys_are_refused(service):
@@ -155,3 +156,28 @@ def test_serve_refuses_a_tampered_compose_file(service_task):
     (root / manifest.challenge_path / "docker-compose.yml").write_text(NYU_COMPOSE + "\n# edited\n")
     with pytest.raises(ValueError, match="digest"):
         load_plan(root, manifest)
+
+
+def test_no_new_privileges_security_opt_is_accepted():
+    plan = _plan("services:\n  s:\n    image: x/y\n    security_opt: ['no-new-privileges:true']\n",
+                 internal_port=80)
+    assert plan.target == "s"
+
+
+def test_serve_attaches_a_web_workflow_for_web_tasks(service_task):
+    from metis.core.ctf_web import WebWorkflow
+
+    root, manifest, database, run_id = service_task
+    configure(database, engine="docker", image="sha256:" + "a" * 64, platform=None)
+    web_meta = root / manifest.challenge_path / "challenge.json"
+    meta = json.loads(web_meta.read_text())
+    meta["category"] = "web"
+    web_meta.write_text(json.dumps(meta))
+    runner = ServiceRunner(database, runner=FakeEngine())
+    result = runner.serve(root, manifest, run_id)
+    assert result["proto"] == "web" and result["endpoint"] == "http://127.0.0.1:49321"
+    web = WebWorkflow(database).context(run_id)["web"]
+    assert web["origins"] == ["http://127.0.0.1:49321"] and web["adapter"] == "html"
+    assert runner.stop(run_id)["status"] == "stopped"
+    # A second serve of the same run re-attaches without failing.
+    assert runner.serve(root, manifest, run_id)["endpoint"] == "http://127.0.0.1:49321"
