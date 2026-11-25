@@ -143,6 +143,13 @@ def _resolve(host: str, port: int) -> list[str]:
     return values
 
 
+def _literal_address(value: str) -> str:
+    try:
+        return str(ipaddress.ip_address(value.strip().strip("[]")))
+    except ValueError:
+        raise ValueError("--resolve needs a literal IP address") from None
+
+
 def _private_resolution(host: str, port: int) -> list[str]:
     """Non-global addresses a hostname resolves to (empty for literal IPs or unresolvable names)."""
     try:
@@ -181,6 +188,8 @@ class RemoteWorkflow:
                 db.execute("ALTER TABLE remote_endpoints ADD COLUMN tls_insecure INTEGER NOT NULL DEFAULT 0")
             if "sni" not in columns:
                 db.execute("ALTER TABLE remote_endpoints ADD COLUMN sni TEXT")
+            if "address" not in columns:
+                db.execute("ALTER TABLE remote_endpoints ADD COLUMN address TEXT")
             db.execute("""CREATE TABLE IF NOT EXISTS remote_host_keys (
                 run_id TEXT NOT NULL, idx INTEGER NOT NULL, key_type TEXT NOT NULL,
                 fingerprint TEXT NOT NULL, PRIMARY KEY(run_id, idx))""")
@@ -216,10 +225,16 @@ class RemoteWorkflow:
 
     def grant(self, run_id: str, host: str, port: int, *, tls: bool = False,
               replace: bool = False, tls_insecure: bool = False,
-              sni: str | None = None) -> dict[str, Any]:
+              sni: str | None = None, address: str | None = None) -> dict[str, Any]:
         """Record a user-authorized endpoint. ``replace`` revokes the run's other endpoints
-        (a respawned challenge instance usually gets a new host:port)."""
+        (a respawned challenge instance usually gets a new host:port).
+
+        ``address`` pins the hostname to a literal IP the user authorized, like
+        ``curl --resolve``: a contest VPN often names services with internal DNS that
+        resolves to private addresses, which an unpinned grant refuses.
+        """
         self.session.context(run_id)
+        address = _literal_address(address) if address is not None else None
         if (tls_insecure or sni) and not tls:
             raise ValueError("--tls-insecure and --sni require --tls")
         if sni is not None and not SNI_PATTERN.fullmatch(sni):
@@ -230,8 +245,9 @@ class RemoteWorkflow:
                                   (run_id, endpoint.hostname, endpoint.port, int(tls))).fetchone()
             if existing:
                 index = existing[0]
-                db.execute("UPDATE remote_endpoints SET revoked=0, created=?, tls_insecure=?, sni=? "
-                           "WHERE run_id=? AND idx=?", (time.time(), int(tls_insecure), sni, run_id, index))
+                db.execute("UPDATE remote_endpoints SET revoked=0, created=?, tls_insecure=?, sni=?, address=? "
+                           "WHERE run_id=? AND idx=?",
+                           (time.time(), int(tls_insecure), sni, address, run_id, index))
             else:
                 active, total, highest = db.execute(
                     "SELECT COALESCE(SUM(revoked=0),0), COUNT(*), COALESCE(MAX(idx),-1) "
@@ -239,10 +255,10 @@ class RemoteWorkflow:
                 if (active >= MAX_ENDPOINTS and not replace) or total >= MAX_ENDPOINTS * 8:
                     raise ValueError("remote endpoint limit reached; use --replace or remote revoke")
                 index = highest + 1
-                db.execute("INSERT INTO remote_endpoints(run_id,idx,host,port,tls,created,tls_insecure,sni) "
-                           "VALUES (?,?,?,?,?,?,?,?)",
+                db.execute("INSERT INTO remote_endpoints(run_id,idx,host,port,tls,created,tls_insecure,sni,address) "
+                           "VALUES (?,?,?,?,?,?,?,?,?)",
                            (run_id, index, endpoint.hostname, endpoint.port, int(tls), time.time(),
-                            int(tls_insecure), sni))
+                            int(tls_insecure), sni, address))
             revoked = []
             if replace:
                 revoked = [row[0] for row in db.execute(
@@ -250,17 +266,18 @@ class RemoteWorkflow:
                 db.execute("UPDATE remote_endpoints SET revoked=1 WHERE run_id=? AND idx<>?", (run_id, index))
         output: dict[str, Any] = {
             "run_id": run_id, "index": index, "host": endpoint.hostname, "port": endpoint.port,
-            "tls": tls, "tls_insecure": tls_insecure, "sni": sni, "granted": True,
+            "tls": tls, "tls_insecure": tls_insecure, "sni": sni, "address": address, "granted": True,
             "selector": f"{endpoint.hostname}:{endpoint.port}", **({"revoked": revoked} if replace else {})}
         warnings = []
         if tls_insecure:
             warnings.append("TLS certificate verification is disabled for this endpoint")
-        private = _private_resolution(endpoint.hostname, endpoint.port)
-        if private or endpoint.hostname == "localhost":
+        private = [] if address else _private_resolution(endpoint.hostname, endpoint.port)
+        if not address and (private or endpoint.hostname == "localhost"):
             literal = private[0] if private else "127.0.0.1"
             output["private_address"] = private or [literal]
             warnings.append(f"hostname resolves to a private address ({', '.join(private or [literal])}); "
-                            f"connections will be refused. Grant the literal IP instead, e.g. {literal}")
+                            f"connections will be refused. Grant the literal IP instead, e.g. {literal}, "
+                            f"or keep the name and pin it with --resolve {literal}")
         if warnings:
             output["warnings"] = warnings
         return output
@@ -268,13 +285,13 @@ class RemoteWorkflow:
     def endpoints(self, run_id: str) -> dict[str, Any]:
         self.session.context(run_id)
         with sqlite3.connect(self.database) as db:
-            rows = db.execute("SELECT idx,host,port,tls,created,revoked,tls_insecure,sni FROM remote_endpoints "
+            rows = db.execute("SELECT idx,host,port,tls,created,revoked,tls_insecure,sni,address FROM remote_endpoints "
                               "WHERE run_id=? "
                               "ORDER BY idx", (run_id,)).fetchall()
         latest = max((row for row in rows if not row[5]), key=lambda row: row[4], default=None)
         return {"run_id": run_id, "endpoints": [
             {"index": row[0], "host": row[1], "port": row[2], "tls": bool(row[3]),
-             "tls_insecure": bool(row[6]), "sni": row[7],
+             "tls_insecure": bool(row[6]), "sni": row[7], "address": row[8],
              "active": not row[5], "latest": latest is not None and row[0] == latest[0]} for row in rows]}
 
     def revoke(self, run_id: str, selector: str) -> dict[str, Any]:
@@ -314,30 +331,33 @@ class RemoteWorkflow:
             raise ValueError(f"endpoint {index} ({row[0]}:{row[1]}) was revoked; use latest or the new host:port")
         return row[0], int(row[1]), bool(row[2])
 
-    def _tls_settings(self, run_id: str, index: int) -> tuple[bool, str | None]:
+    def _tls_settings(self, run_id: str, index: int) -> tuple[bool, str | None, str | None]:
         with sqlite3.connect(self.database) as db:
-            row = db.execute("SELECT tls_insecure,sni FROM remote_endpoints WHERE run_id=? AND idx=?",
+            row = db.execute("SELECT tls_insecure,sni,address FROM remote_endpoints WHERE run_id=? AND idx=?",
                              (run_id, index)).fetchone()
-        return (bool(row[0]), row[1]) if row else (False, None)
+        return (bool(row[0]), row[1], row[2]) if row else (False, None, None)
 
     def _tls_kwargs(self, run_id: str, index: int) -> dict[str, Any]:
-        insecure, sni = self._tls_settings(run_id, index)
-        return {"tls_insecure": insecure, "sni": sni}
+        insecure, sni, address = self._tls_settings(run_id, index)
+        return {"tls_insecure": insecure, "sni": sni, "address": address}
 
     def _connect(self, host: str, port: int, tls: bool, timeout: float, *,
-                 tls_insecure: bool = False, sni: str | None = None) -> socket.socket:
-        proxy = proxy_for(host)
+                 tls_insecure: bool = False, sni: str | None = None,
+                 address: str | None = None) -> socket.socket:
+        # A pinned address replaces name resolution; TLS still verifies the hostname.
+        target = address or host
+        proxy = proxy_for(target)
         if proxy is not None:
             # Sandboxed agents only reach the network through their proxy, which also
             # resolves names and enforces the destination allowlist.
-            raw = open_tunnel(host, port, timeout, proxy)
+            raw = open_tunnel(target, port, timeout, proxy)
             self.last_route = proxy.describe()
             return self._wrap(raw, host, tls, tls_insecure, sni)
-        addresses = _resolve(host, port)
+        addresses = [address] if address else _resolve(host, port)
         error: OSError | None = None
-        for address in addresses:
+        for candidate in addresses:
             try:
-                raw = socket.create_connection((address, port), timeout=timeout)
+                raw = socket.create_connection((candidate, port), timeout=timeout)
             except OSError as exc:
                 error = exc
                 continue
@@ -593,7 +613,7 @@ class RemoteWorkflow:
                                   "output_is_untrusted": True}
         ok = False
         try:
-            sock = self._connect(host, port, False, 15)
+            sock = self._connect(host, port, False, 15, address=self._tls_settings(run_id, index)[2])
             output["route"] = self.last_route
             transport = paramiko.Transport(sock)
             try:

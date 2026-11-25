@@ -36,7 +36,7 @@ EVIDENCE_TOOLS = {"email": "email", "browser_history": "browser", "json_records"
                   "cloudtrail": "cloudtrail", "evtx_xml": "evtx-xml"}
 ARTIFACT_TOOLS = frozenset({
     "overview", "strings", "text", "hex", "elf", "disassemble", "zip_list", "zip_read",
-    "gzip", "image", "image_lsb", "pcap", "pcap_streams", "pcap_stream", "http_objects",
+    "gzip", "image", "image_lsb", "pcap", "pcap_streams", "pcap_stream", "http_objects", "dns",
     "pe", "java_class", "wav", "wav_lsb", "sqlite",
     "base64_decode", "base32_decode", "hex_decode", "zlib",
     "tar_list", "tar_read", "bzip2", "xz", "pdf_text", "x509", "tls_certificates",
@@ -181,7 +181,14 @@ def inspect_file(root: Path, name: str, tool: str, options: dict | None = None,
             result.update(artifact_size=size, more_records=stream.tell() < size,
                           next_record_offset=stream.tell())
             return result
+        if tool in {"zip_list", "zip_read"} and size > MAX_ARTIFACT and file_kind(stream.read(4)) == "ZIP":
+            # The central directory and one bounded member are read by seeking, so a
+            # large archive does not need to fit in memory.
+            stream.seek(0)
+            with zipfile.ZipFile(stream) as archive:
+                return _zip_archive(archive, tool, options)
         if size > MAX_ARTIFACT:
+            stream.seek(0)
             raise ValueError(f"structure parser needs a file no larger than eight MiB (this one is {size} bytes); "
                              "read windows with `text`/`hex` offsets, or unpack it inside `metis sandbox run`")
         return inspect_bytes(stream.read(MAX_ARTIFACT + 1), tool, options,
@@ -240,38 +247,48 @@ def file_kind(data: bytes) -> str:
 
 def _zip(data: bytes, tool: str, options: dict) -> dict:
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        members = archive.infolist()
-        if len(members) > 1024:
-            raise ValueError("archive has more than 1024 entries")
-        if tool == "zip_list":
-            return {"members": [{"name": member.filename, "size": member.file_size,
-                                  "compressed_size": member.compress_size,
-                                  "encrypted": bool(member.flag_bits & 1),
-                                  "symlink": stat.S_ISLNK(member.external_attr >> 16)}
-                                 for member in members], "extracted": False}
-        name = options.get("member")
-        if not isinstance(name, str):
-            raise TypeError("an exact member name is required")
-        if (PurePosixPath(name).is_absolute() or ".." in PurePosixPath(name).parts
-                or PureWindowsPath(name).drive or "\\" in name or "\x00" in name):
-            raise ValueError("unsafe archive member name")
-        matches = [member for member in members if member.filename == name]
-        if len(matches) != 1:
-            raise ValueError("member is missing or ambiguous")
-        member = matches[0]
-        maximum = bounded_integer(options, "max_bytes", 65_536, 1, 1_048_576)
-        password = options.get("password")
-        if password is not None and (not isinstance(password, str) or len(password.encode()) > 1024):
-            raise ValueError("invalid archive password")
-        if (member.is_dir() or stat.S_ISLNK(member.external_attr >> 16)
-                or (member.flag_bits & 1 and not password) or member.file_size > maximum
-                or member.file_size / max(1, member.compress_size) > 200):
-            raise ValueError("unsupported or oversized archive member")
-        with archive.open(member, pwd=password.encode() if password else None) as stream:
-            content = stream.read(maximum + 1)
-        if len(content) > maximum:
-            raise ValueError("archive member exceeds limit")
-        return {"member": name, **byte_view(content), "extracted": False}
+        return _zip_archive(archive, tool, options)
+
+
+def _zip_archive(archive: zipfile.ZipFile, tool: str, options: dict) -> dict:
+    members = archive.infolist()
+    if len(members) > 1024:
+        raise ValueError("archive has more than 1024 entries")
+    if tool == "zip_list":
+        return {"members": [{"name": member.filename, "size": member.file_size,
+                              "compressed_size": member.compress_size,
+                              "encrypted": bool(member.flag_bits & 1),
+                              "symlink": stat.S_ISLNK(member.external_attr >> 16)}
+                             for member in members], "extracted": False}
+    name = options.get("member")
+    if not isinstance(name, str):
+        raise TypeError("an exact member name is required")
+    if (PurePosixPath(name).is_absolute() or ".." in PurePosixPath(name).parts
+            or PureWindowsPath(name).drive or "\\" in name or "\x00" in name):
+        raise ValueError("unsafe archive member name")
+    matches = [member for member in members if member.filename == name]
+    if len(matches) != 1:
+        raise ValueError("member is missing or ambiguous")
+    member = matches[0]
+    maximum = bounded_integer(options, "max_bytes", 65_536, 1, 1_048_576)
+    password = options.get("password")
+    if password is not None and (not isinstance(password, str) or len(password.encode()) > 1024):
+        raise ValueError("invalid archive password")
+    if member.is_dir() or stat.S_ISLNK(member.external_attr >> 16):
+        raise ValueError("archive member is a directory or symlink")
+    if member.flag_bits & 1 and not password:
+        raise ValueError("archive member is encrypted; pass {\"password\": ...}")
+    if member.file_size > maximum:
+        raise ValueError(f"archive member is {member.file_size} bytes, above max_bytes={maximum}; "
+                         "pass {\"max_bytes\": N} (up to 1048576), or unpack larger members "
+                         "inside `metis sandbox run`")
+    if member.file_size / max(1, member.compress_size) > 200:
+        raise ValueError("archive member compression ratio exceeds 200 (possible zip bomb)")
+    with archive.open(member, pwd=password.encode() if password else None) as stream:
+        content = stream.read(maximum + 1)
+    if len(content) > maximum:
+        raise ValueError("archive member exceeds limit")
+    return {"member": name, **byte_view(content), "extracted": False}
 
 
 def _elf(data: bytes) -> dict:
@@ -514,8 +531,58 @@ def _pcapng_to_classic(data: bytes, maximum: int) -> tuple[bytes, bool]:
     return header + records, cursor < len(data)
 
 
-def _pcap(data: bytes, options: dict) -> dict:
-    maximum = bounded_integer(options, "packets", 128, 1, 1024)
+def _transport(record: dict[str, Any], protocol: int, payload: bytes) -> bytes | None:
+    """Fill ports for TCP/UDP and return the transport payload, or None."""
+    minimum = 20 if protocol == 6 else 8
+    if protocol not in (6, 17) or len(payload) < minimum:
+        return None
+    record.update(source_port=int.from_bytes(payload[:2]), destination_port=int.from_bytes(payload[2:4]))
+    header = (payload[12] >> 4) * 4 if protocol == 6 else 8
+    if not minimum <= header <= len(payload):
+        record["malformed"] = "transport header"
+        return None
+    return payload[header:]
+
+
+def _ip_record(packet: bytes, record: dict[str, Any]) -> bytes | None:
+    """Parse an IPv4/IPv6 header into ``record``; return the transport payload.
+
+    Real captures contain IPv4 total length 0 (segmentation offload on the capturing
+    host) and snaplen-truncated packets, so odd lengths are recorded, not fatal.
+    """
+    if len(packet) >= 20 and packet[0] >> 4 == 4:
+        ihl = (packet[0] & 15) * 4
+        total = int.from_bytes(packet[2:4])
+        if ihl < 20 or ihl > len(packet):
+            record["malformed"] = "IPv4 header length"
+            return None
+        if total == 0:
+            total = len(packet)
+            record["ip_length"] = "offload"
+        elif total < ihl:
+            record["malformed"] = "IPv4 total length"
+            return None
+        elif total > len(packet):
+            total = len(packet)
+            record["truncated"] = True
+        record.update(source=str(ipaddress.IPv4Address(packet[12:16])),
+                      destination=str(ipaddress.IPv4Address(packet[16:20])), protocol=packet[9])
+        fragment_offset = int.from_bytes(packet[6:8]) & 0x1fff
+        record["fragment_offset"] = fragment_offset
+        return None if fragment_offset else _transport(record, packet[9], packet[ihl:total])
+    if len(packet) >= 40 and packet[0] >> 4 == 6:
+        length = 40 + int.from_bytes(packet[4:6])
+        if length > len(packet):
+            length = len(packet)
+            record["truncated"] = True
+        record.update(source=str(ipaddress.IPv6Address(packet[8:24])),
+                      destination=str(ipaddress.IPv6Address(packet[24:40])), protocol=packet[6])
+        return _transport(record, packet[6], packet[40:length])
+    return None
+
+
+def _pcap_packets(data: bytes, maximum: int) -> tuple[str, int, list[tuple[dict[str, Any], bytes | None]], bool]:
+    """Walk a bounded PCAP/PCAPNG: (format, linktype, [(record, transport payload)], more)."""
     source_format = file_kind(data)
     source_more = False
     if source_format == "PCAPNG":
@@ -525,7 +592,7 @@ def _pcap(data: bytes, options: dict) -> dict:
     little = data[:4] in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1")
     endian = "<" if little else ">"
     linktype = struct.unpack_from(endian + "I", data, 20)[0]
-    packets: list[dict[str, Any]] = []
+    packets: list[tuple[dict[str, Any], bytes | None]] = []
     cursor = 24
     while cursor < len(data) and len(packets) < maximum:
         if cursor + 16 > len(data):
@@ -543,32 +610,142 @@ def _pcap(data: bytes, options: dict) -> dict:
             start = 14
             if protocol == 0x8100 and len(packet) >= 18:
                 protocol, start = int.from_bytes(packet[16:18]), 18
-            packet = packet[start:] if protocol == 0x0800 else b""
-        elif linktype != 101:
+            packet = packet[start:] if protocol in (0x0800, 0x86DD) else b""
+        elif linktype == 113 and len(packet) >= 16:
+            # Linux cooked capture (SLL): protocol at bytes 14..16.
+            packet = packet[16:] if int.from_bytes(packet[14:16]) in (0x0800, 0x86DD) else b""
+        elif linktype not in (101, 228, 229):
             packet = b""
-        if len(packet) >= 20 and packet[0] >> 4 == 4:
-            ihl = (packet[0] & 15) * 4
-            total = int.from_bytes(packet[2:4])
-            if ihl < 20 or not ihl <= total <= len(packet):
-                raise ValueError("invalid IPv4 lengths")
-            record.update(source=str(ipaddress.IPv4Address(packet[12:16])),
-                          destination=str(ipaddress.IPv4Address(packet[16:20])),
-                          protocol=packet[9])
-            payload = packet[ihl:total]
-            fragment_offset = int.from_bytes(packet[6:8]) & 0x1fff
-            record["fragment_offset"] = fragment_offset
-            if not fragment_offset and packet[9] in (6, 17) and len(payload) >= (20 if packet[9] == 6 else 8):
-                record.update(source_port=int.from_bytes(payload[:2]),
-                              destination_port=int.from_bytes(payload[2:4]))
-                header = (payload[12] >> 4) * 4 if packet[9] == 6 else 8
-                if not (20 if packet[9] == 6 else 8) <= header <= len(payload):
-                    raise ValueError("invalid transport header")
-                record["payload_prefix"] = byte_view(payload[header:header + 256])
+        packets.append((record, _ip_record(packet, record)))
+    return source_format, linktype, packets, source_more or cursor < len(data)
+
+
+def _pcap(data: bytes, options: dict) -> dict:
+    maximum = bounded_integer(options, "packets", 128, 1, 1024)
+    source_format, linktype, walked, more = _pcap_packets(data, maximum)
+    packets = []
+    for record, payload in walked:
+        if payload is not None:
+            record["payload_prefix"] = byte_view(payload[:256])
         packets.append(record)
     return {"format": source_format, "linktype": linktype, "packets": packets,
-            "more_records": source_more or cursor < len(data),
+            "more_records": more,
             "tcp_reassembly": True,
             "reassembly_tools": ["pcap_streams", "pcap_stream", "http_objects"]}
+
+
+DNS_TYPES = {1: "A", 2: "NS", 5: "CNAME", 6: "SOA", 12: "PTR", 15: "MX", 16: "TXT", 28: "AAAA",
+             33: "SRV", 65: "HTTPS", 255: "ANY"}
+
+
+def _dns_name(message: bytes, offset: int) -> tuple[str, int]:
+    """Decode a (possibly compressed) DNS name; return (name, offset after it)."""
+    labels: list[str] = []
+    end = None
+    jumps = 0
+    while True:
+        if offset >= len(message):
+            raise ValueError("truncated DNS name")
+        length = message[offset]
+        if length & 0xC0 == 0xC0:
+            if offset + 1 >= len(message) or jumps > 32:
+                raise ValueError("bad DNS compression pointer")
+            end = offset + 2 if end is None else end
+            offset = ((length & 0x3F) << 8) | message[offset + 1]
+            jumps += 1
+            continue
+        if length > 63:
+            raise ValueError("bad DNS label length")
+        offset += 1
+        if length == 0:
+            break
+        labels.append(message[offset:offset + length].decode("latin-1"))
+        offset += length
+        if len(labels) > 128:
+            raise ValueError("DNS name too long")
+    return ".".join(labels), offset if end is None else end
+
+
+def _dns_rdata(message: bytes, kind: int, start: int, length: int) -> str:
+    data = message[start:start + length]
+    if kind == 1 and length == 4:
+        return str(ipaddress.IPv4Address(data))
+    if kind == 28 and length == 16:
+        return str(ipaddress.IPv6Address(data))
+    if kind in (2, 5, 12):
+        return _dns_name(message, start)[0]
+    if kind == 15 and length >= 3:
+        return _dns_name(message, start + 2)[0]
+    if kind == 16:
+        parts, cursor = [], 0
+        while cursor < len(data):
+            size = data[cursor]
+            parts.append(data[cursor + 1:cursor + 1 + size].decode("utf-8", errors="replace"))
+            cursor += 1 + size
+        return "".join(parts)
+    return data.hex()
+
+
+def _dns_message(message: bytes) -> dict[str, Any]:
+    if len(message) < 12:
+        raise ValueError("short DNS message")
+    ident, flags, questions, answers = struct.unpack_from(">HHHH", message, 0)
+    cursor = 12
+    asked = []
+    for _ in range(min(questions, 16)):
+        name, cursor = _dns_name(message, cursor)
+        kind = int.from_bytes(message[cursor:cursor + 2])
+        cursor += 4
+        asked.append({"name": name, "type": DNS_TYPES.get(kind, str(kind))})
+    answered = []
+    for _ in range(min(answers, 32)):
+        name, cursor = _dns_name(message, cursor)
+        if cursor + 10 > len(message):
+            raise ValueError("truncated DNS answer")
+        kind, _klass, ttl, length = struct.unpack_from(">HHIH", message, cursor)
+        cursor += 10
+        answered.append({"name": name, "type": DNS_TYPES.get(kind, str(kind)), "ttl": ttl,
+                         "data": _dns_rdata(message, kind, cursor, length)[:512]})
+        cursor += length
+    return {"id": ident, "response": bool(flags & 0x8000), "rcode": flags & 15,
+            "questions": asked, "answers": answered}
+
+
+def _dns(data: bytes, options: dict) -> dict:
+    """DNS over UDP/TCP port 53 (and mDNS/LLMNR): every query name, answers, and counts.
+
+    DNS-based exfiltration (data hidden in subdomains or TXT records) is a common
+    Network task; the name list is what to read first.
+    """
+    maximum = bounded_integer(options, "packets", 20_000, 1, 200_000)
+    limit = bounded_integer(options, "limit", 200, 1, 2000)
+    source_format, _linktype, walked, more = _pcap_packets(data, maximum)
+    names: dict[str, int] = {}
+    messages: list[dict[str, Any]] = []
+    errors = 0
+    for record, payload in walked:
+        ports = {record.get("source_port"), record.get("destination_port")}
+        if payload is None or not ports & {53, 5353, 5355}:
+            continue
+        if record.get("protocol") == 6:
+            if len(payload) < 14:
+                continue
+            payload = payload[2:2 + int.from_bytes(payload[:2])]
+        try:
+            parsed = _dns_message(payload)
+        except (ValueError, IndexError, struct.error):
+            errors += 1
+            continue
+        for question in parsed["questions"]:
+            names[question["name"]] = names.get(question["name"], 0) + 1
+        if len(messages) < limit:
+            messages.append({"seconds": record["seconds"], "source": record.get("source"),
+                             "destination": record.get("destination"), **parsed})
+    ranked = sorted(names.items(), key=lambda item: (-item[1], item[0]))
+    return {"format": source_format, "packets_scanned": len(walked), "more_records": more,
+            "unique_names": len(names), "names": [{"name": name, "count": count} for name, count in ranked[:limit]],
+            "messages": messages, "unparsed_dns_payloads": errors,
+            "hint": "look for long, hex/base32/base64-like or numbered labels; decode them in order"}
 
 
 # Options each artifact tool accepts (also shown to delegated specialists).
@@ -579,6 +756,7 @@ ALLOWED_OPTIONS: dict[str, set[str]] = {
     "disassemble": {"architecture", "offset", "length", "count", "address", "vaddr"},
     "zip_list": set(), "zip_read": {"member", "max_bytes", "password"}, "gzip": {"max_bytes"},
     "image": set(), "image_lsb": {"channels", "bit", "max_bytes"}, "pcap": {"packets"},
+    "dns": {"packets", "limit"},
     "pcap_streams": {"packets", "limit", "preview"},
     "pcap_stream": {"packets", "index", "direction", "max_bytes"},
     "http_objects": {"packets", "index", "object", "max_bytes"},
@@ -689,6 +867,8 @@ def inspect_bytes(data: bytes, tool: str, options: dict | None = None,
         return _image(data, tool, options)
     if tool == "pcap":
         return _pcap(data, options)
+    if tool == "dns":
+        return _dns(data, options)
     if tool in {"pcap_streams", "pcap_stream", "http_objects"}:
         from metis.core import ctf_tcp
         packets = bounded_integer(options, "packets", 4096, 1, 20_000)

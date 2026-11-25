@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import http.client
+import ipaddress
 import json
 import math
 import os
@@ -636,7 +637,8 @@ class WebWorkflow:
         client = SafeHTTP(config["origins"], auth_origin=config["auth_origin"],
                         token_env=config.get("token_env"), cookie_env=config.get("cookie_env"),
                         state=state, credentials=json.loads(row[0]) if row else
-                        {"scheme": "Bearer"} if config.get("adapter") == "rctf" else {}, timeout=15)
+                        {"scheme": "Bearer"} if config.get("adapter") == "rctf" else {}, timeout=15,
+                        resolve=config.get("resolve"))
         client.auth_generation = state_generation
         client._metis_environment_only = environment_only
         client._metis_cookie_epoch = cookie_epoch
@@ -1109,17 +1111,41 @@ class WebWorkflow:
             return self.grant_origin(run_id, url)
         return {"run_id": run_id, "origins": [key]}
 
-    def grant_origin(self, run_id: str, url: str) -> dict:
-        """Add a user-authorized challenge origin (e.g. the challenge's web server) to a run."""
+    def grant_origin(self, run_id: str, url: str, address: str | None = None) -> dict:
+        """Add a user-authorized challenge origin (e.g. the challenge's web server) to a run.
+
+        ``address`` pins the origin's host to a user-authorized literal IP (contest VPN
+        names that resolve to private addresses, or a name-based virtual host).
+        """
+        if address is not None:
+            try:
+                address = str(ipaddress.ip_address(address.strip().strip("[]")))
+            except ValueError:
+                raise ValueError("--resolve needs a literal IP address") from None
+        with sqlite3.connect(self.database) as db:
+            missing = db.execute("SELECT 1 FROM web_runs WHERE run_id=?", (run_id,)).fetchone() is None
+        if missing:
+            # A run from `metis codex intake` (files and statement supplied by hand) has
+            # no web workflow yet; granting its challenge server creates one.
+            self.attach_service(run_id, url)
         config, _, _, _, _, _ = self._load(run_id)
         key = origin(url)
+        changed = False
         if key not in config["origins"]:
             if len(config["origins"]) >= 16:
                 raise ValueError("too many allowed origins")
             config["origins"].append(key)
+            changed = True
+        if address is not None and config.get("resolve", {}).get(key) != address:
+            config.setdefault("resolve", {})[key] = address
+            changed = True
+        if changed:
             with sqlite3.connect(self.database) as db:
                 db.execute("UPDATE web_runs SET config=? WHERE run_id=?", (json.dumps(config), run_id))
-        return {"run_id": run_id, "origins": config["origins"], "granted": key}
+        output = {"run_id": run_id, "origins": config["origins"], "granted": key}
+        if config.get("resolve", {}).get(key):
+            output["address"] = config["resolve"][key]
+        return output
 
     def request(self, run_id: str, items: list[WebRequest]) -> dict:
         """Send up to 256 scoped requests in order, sharing the run's cookie jar.

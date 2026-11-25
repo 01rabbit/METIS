@@ -34,6 +34,7 @@ DEFAULTS: dict[str, dict[str, int | str]] = {
     "strings": {"offset": 0, "length": 1_048_576, "minimum": 4, "limit": 100},
     "disassemble": {"offset": 0, "length": 256, "count": 64, "address": 0},
     "pcap": {"packets": 128},
+    "dns": {"packets": 20_000, "limit": 200},
     "pcap_streams": {"packets": 4096, "limit": 64, "preview": 64},
     "pcap_stream": {"packets": 4096, "index": 0, "direction": "both", "max_bytes": 65_536},
     "http_objects": {"packets": 4096, "max_bytes": 65_536},

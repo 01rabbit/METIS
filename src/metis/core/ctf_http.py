@@ -81,8 +81,12 @@ class SafeHTTP:
 
     def __init__(self, allowed_origins: list[str], *, auth_origin: str,
                  token_env: str | None = None, cookie_env: str | None = None,
-                 state: dict | None = None, credentials: dict | None = None, timeout: float = 15):
+                 state: dict | None = None, credentials: dict | None = None, timeout: float = 15,
+                 resolve: dict[str, str] | None = None):
         self.allowed = {origin(value) for value in allowed_origins}
+        # Operator pins (origin -> literal IP), like ``curl --resolve``: a contest VPN may
+        # name its services with internal DNS that resolves to private addresses.
+        self.resolve = {origin(key): str(ipaddress.ip_address(value)) for key, value in (resolve or {}).items()}
         self.auth_origin = origin(auth_origin)
         if self.auth_origin not in self.allowed or len(self.allowed) > 16 or not 0 < timeout <= 60:
             raise ValueError("invalid HTTP scope/timeout")
@@ -185,6 +189,8 @@ class SafeHTTP:
         host = parsed.hostname or ""
         port = parsed.port or (443 if parsed.scheme == "https" else 80)
         literal = False
+        if origin(url) in self.resolve:
+            return [self.resolve[origin(url)]]
         try:
             values = [str(ipaddress.ip_address(host))]
             literal = True
@@ -205,7 +211,29 @@ class SafeHTTP:
         request = urllib.request.Request(url, data=body, headers=headers, method=method)
         jar.add_cookie_header(request)
         proxy = urllib.request.getproxies().get(parsed.scheme)
-        if proxy and not urllib.request.proxy_bypass(parsed.hostname or ""):
+        pinned = self.resolve.get(origin(url))
+        if proxy and pinned and not urllib.request.proxy_bypass(pinned):
+            if parsed.scheme != "http":
+                raise ValueError("a pinned https origin cannot go through the platform proxy; "
+                                 "grant the literal IP or run outside the proxy")
+            # Send to the pinned IP through the proxy, keeping the original Host header
+            # and this origin's cookie jar.
+            literal = f"[{pinned}]" if ":" in pinned else pinned
+            netloc = literal + (f":{parsed.port}" if parsed.port else "")
+            routed = urllib.request.Request(urllib.parse.urlunsplit(parsed._replace(netloc=netloc)),
+                                            data=body, headers=headers, method=method)
+            for key, value in request.header_items():
+                routed.add_header(key, value)
+            routed.add_header("Host", parsed.netloc)
+            self.proxy_used = True
+            opener = urllib.request.build_opener(NoRedirect())
+            try:
+                response = opener.open(routed, timeout=self.timeout)
+            except urllib.error.HTTPError as exc:
+                response = exc
+            jar.extract_cookies(response, request)
+            return response, None
+        if proxy and not pinned and not urllib.request.proxy_bypass(parsed.hostname or ""):
             self.proxy_used = True
             opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(jar))
             try:
