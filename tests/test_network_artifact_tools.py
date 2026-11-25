@@ -80,6 +80,8 @@ def test_dns_tool_lists_names_and_answers():
     answers = [answer for message in result["messages"] for answer in message["answers"]]
     assert {"name": HEX_NAME, "type": "A", "ttl": 60, "data": "203.0.113.9"} in answers
     assert result["unparsed_dns_payloads"] == 0
+    assert result["messages_total"] == 4 and result["messages_truncated"] is False
+    assert inspect_bytes(_capture(), "dns", {"limit": 1})["messages_truncated"] is True
     assert "dns" in ctf_artifacts.ARTIFACT_TOOLS
 
 
