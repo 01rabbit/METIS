@@ -723,6 +723,7 @@ def _dns(data: bytes, options: dict) -> dict:
     names: dict[str, int] = {}
     messages: list[dict[str, Any]] = []
     errors = 0
+    total = 0
     for record, payload in walked:
         ports = {record.get("source_port"), record.get("destination_port")}
         if payload is None or not ports & {53, 5353, 5355}:
@@ -738,13 +739,15 @@ def _dns(data: bytes, options: dict) -> dict:
             continue
         for question in parsed["questions"]:
             names[question["name"]] = names.get(question["name"], 0) + 1
+        total += 1
         if len(messages) < limit:
             messages.append({"seconds": record["seconds"], "source": record.get("source"),
                              "destination": record.get("destination"), **parsed})
     ranked = sorted(names.items(), key=lambda item: (-item[1], item[0]))
     return {"format": source_format, "packets_scanned": len(walked), "more_records": more,
             "unique_names": len(names), "names": [{"name": name, "count": count} for name, count in ranked[:limit]],
-            "messages": messages, "unparsed_dns_payloads": errors,
+            "names_truncated": len(names) > limit, "messages": messages, "messages_total": total,
+            "messages_truncated": total > len(messages), "unparsed_dns_payloads": errors,
             "hint": "look for long, hex/base32/base64-like or numbered labels; decode them in order"}
 
 
