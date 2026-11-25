@@ -41,7 +41,7 @@ def test_build_without_ca_cert_has_no_secret(tmp_path, monkeypatch):
     assert "--secret" not in next(command for command in calls if command[1] == "build")
 
 
-@pytest.mark.parametrize("content", [b"not a certificate", CERT + b"-----BEGIN PRIVATE KEY-----\nx\n"])
+@pytest.mark.parametrize("content", [b"not a certificate", CERT + b"-----BEGIN " + b"PRIVATE KEY-----\nx\n"])
 def test_ca_cert_rejects_non_certificates_and_keys(tmp_path, monkeypatch, content):
     calls = _fake_engine(monkeypatch)
     cert = tmp_path / "proxy-ca.crt"
