@@ -190,7 +190,8 @@ leads, but not when the user asked for an independent solve.
   from the statement (untrusted, not grants). `metis remote grant RUN_ID HOST PORT [--tls [--tls-insecure] [--sni NAME]]`
   only for an endpoint the user authorized (`--tls-insecure` only for a
   self-signed challenge certificate the user accepted; grant literal IPs for
-  private hosts) (the challenge's own service counts
+  private hosts, or keep a contest-VPN name and pin it with `--resolve IP`)
+  (the challenge's own service counts
   when the user authorized the challenge). Then either
   `metis remote exchange RUN_ID IDX --script steps.json` (scripted send/recv) or
   `metis remote pipe RUN_ID IDX -- python3 solver.py` (your solver's stdin/stdout
@@ -198,8 +199,9 @@ leads, but not when the user asked for an independent solve.
   `printf '%s\n' PASS | metis remote ssh RUN_ID IDX --user U --password-stdin --command CMD [--get PATH]`.
   IDX is an index, `host:port` or `latest` (newest active grant). `metis remote list RUN_ID`
   shows grants; `metis remote revoke RUN_ID IDX` disables one. Revoked endpoints are refused.
-- Web challenge servers: `metis web grant RUN_ID ORIGIN` (Daybreak, once the
-  origin is authorized), then `metis web request RUN_ID URL [--method] [--form k=v]
+- Web challenge servers: `metis web grant RUN_ID ORIGIN [--resolve IP]` (Daybreak, once the
+  origin is authorized; `--resolve` pins a contest-VPN name or virtual host to
+  the authorized IP and keeps the Host header), then `metis web request RUN_ID URL [--method] [--form k=v]
   [--header 'K: V'] [--follow] [--extract RE]` or `--batch requests.json` (up to
   256 requests in one action, shared cookie jar) for SQLi/auth/blind oracles.
 - **Network inside the Claude Code sandbox:** every METIS network command goes

@@ -386,7 +386,7 @@ def test_grant_tls_options_are_stored_and_listed(tmp_path):
     assert granted["index"] == default["index"] and "disabled" in granted["warnings"][0]
     listed = remote.endpoints(run_id)["endpoints"][0]
     assert listed["tls_insecure"] is True and listed["sni"] == "chal.example.org"
-    assert remote._tls_settings(run_id, 0) == (True, "chal.example.org")
+    assert remote._tls_settings(run_id, 0) == (True, "chal.example.org", None)
     with pytest.raises(ValueError):
         remote.grant(run_id, "127.0.0.1", 4000, tls_insecure=True)
     with pytest.raises(ValueError):
@@ -405,7 +405,7 @@ def test_legacy_endpoint_table_is_migrated(tmp_path):
         db.execute("INSERT INTO remote_endpoints VALUES (?,?,?,?,?,?,?)", (run_id, 0, "10.0.0.1", 443, 1, 1.0, 0))
     remote = RemoteWorkflow(database)
     assert remote.endpoints(run_id)["endpoints"][0]["tls_insecure"] is False
-    assert remote._tls_settings(run_id, 0) == (False, None)
+    assert remote._tls_settings(run_id, 0) == (False, None, None)
 
 
 def test_wrap_verifies_unless_insecure(monkeypatch):
@@ -490,3 +490,36 @@ def test_pipe_deadline_enforced_when_solver_never_reads(tmp_path):
     assert time.monotonic() - started < 15
     assert result["termination"] == "timeout"
     server.close()
+
+
+def test_resolve_pin_reaches_a_vpn_name_without_dns(tmp_path, quiz_server, monkeypatch):
+    _no_proxy(monkeypatch)
+
+    real_getaddrinfo = socket.getaddrinfo
+
+    def no_vpn_dns(host, *args, **kwargs):
+        if host != "127.0.0.1":
+            raise socket.gaierror("internal contest name is not resolvable here")
+        return real_getaddrinfo(host, *args, **kwargs)
+    monkeypatch.setattr("socket.getaddrinfo", no_vpn_dns)
+    database, run_id = _run(tmp_path)
+    remote = RemoteWorkflow(database)
+    granted = remote.grant(run_id, "quiz.contest.internal", quiz_server, address="127.0.0.1")
+    assert granted["address"] == "127.0.0.1" and "warnings" not in granted
+    assert remote.endpoints(run_id)["endpoints"][0]["address"] == "127.0.0.1"
+    result = remote.exchange(run_id, 0, _quiz_steps())
+    assert result["ok"] is True, result
+
+
+def test_resolve_pin_must_be_a_literal_ip(tmp_path):
+    database, run_id = _run(tmp_path)
+    with pytest.raises(ValueError, match="literal IP"):
+        RemoteWorkflow(database).grant(run_id, "quiz.contest.internal", 4000, address="evil.example")
+
+
+def test_private_name_warning_mentions_resolve(tmp_path, monkeypatch):
+    _no_proxy(monkeypatch)
+    database, run_id = _run(tmp_path)
+    monkeypatch.setattr("socket.getaddrinfo", lambda *args, **kwargs: [(0, 0, 0, "", ("10.8.0.7", 4000))])
+    granted = RemoteWorkflow(database).grant(run_id, "pwn.contest.internal", 4000)
+    assert "--resolve 10.8.0.7" in granted["warnings"][0]

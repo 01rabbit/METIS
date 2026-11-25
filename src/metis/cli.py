@@ -488,6 +488,9 @@ def build_parser() -> argparse.ArgumentParser:
     web_grant = web_commands.add_parser("grant", help="add a user-authorized challenge origin to a run")
     web_grant.add_argument("run_id")
     web_grant.add_argument("url")
+    web_grant.add_argument("--resolve", metavar="IP",
+                           help="pin the origin's host to this user-authorized IP (contest VPN names "
+                                "resolving to private addresses, name-based virtual hosts)")
     web_request = web_commands.add_parser("request", help="send scoped HTTP request(s) to granted challenge origins")
     web_request.add_argument("run_id")
     web_request.add_argument("url", nargs="?")
@@ -558,6 +561,9 @@ def build_parser() -> argparse.ArgumentParser:
     grant.add_argument("--sni", help="with --tls: server name to send and verify instead of the host")
     grant.add_argument("--replace", action="store_true",
                        help="revoke this run's other endpoints (new instance of the same challenge)")
+    grant.add_argument("--resolve", metavar="IP",
+                       help="pin the host to this user-authorized IP (contest VPN names resolving to "
+                            "private addresses); TLS still verifies the host name")
     endpoints_parser = remote_commands.add_parser("list", help="granted endpoints of a run (active, latest)")
     endpoints_parser.add_argument("run_id")
     revoke = remote_commands.add_parser("revoke", help="revoke one granted endpoint")
@@ -1115,7 +1121,7 @@ def main() -> int:
                 output = workflow.attest(args.run_id, read_candidate(args.candidate_file), verdict=args.verdict,
                                          evidence=args.evidence)
             elif args.web_command == "grant":
-                output = workflow.grant_origin(args.run_id, args.url)
+                output = workflow.grant_origin(args.run_id, args.url, address=args.resolve)
             elif args.web_command == "request":
                 if args.batch is not None:
                     loaded = json.loads(args.batch.read_bytes()[:8_388_609])
@@ -1211,7 +1217,7 @@ def main() -> int:
             elif args.remote_command == "grant":
                 output = remote_workflow.grant(args.run_id, args.host, args.port, tls=args.tls,
                                                replace=args.replace, tls_insecure=args.tls_insecure,
-                                               sni=args.sni)
+                                               sni=args.sni, address=args.resolve)
             elif args.remote_command == "list":
                 output = remote_workflow.endpoints(args.run_id)
             elif args.remote_command == "revoke":

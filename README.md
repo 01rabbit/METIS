@@ -102,6 +102,9 @@ bridges an agent-written solver's stdin/stdout to the socket, `ssh` runs
 commands and fetches files over SSH, and `connect` is an `nc`-like bridge.
 Web challenge servers are reached with `metis web grant` and `metis web
 request` (single or batched, shared cookie jar, any non-hop-by-hop header).
+Behind a contest VPN whose internal DNS names resolve to private addresses,
+`remote grant ... --resolve IP` and `web grant ... --resolve IP` pin the name
+to the IP the user authorized, like `curl --resolve`.
 All of these honor the platform proxy, so they work inside agent sandboxes
 such as Claude Code's where raw sockets and local DNS are blocked.
 
