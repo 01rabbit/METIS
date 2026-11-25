@@ -1117,13 +1117,19 @@ class WebWorkflow:
         ``address`` pins the origin's host to a user-authorized literal IP (contest VPN
         names that resolve to private addresses, or a name-based virtual host).
         """
-        config, _, _, _, _, _ = self._load(run_id)
-        key = origin(url)
         if address is not None:
             try:
                 address = str(ipaddress.ip_address(address.strip().strip("[]")))
             except ValueError:
                 raise ValueError("--resolve needs a literal IP address") from None
+        with sqlite3.connect(self.database) as db:
+            missing = db.execute("SELECT 1 FROM web_runs WHERE run_id=?", (run_id,)).fetchone() is None
+        if missing:
+            # A run from `metis codex intake` (files and statement supplied by hand) has
+            # no web workflow yet; granting its challenge server creates one.
+            self.attach_service(run_id, url)
+        config, _, _, _, _, _ = self._load(run_id)
+        key = origin(url)
         changed = False
         if key not in config["origins"]:
             if len(config["origins"]) >= 16:

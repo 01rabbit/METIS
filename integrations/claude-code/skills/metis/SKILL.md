@@ -171,6 +171,7 @@ leads, but not when the user asked for an independent solve.
   UTF-16, rot13 and one base64/hex/gzip/zlib layer of the whole artifact — carve
   or derive embedded blobs first), `base64_decode --options '{"extract":true}'`
   (base64 inside surrounding text), artifact-level `xor` / `xor_single`, and
+  `dns` (every query name and answer: subdomain/TXT exfiltration), then
   `pcap_streams` → `pcap_stream {"index":N}` / `http_objects` for TCP
   reassembly and HTTP bodies. Error replies carry a `detail` with the cause.
 - Dynamic (challenge binaries — **never run them on the host**):

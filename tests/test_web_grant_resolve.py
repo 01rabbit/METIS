@@ -82,3 +82,18 @@ def test_web_grant_stores_the_pin(tmp_path, host_echo_server, no_proxy_no_dns):
     assert granted["address"] == "127.0.0.1" and url in granted["origins"]
     with pytest.raises(ValueError, match="literal IP"):
         workflow.grant_origin(run_id, url, address="not-an-ip")
+
+
+def test_web_grant_on_an_intake_run_creates_the_workflow(tmp_path, host_echo_server, no_proxy_no_dns):
+    port, seen = host_echo_server
+    database = tmp_path / "state" / "metis.sqlite"
+    note = tmp_path / "note.txt"
+    note.write_text("statement")
+    run_id = CodexSession(database).intake(title="Web", description="see the site", paths=[note],
+                                           categories=["web"])["run_id"]
+    workflow = WebWorkflow(database)
+    granted = workflow.grant_origin(run_id, f"http://127.0.0.1:{port}/")
+    assert granted["origins"] == [f"http://127.0.0.1:{port}"]
+    from metis.core.ctf_web import WebRequest
+    result = workflow.request(run_id, [WebRequest(url=f"http://127.0.0.1:{port}/")])
+    assert result["responses"][0]["status"] == 200 and seen
