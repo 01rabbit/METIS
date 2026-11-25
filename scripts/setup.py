@@ -135,7 +135,7 @@ def configure_claude_code(root: Path) -> dict:
             "sandbox_excluded_commands": excluded, "allowed_domains_kept": domains}
 
 
-def ensure_sandbox(root: Path, rebuild: bool) -> None:
+def ensure_sandbox(root: Path, rebuild: bool, ca_cert: Path | None = None) -> None:
     metis = str(root / ".venv" / "bin" / "metis")
     status = json.loads(subprocess.run([metis, "sandbox", "status"], cwd=root, capture_output=True,
                                        text=True, check=True).stdout)
@@ -147,7 +147,10 @@ def ensure_sandbox(root: Path, rebuild: bool) -> None:
         print("METIS: sandbox image already present for this engine.", flush=True)
         return
     print("METIS: building the sandbox image for this machine (this can take a while)...", flush=True)
-    subprocess.run([metis, "sandbox", "build"], cwd=root, check=True)
+    command = [metis, "sandbox", "build"]
+    if ca_cert is not None:
+        command.extend(["--ca-cert", str(ca_cert)])
+    subprocess.run(command, cwd=root, check=True)
 
 
 def main():
@@ -161,6 +164,8 @@ def main():
                         help="build the sandbox image if this machine's container engine lacks it")
     parser.add_argument("--rebuild-sandbox", action="store_true", help="always rebuild the sandbox image")
     parser.add_argument("--all", action="store_true", help="--dev --claude-code --sandbox")
+    parser.add_argument("--ca-cert", type=Path,
+                        help="PEM CA of a TLS-intercepting proxy, trusted by pip only while building the sandbox")
     args = parser.parse_args()
     if args.all:
         args.dev = args.claude_code = args.sandbox = True
@@ -194,7 +199,7 @@ def main():
         print("METIS: Claude Code integration: " + json.dumps(configure_claude_code(root), ensure_ascii=False),
               flush=True)
     if args.sandbox or args.rebuild_sandbox:
-        ensure_sandbox(root, args.rebuild_sandbox)
+        ensure_sandbox(root, args.rebuild_sandbox, args.ca_cert)
     subprocess.run([str(root / ".venv/bin/python"), "-m", "metis.cli", "doctor"], cwd=root, check=True)
     print("METIS is ready in this checkout. Start with ./start (or ./start --agent claude).")
 
