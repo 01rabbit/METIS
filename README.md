@@ -122,8 +122,10 @@ problem (`metis writeup save`), a progress table, and a cross-CTF technique
 index (`writeups/KNOWLEDGE.md`) generated from the MUNIN technique cards that
 later challenges retrieve automatically.
 
-To move or copy the checkout (another folder or another Mac), copy the whole
-folder including hidden directories and run `python3 scripts/setup.py --all`;
+To move this environment to another folder or machine, run
+`python3 scripts/migrate.py pack [--with-vault] [--with-claude-memory]` on the old
+one, then `migrate.py restore` and `python3 scripts/setup.py --all` on the new one.
+The archive holds state, credentials and flags, so move it over a local link only;
 see [migration](docs/MIGRATION.md).
 
 See [CTF quick start](docs/CTF_QUICKSTART.md) for the practical flow and
