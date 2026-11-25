@@ -35,7 +35,10 @@ _ENV_KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 _DOCKER_SOCKET = "/var/run/docker.sock"
 # Keys that are copied into `docker run` or only describe the service.
 _SUPPORTED = {"image", "build", "ports", "expose", "environment", "command", "entrypoint", "networks",
-              "hostname", "working_dir", "user", "tty", "stdin_open", "init", "volumes"}
+              "hostname", "working_dir", "user", "tty", "stdin_open", "init", "volumes", "security_opt"}
+# The runner always sets no-new-privileges; any other option (seccomp or AppArmor profiles,
+# "unconfined") would change the container's confinement and is refused.
+_SECURITY_OPT_OK = {"no-new-privileges", "no-new-privileges:true", "no-new-privileges=true"}
 # Keys with no effect on isolation; accepted and ignored.
 _IGNORED = {"container_name", "restart", "depends_on", "labels", "healthcheck", "logging", "stop_signal",
             "stop_grace_period", "platform", "deploy", "read_only", "mem_limit", "cpus", "pids_limit"}
@@ -180,6 +183,9 @@ def _service(name: str, raw: Any, context_root: PurePosixPath) -> ServiceSpec:
         source = volume.get("source") if isinstance(volume, dict) else str(volume).split(":", 1)[0]
         if source != _DOCKER_SOCKET:
             raise ValueError(f"service {name!r} mounts {source!r}; only the docker socket is dropped")
+    security = raw.get("security_opt") or []
+    if not isinstance(security, list) or any(str(item) not in _SECURITY_OPT_OK for item in security):
+        raise ValueError(f"service {name!r} sets security_opt beyond no-new-privileges")
     for key in ("hostname", "working_dir", "user"):
         value = raw.get(key)
         if value is not None:
@@ -380,7 +386,7 @@ class ServiceRunner:
             from metis.core.ctf_web import WebWorkflow
 
             url = f"http://127.0.0.1:{port}"
-            WebWorkflow(self.database).grant_origin(run_id, url)
+            WebWorkflow(self.database).attach_service(run_id, url)
             return url
         from metis.core.ctf_remote import RemoteWorkflow
 
