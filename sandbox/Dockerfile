@@ -24,6 +24,7 @@ RUN apt-get update \
       gdb gdb-multiarch strace file binutils patchelf \
       libc6-dbg qemu-user ca-certificates \
       steghide p7zip-full poppler-utils xxd \
+      tshark libimage-exiftool-perl binwalk sqlite3 \
  && for pkg in ltrace libc6-amd64-cross libc6-i386-cross libc6-arm64-cross libc6-armhf-cross \
                libstdc++6-amd64-cross libgcc-s1-amd64-cross libstdc++6-i386-cross libgcc-s1-i386-cross \
                libstdc++6 libgcc-s1; do \
@@ -40,9 +41,9 @@ RUN --mount=type=secret,id=proxy_ca,required=false \
       cat /etc/ssl/certs/ca-certificates.crt /run/secrets/proxy_ca > /tmp/metis-ca.pem; \
       export PIP_CERT=/tmp/metis-ca.pem; \
     fi \
- && pip3 install --no-cache-dir --break-system-packages "pwntools>=4.12" "numpy>=2.0,<3" \
+ && pip3 install --no-cache-dir --break-system-packages "pwntools>=4.12" "numpy>=2.0,<3" "pycryptodome>=3.20" "sympy>=1.13" "z3-solver>=4.13" "scapy>=2.5" "pymodbus>=3.6" "aiocoap>=0.4.7" \
  && rm -f /tmp/metis-ca.pem \
- && python3 -c "import pwn" \
+ && python3 -c "import pwn, Crypto, sympy, z3, scapy, pymodbus, aiocoap" \
  && mkdir -p /work && chmod 1777 /work
 
 ENV PWNLIB_NOTERM=1 LANG=C.UTF-8
