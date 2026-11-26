@@ -188,3 +188,169 @@ def test_long_accepted_flag_is_stored_and_matched(solved):
     assert long_flag not in Path(saved["path"]).read_text()
     with pytest.raises(ValueError):
         WriteupInput(summary="上限を超える flag の拒否", flag="x" * 4097)
+
+
+def test_indexes_keep_entries_from_other_databases(solved):
+    """Issue: writeup save rebuilt README/KNOWLEDGE from a partial local DB and dropped committed entries."""
+    database, contest_id, _run_id = solved
+    root = Path("writeups")
+    root.mkdir()
+    (root / "README.md").write_text(
+        "# CTF WriteUPs\n\n| CTF | 形式 | 解決 | 得点 | WriteUP |\n| --- | --- | --- | --- | --- |\n"
+        "| [Other CTF](other-ctf/README.md) | jeopardy | 3 / 3 | 30 | 3 |\n"
+        "| [ksnctf](ksnctf/README.md) | jeopardy | 0 / 9 | 0 | 0 |\n\n"
+        "大会をまたいだ手法の一覧は [KNOWLEDGE.md](KNOWLEDGE.md) を参照。\n", encoding="utf-8")
+    (root / "KNOWLEDGE.md").write_text(
+        "# 手法ナレッジ（MUNIN）\n\n2 件の手法カード。\n\n## crypto\n\n"
+        "### Classical shift cipher brute force（成功） — [出典](ksnctf/2-easy-cipher.md)\n\nstale summary\n\n"
+        "- 適用条件: stale\n\n"
+        "### Lattice trick from another machine（成功） — [出典](other-ctf/1.md)\n\nkept summary\n\n"
+        "- 適用条件: kept\n\n## web\n\n### Foreign web card（失敗）\n\nweb summary\n\n- 適用条件: w\n",
+        encoding="utf-8")
+    book = WriteupBook(database)
+    book.save(contest_id, "2", _entry())
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    assert "| [Other CTF](other-ctf/README.md) | jeopardy | 3 / 3 | 30 | 3 |" in readme
+    assert "| [ksnctf](ksnctf/README.md) | jeopardy | 1 / 2 | 50 | 1 |" in readme
+    assert readme.index("Other CTF") < readme.index("[ksnctf]")  # existing order is kept
+    assert readme.count("[ksnctf]") == 1
+    knowledge = (root / "KNOWLEDGE.md").read_text(encoding="utf-8")
+    assert "3 件の手法カード" in knowledge
+    assert "Lattice trick from another machine" in knowledge and "kept summary" in knowledge
+    assert "## web" in knowledge and "Foreign web card" in knowledge
+    assert "stale summary" not in knowledge and "[出典](ksnctf/2-easy-cipher.md)" in knowledge
+    assert knowledge.count("### Classical shift cipher brute force") == 1
+    # Re-exporting is stable.
+    book.export_knowledge()
+    assert (root / "KNOWLEDGE.md").read_text(encoding="utf-8") == knowledge
+
+
+def test_knowledge_drops_committed_entries_that_are_heldout_here(solved):
+    database, _contest_id, run_id = solved
+    root = Path("writeups")
+    root.mkdir()
+    (root / "KNOWLEDGE.md").write_text(
+        "# 手法ナレッジ（MUNIN）\n\n1 件の手法カード。\n\n## crypto\n\n### Secret held-out trick（成功）\n\nx\n\n"
+        "- 適用条件: y\n", encoding="utf-8")
+    card = {"title": "Secret held-out trick", "category": "crypto", "summary": "s", "conditions": "c",
+            "outcome": "success", "source_run_id": run_id}
+    import sqlite3
+
+    from metis.core.ctf_knowledge import KnowledgeBase
+    KnowledgeBase(database)  # creates the MUNIN tables
+    with sqlite3.connect(database) as db:
+        db.execute("INSERT INTO munin_cards(payload, category, title, summary, conditions, failure_reason, "
+                   "outcome, source_split, digest, created) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                   (json.dumps(card), "crypto", card["title"], "s", "c", "", "success", "heldout", "d1", 0.0))
+    result = WriteupBook(database).export_knowledge()
+    text = (root / "KNOWLEDGE.md").read_text(encoding="utf-8")
+    assert "Secret held-out trick" not in text and result["cards"] == 0
+
+
+def test_knowledge_keeps_distinct_cards_that_share_a_title(solved):
+    """Review: two write-ups can teach techniques with the same title; neither may be lost."""
+    database, contest_id, _run_id = solved
+    root = Path("writeups")
+    root.mkdir()
+    (root / "KNOWLEDGE.md").write_text(
+        "# 手法ナレッジ（MUNIN）\n\n4 件の手法カード。\n\n## crypto\n\n"
+        "### Classical shift cipher brute force（成功） — [出典](ksnctf/2-easy-cipher.md)\n\nstale summary\n\n"
+        "- 適用条件: stale\n\n"
+        "### Classical shift cipher brute force（成功） — [出典](other-ctf/9.md)\n\ntwin summary\n\n"
+        "- 適用条件: twin\n\n"
+        "### Blind SQLi（成功） — [出典](daily/secret-table-2.md)\n\nfirst\n\n- 適用条件: a\n\n"
+        "### Blind SQLi（成功） — [出典](daily/secret-table-3.md)\n\nsecond\n\n- 適用条件: b\n",
+        encoding="utf-8")
+    book = WriteupBook(database)
+    book.save(contest_id, "2", _entry())
+    knowledge = (root / "KNOWLEDGE.md").read_text(encoding="utf-8")
+    assert "4 件の手法カード" in knowledge
+    assert knowledge.count("### Classical shift cipher brute force") == 2
+    assert "stale summary" not in knowledge and "twin summary" in knowledge
+    assert "first" in knowledge and "second" in knowledge
+    book.export_knowledge()
+    assert (root / "KNOWLEDGE.md").read_text(encoding="utf-8") == knowledge
+
+
+def test_knowledge_keeps_subheadings_inside_committed_cards(solved):
+    """Review: a `## ` line inside a card's Markdown summary is not a category boundary."""
+    database, _contest_id, _run_id = solved
+    root = Path("writeups")
+    root.mkdir()
+    body = ("### Foreign multi-part card（成功） — [出典](other/1.md)\n\nintro\n\n## Step 2\n\nmore detail\n\n"
+            "## web\n\nstill the same card\n\n- 適用条件: keep me\n- 根拠: evidence line\n")
+    (root / "KNOWLEDGE.md").write_text("# 手法ナレッジ（MUNIN）\n\n1 件の手法カード。\n\n## crypto\n\n" + body,
+                                       encoding="utf-8")
+    from metis.core.ctf_knowledge import KnowledgeBase
+    KnowledgeBase(database)
+    result = WriteupBook(database).export_knowledge()
+    text = (root / "KNOWLEDGE.md").read_text(encoding="utf-8")
+    assert result["cards"] == 1
+    assert body in text
+
+
+def test_knowledge_keeps_a_foreign_card_whose_title_matches_a_new_local_card(solved):
+    """Review: a shared title alone does not prove a write-up moved; both cards stay."""
+    database, contest_id, _run_id = solved
+    root = Path("writeups")
+    root.mkdir()
+    (root / "KNOWLEDGE.md").write_text(
+        "# 手法ナレッジ（MUNIN）\n\n1 件の手法カード。\n\n## crypto\n\n"
+        "### Classical shift cipher brute force（成功） — [出典](foreign/old.md)\n\nforeign summary\n\n"
+        "- 適用条件: foreign\n", encoding="utf-8")
+    WriteupBook(database).save(contest_id, "2", _entry())
+    knowledge = (root / "KNOWLEDGE.md").read_text(encoding="utf-8")
+    assert "2 件の手法カード" in knowledge
+    assert "foreign summary" in knowledge and "[出典](ksnctf/2-easy-cipher.md)" in knowledge
+
+
+def test_knowledge_keeps_same_title_cards_from_runs_without_writeups(tmp_path, monkeypatch):
+    """Review: unlinked cards from different runs must not overwrite each other."""
+    monkeypatch.chdir(tmp_path)
+    import sqlite3
+
+    from metis.core.ctf_knowledge import KnowledgeBase
+    database = tmp_path / "m.db"
+    KnowledgeBase(database)
+    with sqlite3.connect(database) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS ctf_writeups(run_id TEXT, path TEXT)")
+        for index, summary in enumerate(("first summary", "second summary")):
+            card = {"title": "Same trick", "category": "crypto", "summary": summary, "conditions": "c",
+                    "outcome": "success", "source_run_id": f"run-{index}"}
+            db.execute("INSERT INTO munin_cards(payload, category, title, summary, conditions, failure_reason, "
+                       "outcome, source_split, digest, created) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                       (json.dumps(card), "crypto", "Same trick", summary, "c", "", "success", "practice",
+                        f"d{index}", 0.0))
+    book = WriteupBook(database)
+    assert book.export_knowledge()["cards"] == 2
+    text = (Path("writeups") / "KNOWLEDGE.md").read_text(encoding="utf-8")
+    assert "first summary" in text and "second summary" in text
+    assert book.export_knowledge()["cards"] == 2
+    assert (Path("writeups") / "KNOWLEDGE.md").read_text(encoding="utf-8") == text
+
+
+def test_knowledge_reconciles_a_card_whose_source_link_appears_later(tmp_path, monkeypatch):
+    """Review: exporting before the write-up exists, then after, must not duplicate the card."""
+    monkeypatch.chdir(tmp_path)
+    import sqlite3
+
+    from metis.core.ctf_knowledge import KnowledgeBase
+    database = tmp_path / "m.db"
+    KnowledgeBase(database)
+    card = {"title": "Late link", "category": "crypto", "summary": "only once", "conditions": "c",
+            "outcome": "success", "source_run_id": "run-1"}
+    with sqlite3.connect(database) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS ctf_writeups(run_id TEXT, path TEXT)")
+        db.execute("INSERT INTO munin_cards(payload, category, title, summary, conditions, failure_reason, "
+                   "outcome, source_split, digest, created) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                   (json.dumps(card), "crypto", "Late link", "only once", "c", "", "success", "practice",
+                    "ab" * 32, 0.0))
+    book = WriteupBook(database)
+    assert book.export_knowledge()["cards"] == 1
+    for path in ("writeups/ctf/1-late.md", "writeups/ctf/1-renamed.md"):
+        with sqlite3.connect(database) as db:
+            db.execute("DELETE FROM ctf_writeups")
+            db.execute("INSERT INTO ctf_writeups(run_id, path) VALUES ('run-1', ?)", (path,))
+        assert book.export_knowledge()["cards"] == 1
+        text = (Path("writeups") / "KNOWLEDGE.md").read_text(encoding="utf-8")
+        assert text.count("only once") == 1 and f"[出典]({path.removeprefix('writeups/')})" in text
