@@ -92,6 +92,30 @@ def _time(value: float | str | None) -> str:
     return dt.datetime.fromtimestamp(seconds, JST).strftime("%Y-%m-%d %H:%M JST")
 
 
+ROOT_ROW = re.compile(r"^\| \[.*\]\((?P<directory>[^()]+)/README\.md\) \|")
+KNOWLEDGE_HEADING = re.compile(r"^### (?P<title>.+)（[^（）]+）(?: — \[出典\]\([^()]*\))?$")
+
+
+def _knowledge_entries(text: str) -> list[tuple[str, str, list[str]]]:
+    """Split an existing KNOWLEDGE.md into (category, card title, rendered block) entries."""
+    entries: list[tuple[str, str, list[str]]] = []
+    category: str | None = None
+    for line in text.splitlines():
+        if line.startswith("## "):
+            category = line[3:].strip()
+            continue
+        match = KNOWLEDGE_HEADING.match(line)
+        if match and category is not None:
+            entries.append((category, match["title"], [line]))
+        elif entries and category is not None and entries[-1][0] == category:
+            entries[-1][2].append(line)
+    for _, _, block in entries:
+        while len(block) > 1 and not block[-1].strip():
+            block.pop()
+        block.append("")
+    return entries
+
+
 def _cell(value: Any) -> str:
     return str(value).replace("|", "\\|").replace("\n", " ")
 
@@ -377,9 +401,14 @@ class WriteupBook:
         return {"path": str(path)}
 
     def _root_index(self) -> None:
+        """Rewrite this database's rows of writeups/README.md, keeping rows it does not know.
+
+        The committed index also lists contests solved from other machines; a local database
+        that lacks them must not drop their rows.
+        """
         with sqlite3.connect(self.database) as db:
             contests = db.execute("SELECT contest_id FROM ctf_contests ORDER BY created").fetchall()
-        lines = ["# CTF WriteUPs", "", "| CTF | 形式 | 解決 | 得点 | WriteUP |", "| --- | --- | --- | --- | --- |"]
+        rows: dict[str, str] = {}
         for (contest_id,) in contests:
             state = self.board.board(contest_id)
             directory = slug(state["name"])
@@ -388,46 +417,72 @@ class WriteupBook:
             if not count and not (self.root / directory).exists():
                 continue
             solved = sum(item["state"] == "solved" for item in state["challenges"])
-            lines.append(f"| [{_cell(state['name'])}]({directory}/README.md) | {state['format']} | "
-                         f"{solved} / {len(state['challenges'])} | {state['score']:g} | {count} |")
-        lines += ["", "大会をまたいだ手法の一覧は [KNOWLEDGE.md](KNOWLEDGE.md) を参照。", ""]
+            rows[directory] = (f"| [{_cell(state['name'])}]({directory}/README.md) | {state['format']} | "
+                               f"{solved} / {len(state['challenges'])} | {state['score']:g} | {count} |")
+        path = self.root / "README.md"
+        merged: list[str] = []
+        if path.is_file():
+            for line in path.read_text(encoding="utf-8").splitlines():
+                match = ROOT_ROW.match(line)
+                if match is None:
+                    continue
+                merged.append(rows.pop(match["directory"], line))
+        merged += rows.values()
+        lines = ["# CTF WriteUPs", "", "| CTF | 形式 | 解決 | 得点 | WriteUP |", "| --- | --- | --- | --- | --- |",
+                 *merged, "", "大会をまたいだ手法の一覧は [KNOWLEDGE.md](KNOWLEDGE.md) を参照。", ""]
         self.root.mkdir(parents=True, exist_ok=True)
-        (self.root / "README.md").write_text("\n".join(lines), encoding="utf-8")
+        path.write_text("\n".join(lines), encoding="utf-8")
 
     def export_knowledge(self) -> dict[str, Any]:
-        """Render every reusable MUNIN technique card, linked to the write-up it came from."""
+        """Render reusable MUNIN technique cards, linked to the write-up each came from.
+
+        Cards in this database replace their entries in writeups/KNOWLEDGE.md; entries it does
+        not know (cards learned on another machine) are kept. Entries that match a held-out
+        card here are dropped, so held-out techniques never become public.
+        """
         with sqlite3.connect(self.database) as db:
-            cards = db.execute("SELECT payload FROM munin_cards WHERE source_split != 'heldout' ORDER BY category, id"
-                               ).fetchall()
+            rows = db.execute("SELECT payload, source_split FROM munin_cards ORDER BY category, id").fetchall()
             links = {run_id: path for run_id, path in
                      db.execute("SELECT run_id, path FROM ctf_writeups WHERE run_id IS NOT NULL").fetchall()}
-        grouped: dict[str, list[dict[str, Any]]] = {}
-        for (payload,) in cards:
-            card = json.loads(payload)
-            grouped.setdefault(card["category"], []).append(card)
-        lines = ["# 手法ナレッジ（MUNIN）", "",
-                 (f"{sum(len(items) for items in grouped.values())} 件の手法カード。METISは新しい問題の取得時に"
-                 "このカードを検索し、似た問題の手法を提示します（`metis memory search`）。"), ""]
         labels = {"success": "成功", "failure": "失敗", "inconclusive": "未確定"}
+        local: dict[str, dict[str, list[str]]] = {}
+        withheld: set[tuple[str, str]] = set()
+        for payload, split in rows:
+            card = json.loads(payload)
+            if split == "heldout":
+                withheld.add((card["category"], card["title"]))
+                continue
+            source = links.get(card["source_run_id"])
+            origin = ""
+            if source and Path(source).is_relative_to(self.root):
+                origin = f" — [出典]({Path(source).relative_to(self.root).as_posix()})"
+            block = [f"### {card['title']}（{labels.get(card['outcome'], card['outcome'])}）{origin}", "",
+                     card["summary"], "", f"- 適用条件: {card['conditions']}"]
+            if card.get("failure_reason"):
+                block.append(f"- 失敗理由: {card['failure_reason']}")
+            if card.get("evidence"):
+                block.append(f"- 根拠: {card['evidence']}")
+            local.setdefault(card["category"], {})[card["title"]] = block + [""]
+        path = self.root / "KNOWLEDGE.md"
+        grouped: dict[str, dict[str, list[str]]] = {}
+        if path.is_file():
+            for category, title, block in _knowledge_entries(path.read_text(encoding="utf-8")):
+                if (category, title) in withheld:
+                    continue
+                grouped.setdefault(category, {})[title] = local.get(category, {}).pop(title, block)
+        for category, cards in local.items():
+            grouped.setdefault(category, {}).update(cards)
+        total = sum(len(cards) for cards in grouped.values())
+        lines = ["# 手法ナレッジ（MUNIN）", "",
+                 (f"{total} 件の手法カード。METISは新しい問題の取得時に"
+                 "このカードを検索し、似た問題の手法を提示します（`metis memory search`）。"), ""]
         for category in sorted(grouped):
             lines += [f"## {category}", ""]
-            for card in grouped[category]:
-                source = links.get(card["source_run_id"])
-                origin = ""
-                if source:
-                    origin = f" — [出典]({Path(source).relative_to(self.root).as_posix()})" \
-                        if Path(source).is_relative_to(self.root) else ""
-                lines += [f"### {card['title']}（{labels.get(card['outcome'], card['outcome'])}）{origin}", "",
-                          card["summary"], "", f"- 適用条件: {card['conditions']}"]
-                if card.get("failure_reason"):
-                    lines.append(f"- 失敗理由: {card['failure_reason']}")
-                if card.get("evidence"):
-                    lines.append(f"- 根拠: {card['evidence']}")
-                lines.append("")
+            for block in grouped[category].values():
+                lines += block
         self.root.mkdir(parents=True, exist_ok=True)
-        path = self.root / "KNOWLEDGE.md"
         path.write_text("\n".join(lines), encoding="utf-8")
-        return {"path": str(path), "cards": sum(len(items) for items in grouped.values())}
+        return {"path": str(path), "cards": total}
 
     def missing(self, contest_id: str) -> dict[str, Any]:
         """Solved challenges that still lack a write-up (for backfilling)."""
