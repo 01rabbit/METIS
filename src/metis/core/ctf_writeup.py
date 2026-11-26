@@ -96,6 +96,9 @@ ROOT_ROW = re.compile(r"^\| \[.*\]\((?P<directory>[^()]+)/README\.md\) \|")
 KNOWLEDGE_HEADING = re.compile(r"^### (?P<title>.+)（[^（）]+）(?: — \[出典\]\((?P<source>[^()]*)\))?$")
 
 
+KNOWLEDGE_MARKER = re.compile(r"^<!-- munin:([0-9a-f]{16}) -->$")
+
+
 def _knowledge_entries(text: str) -> list[tuple[str, tuple[str, str], list[str]]]:
     """Split an existing KNOWLEDGE.md into (category, (title, source link), rendered block) entries.
 
@@ -455,41 +458,61 @@ class WriteupBook:
         card here are dropped, so held-out techniques never become public.
         """
         with sqlite3.connect(self.database) as db:
-            rows = db.execute("SELECT payload, source_split FROM munin_cards ORDER BY category, id").fetchall()
+            rows = db.execute("SELECT payload, source_split, digest FROM munin_cards ORDER BY category, id").fetchall()
             links = {run_id: path for run_id, path in
                      db.execute("SELECT run_id, path FROM ctf_writeups WHERE run_id IS NOT NULL").fetchall()}
         labels = {"success": "成功", "failure": "失敗", "inconclusive": "未確定"}
-        local: dict[str, dict[tuple[str, str], list[list[str]]]] = {}
+        # Each local card carries a stable marker (its digest) so it is recognized again after its
+        # source link changes; committed entries without a marker are matched by title and source.
+        local: dict[str, list[tuple[str, tuple[str, str], list[str]]]] = {}
         withheld: set[tuple[str, str]] = set()
-        for payload, split in rows:
+        withheld_markers: set[str] = set()
+        for payload, split, digest in rows:
             card = json.loads(payload)
+            marker = digest[:16]
             if split == "heldout":
                 withheld.add((card["category"], card["title"]))
+                withheld_markers.add(marker)
                 continue
             source = links.get(card["source_run_id"])
             link = ""
             if source and Path(source).is_relative_to(self.root):
                 link = Path(source).relative_to(self.root).as_posix()
             origin = f" — [出典]({link})" if link else ""
-            block = [f"### {card['title']}（{labels.get(card['outcome'], card['outcome'])}）{origin}", "",
-                     card["summary"], "", f"- 適用条件: {card['conditions']}"]
+            block = [f"### {card['title']}（{labels.get(card['outcome'], card['outcome'])}）{origin}",
+                     f"<!-- munin:{marker} -->", "", card["summary"], "", f"- 適用条件: {card['conditions']}"]
             if card.get("failure_reason"):
                 block.append(f"- 失敗理由: {card['failure_reason']}")
             if card.get("evidence"):
                 block.append(f"- 根拠: {card['evidence']}")
-            local.setdefault(card["category"], {}).setdefault((card["title"], link), []).append(block + [""])
+            local.setdefault(card["category"], []).append((marker, (card["title"], link), block + [""]))
+        by_marker = {marker: block for cards in local.values() for marker, _, block in cards}
+        used: set[str] = set()
+
+        def claim(category: str, marker: str | None, key: tuple[str, str]) -> list[str] | None:
+            if marker is not None:
+                if marker in by_marker and marker not in used:
+                    used.add(marker)
+                    return by_marker[marker]
+                return None
+            for candidate, candidate_key, block in local.get(category, []):
+                if candidate_key == key and candidate not in used:
+                    used.add(candidate)
+                    return block
+            return None
+
         path = self.root / "KNOWLEDGE.md"
-        # Each committed entry consumes at most one local card with the same title and source,
-        # so cards sharing both (e.g. unlinked cards from different runs) are matched one to one.
         grouped: dict[str, list[list[str]]] = {}
         if path.is_file():
             for category, key, block in _knowledge_entries(path.read_text(encoding="utf-8")):
-                if (category, key[0]) in withheld:
+                marker = next((found[1] for line in block if (found := KNOWLEDGE_MARKER.match(line))), None)
+                if (category, key[0]) in withheld or marker in withheld_markers:
                     continue
-                fresh = local.get(category, {}).get(key)
-                grouped.setdefault(category, []).append(fresh.pop(0) if fresh else block)
+                if marker is not None and marker in used:
+                    continue  # a duplicate of a card already placed
+                grouped.setdefault(category, []).append(claim(category, marker, key) or block)
         for category, cards in local.items():
-            grouped.setdefault(category, []).extend(block for blocks in cards.values() for block in blocks)
+            grouped.setdefault(category, []).extend(block for marker, _, block in cards if marker not in used)
         total = sum(len(cards) for cards in grouped.values())
         lines = ["# 手法ナレッジ（MUNIN）", "",
                  (f"{total} 件の手法カード。METISは新しい問題の取得時に"

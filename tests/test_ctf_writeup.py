@@ -327,3 +327,30 @@ def test_knowledge_keeps_same_title_cards_from_runs_without_writeups(tmp_path, m
     assert "first summary" in text and "second summary" in text
     assert book.export_knowledge()["cards"] == 2
     assert (Path("writeups") / "KNOWLEDGE.md").read_text(encoding="utf-8") == text
+
+
+def test_knowledge_reconciles_a_card_whose_source_link_appears_later(tmp_path, monkeypatch):
+    """Review: exporting before the write-up exists, then after, must not duplicate the card."""
+    monkeypatch.chdir(tmp_path)
+    import sqlite3
+
+    from metis.core.ctf_knowledge import KnowledgeBase
+    database = tmp_path / "m.db"
+    KnowledgeBase(database)
+    card = {"title": "Late link", "category": "crypto", "summary": "only once", "conditions": "c",
+            "outcome": "success", "source_run_id": "run-1"}
+    with sqlite3.connect(database) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS ctf_writeups(run_id TEXT, path TEXT)")
+        db.execute("INSERT INTO munin_cards(payload, category, title, summary, conditions, failure_reason, "
+                   "outcome, source_split, digest, created) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                   (json.dumps(card), "crypto", "Late link", "only once", "c", "", "success", "practice",
+                    "ab" * 32, 0.0))
+    book = WriteupBook(database)
+    assert book.export_knowledge()["cards"] == 1
+    for path in ("writeups/ctf/1-late.md", "writeups/ctf/1-renamed.md"):
+        with sqlite3.connect(database) as db:
+            db.execute("DELETE FROM ctf_writeups")
+            db.execute("INSERT INTO ctf_writeups(run_id, path) VALUES ('run-1', ?)", (path,))
+        assert book.export_knowledge()["cards"] == 1
+        text = (Path("writeups") / "KNOWLEDGE.md").read_text(encoding="utf-8")
+        assert text.count("only once") == 1 and f"[出典]({path.removeprefix('writeups/')})" in text
