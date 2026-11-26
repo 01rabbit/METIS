@@ -1186,9 +1186,13 @@ class WebWorkflow:
                 client.requests = 0
                 entry: dict[str, Any] = {"index": number, "method": item.method.upper(), "url": display_url(target)}
                 try:
+                    # A request whose body is saved as a run artifact (a distribution file) may be larger
+                    # than an interactive response; keep the smaller cap for previews and batches.
+                    saving = item.save or len(items) == 1
                     response = client.request(target, method=item.method.upper(), body=body, headers=headers,
                                               follow_redirects=item.follow, extended=True,
-                                              max_bytes=8 * 1_048_576)
+                                              max_bytes=(64 if saving else 8) * 1_048_576,
+                                              deadline=300 if saving else None)
                     text = response.body.decode("utf-8", errors="replace")
                     entry.update(status=response.status, final_url=display_url(response.url),
                                  headers=response.headers, length=response.size, sha256=response.sha256)

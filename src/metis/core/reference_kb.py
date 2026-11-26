@@ -109,6 +109,35 @@ def tokens(text: str) -> list[str]:
     return out
 
 
+# Japanese CTF vocabulary -> the ASCII terms cards usually use. Applied to queries only.
+SYNONYMS = {
+    "ヴィジュネル": "vigenere vigenère", "ヴィジュネール": "vigenere", "ビジュネル": "vigenere",
+    "シーザー": "caesar rot", "カエサル": "caesar", "換字": "substitution", "転置": "transposition",
+    "プレイフェア": "playfair", "モールス": "morse", "アフィン": "affine", "排他的論理和": "xor",
+    "楕円曲線": "ecc elliptic", "素因数分解": "factor factordb", "公開鍵": "rsa", "離散対数": "discrete log",
+    "ハッシュ": "hash md5 sha", "乱数": "prng random", "線形合同": "lcg",
+    "パケットキャプチャ": "pcap wireshark tshark", "パケット": "pcap", "名前解決": "dns", "ドメイン": "dns domain",
+    "メール": "smtp eml email", "無線": "wifi wpa", "証明書": "tls x509 certificate",
+    "フィボナッチ": "fibonacci", "素数": "prime", "迷路": "maze bfs", "数独": "sudoku z3",
+    "画像": "image png jpeg exif", "写真": "image jpeg exif", "音声": "audio wav spectrogram",
+    "メタデータ": "exif metadata", "ステガノ": "steganography lsb steghide", "破損": "header magic repair",
+    "開けな": "header magic repair corrupted", "削除": "deleted recover", "データベース": "sqlite",
+    "メモリ": "memory volatility", "ディスク": "disk image ntfs", "ログ": "log", "マクロ": "vba macro olevba",
+    "実行ファイル": "exe elf pe binary", "パスワード": "password strings crack", "逆アセンブル": "disassemble ghidra",
+    "バッファ": "buffer overflow bof", "書式": "format string", "シェル": "shell",
+    "クッキー": "cookie", "セッション": "session cookie jwt", "管理者": "admin", "ログイン": "login sqli",
+    "ソース": "source comment html", "隠": "hidden comment", "灯台下暗し": "source html comment robots",
+    "フライト": "flight adsb flightradar24", "飛行機": "aircraft flight registration", "空港": "airport flight",
+    "便名": "flight number iata", "船": "ship ais vessel", "位置": "geolocation coordinates", "場所": "geolocation",
+    "投稿": "sns post", "絵画": "painting image steganography", "作品": "artwork image",
+}
+
+
+def expand_query(text: str) -> str:
+    extra = [value for key, value in SYNONYMS.items() if key in text]
+    return text + (" " + " ".join(extra) if extra else "")
+
+
 def _query_weight(term: str) -> float:
     if term.startswith("a:"):
         return 2.0
@@ -253,7 +282,7 @@ class ReferenceLibrary:
         if contest is not None and contest not in PROFILES:
             raise ValueError("unknown contest profile: " + contest)
         artifacts = [re.sub(r"^\d+-", "", name) for name in (artifacts or [])]
-        query = tokens(" ".join([title] * 3 + [text] + artifacts))
+        query = tokens(expand_query(" ".join([title] * 3 + [text] + artifacts)))
         boost: dict[str, float] = collections.defaultdict(float)
         for category in categories or []:
             for name, value in METIS_TO_CARD.get(str(category).lower(), {}).items():

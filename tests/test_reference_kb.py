@@ -164,3 +164,27 @@ def test_cli_brief_and_reference_commands(tmp_path, library_dir, capsys, monkeyp
                                       "--reference"])
     assert cli.main() == 0
     assert json.loads(capsys.readouterr().out)["reference"][0]["category"] == "Web"
+
+
+def test_reference_sources_can_be_withheld_per_run(tmp_path, library_dir):
+    (library_dir / "examples.md").write_text(
+        "### [Crypto] 二重の鍵の例題（サンプルCTF 例題・2026）\n- 見分け方: 例題そのもの。\n- 解法: 答えの道筋。\n",
+        encoding="utf-8")
+    knowledge = KnowledgeBase(tmp_path / "metis.sqlite")
+    run_id = knowledge.session.demo()[0]["run_id"]
+    knowledge.session.set_split(run_id, "practice")
+    before = knowledge.reference_for_run(run_id, title="二重の鍵", text="古典暗号", limit=3)
+    assert any(item["source"] == "examples.md" for item in before)
+    assert knowledge.exclude_reference_sources(run_id, ["examples.md"])["excluded_sources"] == ["examples.md"]
+    after = knowledge.reference_for_run(run_id, title="二重の鍵", text="古典暗号", limit=3)
+    assert after and all(item["source"] != "examples.md" for item in after)
+    with pytest.raises(ValueError):
+        knowledge.exclude_reference_sources(run_id, ["../etc/passwd"])
+
+
+def test_japanese_terms_expand_to_the_ascii_terms_cards_use():
+    library = ReferenceLibrary(parse_cards(
+        "### [Crypto] Vigenère の鍵長を推定する\n- 見分け方: 多表式の暗号文。\n- 解法: 列ごとに Caesar として解く。\n"
+        "### [Web] SSRF の別表記\n- 見分け方: URL を取得する機能。\n", source="cards.md"))
+    top = library.rank(text="ヴィジュネル暗号で暗号化された文字列をデコードせよ", categories=["crypto"], limit=1)
+    assert top[0]["title"].startswith("Vigenère")

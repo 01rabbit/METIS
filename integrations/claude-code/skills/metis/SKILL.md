@@ -155,7 +155,7 @@ brief, run `.venv/bin/metis memory brief RUN_ID --text [--contest mod|jp|beginne
 and paste it: leaving card lookup to the solver made results vary between runs in
 rehearsal. With `METIS_CVE_SEARCH` set to a local CVE index, the brief also lists
 CVE leads for product names in the statement. Check the reference layer with
-`metis memory reference stats|eval`.
+`metis memory reference stats|eval`. To rehearse on problems a reference file already solves (published examples, past problems), withhold that file per run with `metis memory reference exclude --run RUN_ID --source FILE.md`; this is stored in METIS, so subagents that fetch their own brief respect it (an environment variable set only in Daybreak's shell does not reach them).
 
 ### Recording card use
 
@@ -409,6 +409,7 @@ verified cards.
 - Continue autonomously after intake; progress updates are not approval gates.
   Ask the user only for scope, authentication, or challenge selection you
   cannot determine safely.
+- Challenge hosts must be in Claude Code's `sandbox.network.allowedDomains` before Web and Network solvers can reach them: a per-command `allowed_domains` in Daybreak's shell does not extend to subagents. Until the user adds them, Daybreak fetches pages and files itself (`metis web request`, which saves a single request up to 64 MiB as a run artifact) and hands solvers the artifacts.
 - Human-only steps: CAPTCHAs (never solve or bypass them), Tor Browser, logins
   and credentials, an external receiver for bot/XSS problems, and the final
   visual check of an image answer. Agree on these with the user at the start and

@@ -122,6 +122,8 @@ class KnowledgeBase:
             db.execute("""CREATE TABLE IF NOT EXISTS munin_reference_exposures (
                 run_id TEXT NOT NULL, card_key TEXT NOT NULL, title TEXT NOT NULL, source TEXT NOT NULL,
                 created REAL NOT NULL, PRIMARY KEY(run_id, card_key, source))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS munin_reference_exclusions (
+                run_id TEXT NOT NULL, source TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY(run_id, source))""")
             db.execute("""CREATE TABLE IF NOT EXISTS munin_reference_usage (
                 run_id TEXT NOT NULL, card_key TEXT NOT NULL, verdict TEXT NOT NULL, note TEXT NOT NULL,
                 offered INTEGER NOT NULL, created REAL NOT NULL, PRIMARY KEY(run_id, card_key))""")
@@ -361,10 +363,14 @@ class KnowledgeBase:
             return []
         from metis.core.reference_kb import cached_library
 
-        cards = cached_library().rank(title=scrub_query(title)[:300], text=scrub_query(text)[:2000],
-                                      categories=categories, artifacts=artifacts,
-                                      contest=contest or os.environ.get("METIS_KB_PROFILE") or None,
-                                      limit=limit)
+        with sqlite3.connect(self.database) as db:
+            excluded = {row[0] for row in db.execute(
+                "SELECT source FROM munin_reference_exclusions WHERE run_id=?", (run_id,))}
+        ranked = cached_library().rank(title=scrub_query(title)[:300], text=scrub_query(text)[:2000],
+                                       categories=categories, artifacts=artifacts,
+                                       contest=contest or os.environ.get("METIS_KB_PROFILE") or None,
+                                       limit=min(20, limit + 3 * len(excluded)) if excluded else limit)
+        cards = [card for card in ranked if card["source"] not in excluded][:limit]
         if cards:
             now = time.time()
             with sqlite3.connect(self.database) as db:
@@ -372,6 +378,22 @@ class KnowledgeBase:
                                "VALUES (?,?,?,?,?)",
                                [(run_id, card["key"], card["title"][:200], source[:40], now) for card in cards])
         return cards
+
+    def exclude_reference_sources(self, run_id: str, sources: list[str]) -> dict:
+        """Withhold whole reference files from one run (e.g. a rehearsal on problems a file solves).
+
+        Stored per run, so subagents that fetch their own brief respect it too.
+        """
+        self.session.context(run_id)
+        clean = sorted({source.strip() for source in sources if re.fullmatch(r"[\w.@+-]{1,120}", source.strip())})
+        if not clean:
+            raise ValueError("give reference file names such as examples.md")
+        with sqlite3.connect(self.database) as db:
+            db.executemany("INSERT OR IGNORE INTO munin_reference_exclusions(run_id,source,created) VALUES (?,?,?)",
+                           [(run_id, source, time.time()) for source in clean])
+            current = sorted(row[0] for row in db.execute(
+                "SELECT source FROM munin_reference_exclusions WHERE run_id=?", (run_id,)))
+        return {"run_id": run_id, "excluded_sources": current}
 
     def record_reference_use(self, run_id: str, card_key: str, verdict: str, note: str = "") -> dict:
         """Record whether an offered reference card helped (feeds curation of the reference layer)."""
@@ -488,7 +510,11 @@ def scrub_query(query: str) -> str:
 
 _PRODUCT_STOP = {"flag", "file", "files", "server", "client", "admin", "login", "password", "user", "users",
                  "http", "https", "html", "json", "data", "text", "code", "python", "linux", "windows",
-                 "the", "this", "that", "with", "from", "pcap", "pcapng", "zip", "challenge", "secret"}
+                 "the", "this", "that", "with", "from", "pcap", "pcapng", "zip", "challenge", "secret",
+                 "network", "networks", "malware", "security", "database", "mail", "email", "system", "service",
+                 "web", "site", "page", "image", "photo", "crypto", "cryptography", "forensics", "programming",
+                 "misc", "osint", "pwn", "reversing", "binary", "exploit", "vulnerability", "attack", "packet",
+                 "capture", "address", "domain", "host", "port", "protocol", "message", "key", "hash", "cipher"}
 
 
 def cve_leads(run_id: str, knowledge: KnowledgeBase, text: str, *, limit: int = 3) -> list[dict]:

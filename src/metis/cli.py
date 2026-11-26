@@ -703,8 +703,12 @@ def build_parser() -> argparse.ArgumentParser:
     ref_used.add_argument("card_key")
     ref_used.add_argument("--verdict", required=True, choices=("helped", "not_helpful", "not_applicable"))
     ref_used.add_argument("--note", default="")
-    reference_parser = memory_commands.add_parser("reference", help="reference layer: stats or retrieval eval")
-    reference_parser.add_argument("action", choices=("stats", "eval"))
+    reference_parser = memory_commands.add_parser(
+        "reference", help="reference layer: stats, retrieval eval, or withhold files from a run")
+    reference_parser.add_argument("action", choices=("stats", "eval", "exclude"))
+    reference_parser.add_argument("--run", dest="run_id", help="run for `exclude`")
+    reference_parser.add_argument("--source", action="append", default=[],
+                                  help="reference file name to withhold from the run (repeatable)")
     used = memory_commands.add_parser("used", help="record whether an offered card helped a run")
     used.add_argument("run_id")
     used.add_argument("card_id", type=int)
@@ -956,9 +960,14 @@ def main() -> int:
             elif args.memory_command == "reference":
                 from metis.core.reference_kb import cached_library, evaluate, library_dirs, stats
 
-                library = cached_library()
-                output = ({"dirs": [str(item) for item in library_dirs()], **stats(library)}
-                          if args.action == "stats" else evaluate(library))
+                if args.action == "exclude":
+                    if not args.run_id:
+                        raise ValueError("exclude needs --run RUN_ID and at least one --source FILE")
+                    output = knowledge.exclude_reference_sources(args.run_id, args.source)
+                else:
+                    library = cached_library()
+                    output = ({"dirs": [str(item) for item in library_dirs()], **stats(library)}
+                              if args.action == "stats" else evaluate(library))
             elif args.memory_command == "used":
                 output = knowledge.record_use(args.run_id, args.card_id, args.verdict, args.note)
             elif args.memory_command == "usage":
