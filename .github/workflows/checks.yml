@@ -30,7 +30,8 @@ jobs:
       - run: .venv/bin/metis validate challenges/training/fixture-001.json
       - run: .venv/bin/python -m build --outdir '${{ runner.temp }}/metis-dist'
   macos-wheel-smoke:
-    runs-on: macos-15
+    # Intel: hosted macOS arm64 runners repeatedly failed to start for lack of capacity.
+    runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -46,8 +47,8 @@ jobs:
       - name: Build wheel and prepare locked dependency wheelhouse
         run: |
           test "$(uname -s)" = Darwin
-          test "$(uname -m)" = arm64
-          python -c 'import platform; assert platform.machine() == "arm64"'
+          test "$(uname -m)" = x86_64
+          python -c 'import platform; assert platform.machine() == "x86_64"'
           uv sync --locked --extra dev --python "$(command -v python)"
           uv build --wheel --clear --no-create-gitignore --python "$(command -v python)" \
             --out-dir "$RUNNER_TEMP/metis-dist"
