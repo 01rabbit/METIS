@@ -480,7 +480,6 @@ class WriteupBook:
             local.setdefault(card["category"], {})[(card["title"], link)] = block + [""]
         path = self.root / "KNOWLEDGE.md"
         grouped: dict[str, dict[tuple[str, str], list[str]]] = {}
-        replaced: set[tuple[str, str]] = set()
         if path.is_file():
             for category, key, block in _knowledge_entries(path.read_text(encoding="utf-8")):
                 if (category, key[0]) in withheld:
@@ -488,18 +487,8 @@ class WriteupBook:
                 cards = grouped.setdefault(category, {})
                 if key in local.get(category, {}):
                     cards[key] = local[category].pop(key)
-                    replaced.add(key)
                 elif key not in cards:
                     cards[key] = block
-        for category, cards in local.items():
-            # A card whose write-up moved replaces the committed entry of the same title, but
-            # only when that title is unambiguous and the entry was not refreshed already.
-            for key in list(cards):
-                committed = grouped.get(category, {})
-                same = [other for other in committed if other[0] == key[0]]
-                if len(same) == 1 and same[0] not in replaced:
-                    committed[same[0]] = cards.pop(key)
-                    replaced.add(same[0])
         for category, cards in local.items():
             grouped.setdefault(category, {}).update(cards)
         total = sum(len(cards) for cards in grouped.values())

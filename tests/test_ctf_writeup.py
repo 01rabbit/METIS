@@ -202,7 +202,7 @@ def test_indexes_keep_entries_from_other_databases(solved):
         "大会をまたいだ手法の一覧は [KNOWLEDGE.md](KNOWLEDGE.md) を参照。\n", encoding="utf-8")
     (root / "KNOWLEDGE.md").write_text(
         "# 手法ナレッジ（MUNIN）\n\n2 件の手法カード。\n\n## crypto\n\n"
-        "### Classical shift cipher brute force（成功） — [出典](old/path.md)\n\nstale summary\n\n"
+        "### Classical shift cipher brute force（成功） — [出典](ksnctf/2-easy-cipher.md)\n\nstale summary\n\n"
         "- 適用条件: stale\n\n"
         "### Lattice trick from another machine（成功） — [出典](other-ctf/1.md)\n\nkept summary\n\n"
         "- 適用条件: kept\n\n## web\n\n### Foreign web card（失敗）\n\nweb summary\n\n- 適用条件: w\n",
@@ -287,3 +287,18 @@ def test_knowledge_keeps_subheadings_inside_committed_cards(solved):
     text = (root / "KNOWLEDGE.md").read_text(encoding="utf-8")
     assert result["cards"] == 1
     assert body in text
+
+
+def test_knowledge_keeps_a_foreign_card_whose_title_matches_a_new_local_card(solved):
+    """Review: a shared title alone does not prove a write-up moved; both cards stay."""
+    database, contest_id, _run_id = solved
+    root = Path("writeups")
+    root.mkdir()
+    (root / "KNOWLEDGE.md").write_text(
+        "# 手法ナレッジ（MUNIN）\n\n1 件の手法カード。\n\n## crypto\n\n"
+        "### Classical shift cipher brute force（成功） — [出典](foreign/old.md)\n\nforeign summary\n\n"
+        "- 適用条件: foreign\n", encoding="utf-8")
+    WriteupBook(database).save(contest_id, "2", _entry())
+    knowledge = (root / "KNOWLEDGE.md").read_text(encoding="utf-8")
+    assert "2 件の手法カード" in knowledge
+    assert "foreign summary" in knowledge and "[出典](ksnctf/2-easy-cipher.md)" in knowledge
