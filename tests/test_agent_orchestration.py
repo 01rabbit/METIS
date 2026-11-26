@@ -273,6 +273,22 @@ def test_dispatch_pause_does_not_stop_running_job_and_cancel_still_works(state, 
     assert {job["state"] for job in scheduler.jobs(run_id)} == {"cancelled"}
 
 
+def test_session_cancel_cancels_queued_jobs_without_scheduler_tick(state, tmp_path):
+    run_id = _run(state, tmp_path, categories=("crypto", "web"), files=2)
+    scheduler_session = CodexSession(state)
+    derived = scheduler_session.store_artifact(run_id, b"generated")
+    wave = AgentLedger(state).create_wave(run_id)
+    scheduler = AgentScheduler(state, FakeHost(max_parallel=1))
+    scheduler.enqueue(run_id, wave["wave_id"])
+    assert all(job["state"] == "queued" for job in scheduler.jobs(run_id))
+
+    scheduler.session.cancel(run_id)
+
+    assert all(job["state"] == "cancelled" for job in scheduler.jobs(run_id))
+    purged = scheduler_session.purge_derived(run_id, apply=True)["files"]
+    assert purged == [{"path": derived, "state": "deleted", "size": len(b"generated")}]
+
+
 def test_pause_winning_between_reservation_and_spawn_requeues_without_host_call(
     state, tmp_path, monkeypatch,
 ):
