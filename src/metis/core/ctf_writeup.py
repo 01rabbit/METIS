@@ -93,12 +93,16 @@ def _time(value: float | str | None) -> str:
 
 
 ROOT_ROW = re.compile(r"^\| \[.*\]\((?P<directory>[^()]+)/README\.md\) \|")
-KNOWLEDGE_HEADING = re.compile(r"^### (?P<title>.+)（[^（）]+）(?: — \[出典\]\([^()]*\))?$")
+KNOWLEDGE_HEADING = re.compile(r"^### (?P<title>.+)（[^（）]+）(?: — \[出典\]\((?P<source>[^()]*)\))?$")
 
 
-def _knowledge_entries(text: str) -> list[tuple[str, str, list[str]]]:
-    """Split an existing KNOWLEDGE.md into (category, card title, rendered block) entries."""
-    entries: list[tuple[str, str, list[str]]] = []
+def _knowledge_entries(text: str) -> list[tuple[str, tuple[str, str], list[str]]]:
+    """Split an existing KNOWLEDGE.md into (category, (title, source link), rendered block) entries.
+
+    Cards are identified by title and source together: different write-ups can teach
+    techniques with the same title.
+    """
+    entries: list[tuple[str, tuple[str, str], list[str]]] = []
     category: str | None = None
     for line in text.splitlines():
         if line.startswith("## "):
@@ -106,7 +110,7 @@ def _knowledge_entries(text: str) -> list[tuple[str, str, list[str]]]:
             continue
         match = KNOWLEDGE_HEADING.match(line)
         if match and category is not None:
-            entries.append((category, match["title"], [line]))
+            entries.append((category, (match["title"], match["source"] or ""), [line]))
         elif entries and category is not None and entries[-1][0] == category:
             entries[-1][2].append(line)
     for _, _, block in entries:
@@ -445,7 +449,7 @@ class WriteupBook:
             links = {run_id: path for run_id, path in
                      db.execute("SELECT run_id, path FROM ctf_writeups WHERE run_id IS NOT NULL").fetchall()}
         labels = {"success": "成功", "failure": "失敗", "inconclusive": "未確定"}
-        local: dict[str, dict[str, list[str]]] = {}
+        local: dict[str, dict[tuple[str, str], list[str]]] = {}
         withheld: set[tuple[str, str]] = set()
         for payload, split in rows:
             card = json.loads(payload)
@@ -453,23 +457,39 @@ class WriteupBook:
                 withheld.add((card["category"], card["title"]))
                 continue
             source = links.get(card["source_run_id"])
-            origin = ""
+            link = ""
             if source and Path(source).is_relative_to(self.root):
-                origin = f" — [出典]({Path(source).relative_to(self.root).as_posix()})"
+                link = Path(source).relative_to(self.root).as_posix()
+            origin = f" — [出典]({link})" if link else ""
             block = [f"### {card['title']}（{labels.get(card['outcome'], card['outcome'])}）{origin}", "",
                      card["summary"], "", f"- 適用条件: {card['conditions']}"]
             if card.get("failure_reason"):
                 block.append(f"- 失敗理由: {card['failure_reason']}")
             if card.get("evidence"):
                 block.append(f"- 根拠: {card['evidence']}")
-            local.setdefault(card["category"], {})[card["title"]] = block + [""]
+            local.setdefault(card["category"], {})[(card["title"], link)] = block + [""]
         path = self.root / "KNOWLEDGE.md"
-        grouped: dict[str, dict[str, list[str]]] = {}
+        grouped: dict[str, dict[tuple[str, str], list[str]]] = {}
+        replaced: set[tuple[str, str]] = set()
         if path.is_file():
-            for category, title, block in _knowledge_entries(path.read_text(encoding="utf-8")):
-                if (category, title) in withheld:
+            for category, key, block in _knowledge_entries(path.read_text(encoding="utf-8")):
+                if (category, key[0]) in withheld:
                     continue
-                grouped.setdefault(category, {})[title] = local.get(category, {}).pop(title, block)
+                cards = grouped.setdefault(category, {})
+                if key in local.get(category, {}):
+                    cards[key] = local[category].pop(key)
+                    replaced.add(key)
+                elif key not in cards:
+                    cards[key] = block
+        for category, cards in local.items():
+            # A card whose write-up moved replaces the committed entry of the same title, but
+            # only when that title is unambiguous and the entry was not refreshed already.
+            for key in list(cards):
+                committed = grouped.get(category, {})
+                same = [other for other in committed if other[0] == key[0]]
+                if len(same) == 1 and same[0] not in replaced:
+                    committed[same[0]] = cards.pop(key)
+                    replaced.add(same[0])
         for category, cards in local.items():
             grouped.setdefault(category, {}).update(cards)
         total = sum(len(cards) for cards in grouped.values())

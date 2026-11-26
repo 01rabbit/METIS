@@ -245,3 +245,28 @@ def test_knowledge_drops_committed_entries_that_are_heldout_here(solved):
     result = WriteupBook(database).export_knowledge()
     text = (root / "KNOWLEDGE.md").read_text(encoding="utf-8")
     assert "Secret held-out trick" not in text and result["cards"] == 0
+
+
+def test_knowledge_keeps_distinct_cards_that_share_a_title(solved):
+    """Review: two write-ups can teach techniques with the same title; neither may be lost."""
+    database, contest_id, _run_id = solved
+    root = Path("writeups")
+    root.mkdir()
+    (root / "KNOWLEDGE.md").write_text(
+        "# 手法ナレッジ（MUNIN）\n\n4 件の手法カード。\n\n## crypto\n\n"
+        "### Classical shift cipher brute force（成功） — [出典](ksnctf/2-easy-cipher.md)\n\nstale summary\n\n"
+        "- 適用条件: stale\n\n"
+        "### Classical shift cipher brute force（成功） — [出典](other-ctf/9.md)\n\ntwin summary\n\n"
+        "- 適用条件: twin\n\n"
+        "### Blind SQLi（成功） — [出典](daily/secret-table-2.md)\n\nfirst\n\n- 適用条件: a\n\n"
+        "### Blind SQLi（成功） — [出典](daily/secret-table-3.md)\n\nsecond\n\n- 適用条件: b\n",
+        encoding="utf-8")
+    book = WriteupBook(database)
+    book.save(contest_id, "2", _entry())
+    knowledge = (root / "KNOWLEDGE.md").read_text(encoding="utf-8")
+    assert "4 件の手法カード" in knowledge
+    assert knowledge.count("### Classical shift cipher brute force") == 2
+    assert "stale summary" not in knowledge and "twin summary" in knowledge
+    assert "first" in knowledge and "second" in knowledge
+    book.export_knowledge()
+    assert (root / "KNOWLEDGE.md").read_text(encoding="utf-8") == knowledge
