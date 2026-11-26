@@ -688,6 +688,23 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument("--limit", type=int, default=5)
     search.add_argument("--run", dest="run_id",
                         help="search as this run (respects its split) and record the cards it was offered")
+    search.add_argument("--reference", action="store_true",
+                        help="also rank reference cards (public write-ups; never evidence)")
+    search.add_argument("--contest", choices=("mod", "jp", "beginner", "intl"),
+                        help="contest family that boosts matching reference sections")
+    brief_parser = memory_commands.add_parser(
+        "brief", help="one MUNIN brief for a run: verified cards, reference cards, CVE leads")
+    brief_parser.add_argument("run_id")
+    brief_parser.add_argument("--contest", choices=("mod", "jp", "beginner", "intl"))
+    brief_parser.add_argument("--limit", type=int, default=3)
+    brief_parser.add_argument("--text", action="store_true", help="print only the paste-ready text block")
+    ref_used = memory_commands.add_parser("ref-used", help="record whether an offered reference card helped")
+    ref_used.add_argument("run_id")
+    ref_used.add_argument("card_key")
+    ref_used.add_argument("--verdict", required=True, choices=("helped", "not_helpful", "not_applicable"))
+    ref_used.add_argument("--note", default="")
+    reference_parser = memory_commands.add_parser("reference", help="reference layer: stats or retrieval eval")
+    reference_parser.add_argument("action", choices=("stats", "eval"))
     used = memory_commands.add_parser("used", help="record whether an offered card helped a run")
     used.add_argument("run_id")
     used.add_argument("card_id", type=int)
@@ -916,8 +933,32 @@ def main() -> int:
                 if args.run_id:
                     output = {"cards": knowledge.search_for_run(args.run_id, args.query, category=args.category,
                                                                 limit=args.limit, source="memory_search")}
+                    if args.reference:
+                        output["reference"] = knowledge.reference_for_run(
+                            args.run_id, title="", text=args.query,
+                            categories=[args.category] if args.category else None, contest=args.contest,
+                            limit=args.limit, source="memory_search")
                 else:
                     output = {"cards": knowledge.search(args.query, category=args.category, limit=args.limit)}
+                    if args.reference:
+                        from metis.core.reference_kb import cached_library
+
+                        output["reference"] = cached_library().rank(
+                            text=args.query, categories=[args.category] if args.category else None,
+                            contest=args.contest, limit=args.limit)
+            elif args.memory_command == "brief":
+                output = knowledge.brief_for_run(args.run_id, contest=args.contest, limit=args.limit)
+                if args.text:
+                    print(output["text"])
+                    return 0
+            elif args.memory_command == "ref-used":
+                output = knowledge.record_reference_use(args.run_id, args.card_key, args.verdict, args.note)
+            elif args.memory_command == "reference":
+                from metis.core.reference_kb import cached_library, evaluate, library_dirs, stats
+
+                library = cached_library()
+                output = ({"dirs": [str(item) for item in library_dirs()], **stats(library)}
+                          if args.action == "stats" else evaluate(library))
             elif args.memory_command == "used":
                 output = knowledge.record_use(args.run_id, args.card_id, args.verdict, args.note)
             elif args.memory_command == "usage":
@@ -1332,6 +1373,14 @@ def main() -> int:
                                         max_actions=args.max_actions, wall_seconds=args.wall_seconds,
                                         evaluation_split=args.evaluation_split)
                 output["user_prerequisites"] = session.user_prerequisites(output["run_id"])
+                try:
+                    brief = KnowledgeBase(args.database).brief_for_run(output["run_id"], source="intake")
+                    output["prior_knowledge"] = brief["verified"]
+                    output["reference_knowledge"] = brief["reference"]
+                    if brief["cve_leads"]:
+                        output["cve_leads"] = brief["cve_leads"]
+                except (OSError, ValueError, sqlite3.Error):
+                    pass  # knowledge is advisory; intake must still succeed
             elif args.codex_command == "start":
                 manifest = ChallengeManifest.model_validate_json(read_artifact(
                     args.manifest.parent, args.manifest.name,

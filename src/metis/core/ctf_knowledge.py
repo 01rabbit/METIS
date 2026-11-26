@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import sqlite3
+import subprocess
 import time
 from pathlib import Path
 from typing import Literal
@@ -116,6 +118,13 @@ class KnowledgeBase:
             db.execute("""CREATE TABLE IF NOT EXISTS heldout_memory_snapshots (
                 run_id TEXT NOT NULL, card_id INTEGER NOT NULL, payload TEXT NOT NULL,
                 digest TEXT NOT NULL, PRIMARY KEY(run_id, card_id))""")
+            # Reference layer (public write-ups): exposures and verdicts, keyed by the card's content key.
+            db.execute("""CREATE TABLE IF NOT EXISTS munin_reference_exposures (
+                run_id TEXT NOT NULL, card_key TEXT NOT NULL, title TEXT NOT NULL, source TEXT NOT NULL,
+                created REAL NOT NULL, PRIMARY KEY(run_id, card_key, source))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS munin_reference_usage (
+                run_id TEXT NOT NULL, card_key TEXT NOT NULL, verdict TEXT NOT NULL, note TEXT NOT NULL,
+                offered INTEGER NOT NULL, created REAL NOT NULL, PRIMARY KEY(run_id, card_key))""")
             try:
                 db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS munin_fts USING fts5(title, summary, conditions, failure_reason)")
                 self.fts = True
@@ -297,7 +306,17 @@ class KnowledgeBase:
                     for card, verdict, was_offered in db.execute(
                         "SELECT card_id,verdict,offered FROM munin_card_usage WHERE run_id=? ORDER BY card_id",
                         (run_id,))]
-        return {"offered": offered, "used": used}
+            reference_offered = [{"key": key, "title": title} for key, title in db.execute(
+                "SELECT DISTINCT card_key,title FROM munin_reference_exposures WHERE run_id=? ORDER BY card_key",
+                (run_id,))]
+            reference_used = [{"key": key, "verdict": verdict, "offered": bool(was_offered)}
+                              for key, verdict, was_offered in db.execute(
+                                  "SELECT card_key,verdict,offered FROM munin_reference_usage WHERE run_id=? "
+                                  "ORDER BY card_key", (run_id,))]
+        result: dict = {"offered": offered, "used": used}
+        if reference_offered or reference_used:  # keep the original shape for runs without reference cards
+            result.update(reference_offered=reference_offered, reference_used=reference_used)
+        return result
 
     def _search_for_run(self, run_id: str, query: str, *, category: str | None = None,
                         limit: int = 5) -> list[dict]:
@@ -328,12 +347,68 @@ class KnowledgeBase:
                     if category is None or json.loads(payload).get("category") == category][:limit]
         if split not in {"practice", "competition"}:
             return []
-        safe_query = re.sub(r"[A-Za-z0-9_]{1,32}\{[^{}\r\n]{1,200}\}|(?:FLAG|flag)_[^\s<>\"']{4,200}",
-                            " ", query)
-        safe_query = re.sub(r"\b(?:Bearer\s+\S+|(?:password|token|cookie|api_key)\s*[:=]\s*\S+)",
-                            " ", safe_query, flags=re.IGNORECASE)
-        safe_query = re.sub(r"[A-Za-z0-9_+/=-]{48,}", " ", safe_query)
-        return self.search(safe_query[:1000], category=category, limit=limit)
+        return self.search(scrub_query(query)[:1000], category=category, limit=limit)
+
+    def reference_for_run(self, run_id: str, *, title: str, text: str, categories: list[str] | None = None,
+                          artifacts: list[str] | None = None, contest: str | None = None, limit: int = 3,
+                          source: str = "brief") -> list[dict]:
+        """Rank reference cards (public write-ups) for a run and record which were offered.
+
+        Only practice/competition runs see the reference layer: held-out runs must not receive
+        third-party solutions, and unlisted runs receive no prior knowledge at all.
+        """
+        if self.session.context(run_id).get("evaluation_split") not in {"practice", "competition"}:
+            return []
+        from metis.core.reference_kb import cached_library
+
+        cards = cached_library().rank(title=scrub_query(title)[:300], text=scrub_query(text)[:2000],
+                                      categories=categories, artifacts=artifacts,
+                                      contest=contest or os.environ.get("METIS_KB_PROFILE") or None,
+                                      limit=limit)
+        if cards:
+            now = time.time()
+            with sqlite3.connect(self.database) as db:
+                db.executemany("INSERT OR IGNORE INTO munin_reference_exposures(run_id,card_key,title,source,created) "
+                               "VALUES (?,?,?,?,?)",
+                               [(run_id, card["key"], card["title"][:200], source[:40], now) for card in cards])
+        return cards
+
+    def record_reference_use(self, run_id: str, card_key: str, verdict: str, note: str = "") -> dict:
+        """Record whether an offered reference card helped (feeds curation of the reference layer)."""
+        if verdict not in USE_VERDICTS:
+            raise ValueError("verdict must be one of " + ", ".join(sorted(USE_VERDICTS)))
+        if len(note) > 300 or not re.fullmatch(r"[0-9a-f]{12}", card_key):
+            raise ValueError("reference key must be 12 hex characters and note at most 300 characters")
+        self.session.context(run_id)
+        with sqlite3.connect(self.database) as db:
+            offered = db.execute("SELECT 1 FROM munin_reference_exposures WHERE run_id=? AND card_key=?",
+                                 (run_id, card_key)).fetchone() is not None
+            db.execute("INSERT INTO munin_reference_usage(run_id,card_key,verdict,note,offered,created) "
+                       "VALUES (?,?,?,?,?,?) ON CONFLICT(run_id,card_key) DO UPDATE SET "
+                       "verdict=excluded.verdict, note=excluded.note, offered=excluded.offered, "
+                       "created=excluded.created", (run_id, card_key, verdict, note, int(offered), time.time()))
+        return {"run_id": run_id, "card_key": card_key, "verdict": verdict, "offered": offered}
+
+    def brief_for_run(self, run_id: str, *, contest: str | None = None, limit: int = 3,
+                      source: str = "memory_brief") -> dict:
+        """One MUNIN brief for a run: verified cards first, then reference cards, then CVE leads."""
+        context = self.session.context(run_id)
+        challenge = context.get("challenge", {})
+        title = str(challenge.get("title", ""))
+        description = str(challenge.get("description", ""))
+        categories = [str(item) for item in challenge.get("categories", [])]
+        artifacts = [str(item) for item in challenge.get("artifacts", [])]
+        verified = self.search_for_run(run_id, " ".join([title, *categories, description[:512]]),
+                                       category=categories[0] if categories else None, limit=limit, source=source)
+        reference = self.reference_for_run(run_id, title=title, text=description, categories=categories,
+                                           artifacts=artifacts, contest=contest, limit=limit, source=source)
+        leads = cve_leads(run_id, self, f"{title} {description}") if reference or verified or description else []
+        from metis.core.reference_kb import render_brief
+
+        brief = {"run_id": run_id, "split": context.get("evaluation_split"), "verified": verified,
+                 "reference": reference, "cve_leads": leads}
+        brief["text"] = render_brief(brief)
+        return brief
 
     def freeze_for_heldout(self, run_id: str, card_ids: list[int]) -> dict:
         """Copy selected prior cards once, before a held-out run has any work events."""
@@ -401,3 +476,53 @@ class KnowledgeBase:
                 result["notes"] = notes[identity]
             results.append(result)
         return results
+
+
+def scrub_query(query: str) -> str:
+    """Remove answer-shaped values, credentials and long encoded blobs from untrusted text."""
+    safe = re.sub(r"[A-Za-z0-9_]{1,32}\{[^{}\r\n]{1,200}\}|(?:FLAG|flag)_[^\s<>\"']{4,200}", " ", query)
+    safe = re.sub(r"\b(?:Bearer\s+\S+|(?:password|token|cookie|api_key)\s*[:=]\s*\S+)", " ", safe,
+                  flags=re.IGNORECASE)
+    return re.sub(r"[A-Za-z0-9_+/=-]{48,}", " ", safe)
+
+
+_PRODUCT_STOP = {"flag", "file", "files", "server", "client", "admin", "login", "password", "user", "users",
+                 "http", "https", "html", "json", "data", "text", "code", "python", "linux", "windows",
+                 "the", "this", "that", "with", "from", "pcap", "pcapng", "zip", "challenge", "secret"}
+
+
+def cve_leads(run_id: str, knowledge: KnowledgeBase, text: str, *, limit: int = 3) -> list[dict]:
+    """Optional: query a local CVE index (METIS_CVE_SEARCH=path to a script with `--json`).
+
+    Only practice/competition runs, only product-like ASCII words, and only queries that match a
+    small number of entries are reported, so generic words do not flood the brief.
+    """
+    script = os.environ.get("METIS_CVE_SEARCH")
+    if not script or not Path(script).is_file():
+        return []
+    if knowledge.session.context(run_id).get("evaluation_split") not in {"practice", "competition"}:
+        return []
+    words: list[str] = []
+    for word in re.findall(r"[A-Za-z][A-Za-z0-9.+-]{3,30}", scrub_query(text)):
+        lowered = word.lower()
+        if lowered not in _PRODUCT_STOP and lowered not in [item.lower() for item in words]:
+            words.append(word)
+    leads: list[dict] = []
+    for word in words[:6]:
+        try:
+            result = subprocess.run(["python3", "-I", script, word, "--json", "--limit", "5"],
+                                    check=False, capture_output=True, text=True, timeout=15)
+            entries = json.loads(result.stdout or "[]")
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            continue
+        if not isinstance(entries, list) or not 1 <= len(entries) <= 5:
+            continue
+        for entry in entries[:2]:
+            if word.lower() not in str(entry.get("product", "")).lower():
+                continue
+            leads.append({"query": word, "cve_id": entry.get("cve_id"), "product": entry.get("product"),
+                          "cvss": entry.get("cvss_v3") or entry.get("cvss_v4"),
+                          "treat_as": "lead from a local CVE index; confirm version and applicability"})
+        if len(leads) >= limit:
+            break
+    return leads[:limit]

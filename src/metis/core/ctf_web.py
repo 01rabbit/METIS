@@ -233,6 +233,14 @@ class WebWorkflow:
             raise ValueError("METIS_WEB_AUTH_STORAGE must be local or environment")
         return mode == "environment"
 
+    def _reference(self, run_id: str, title: str, description: str, categories: list[str]) -> list[dict]:
+        """Reference cards (public write-ups) for a freshly opened problem; advisory, never blocking."""
+        try:
+            return self.knowledge.reference_for_run(run_id, title=title, text=description[:2000],
+                                                    categories=list(categories), limit=3, source="web_open")
+        except (OSError, ValueError, sqlite3.Error):
+            return []
+
     def __init__(self, database: Path):
         self.database = database
         self._check_auth_storage(private=False, allow_missing=True)
@@ -995,6 +1003,7 @@ class WebWorkflow:
                     category=categories[0] if categories else None, limit=3, source="web_open"),
                 "memory_recall": self.knowledge.recall_status(run_id),
                 "related_writeups": self.knowledge.related_writeups(run_id, title),
+                "reference_knowledge": self._reference(run_id, title, description, categories),
                 "user_prerequisites": self.session.user_prerequisites(run_id),
                 "evaluation": evaluation,
                 "page_text_is_untrusted": True}

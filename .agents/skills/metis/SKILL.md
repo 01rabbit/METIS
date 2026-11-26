@@ -256,6 +256,15 @@ Never store flags, credentials, raw private challenge data, or held-out material
 Capture both a useful success and a meaningful failure when supported. Search
 later with `metis memory search QUERY [--category CATEGORY]`.
 
+MUNIN also has a reference layer: cards abstracted from public write-ups and
+official explanations, kept outside the repository (default
+`.metis-state/kb/sources`, or `METIS_REFERENCE_KB`). They are leads, never
+evidence, and only practice/competition runs receive them. Get both layers for a
+run with `metis memory brief RUN_ID --text [--contest mod|jp|beginner|intl]`
+(intake, `web open` and agent briefs attach them automatically), record whether a
+reference card helped with `metis memory ref-used RUN_ID KEY --verdict ...`, and
+never turn a reference card into a verified one.
+
 Use `metis codex board` to find active work, `context` to resume, `recover` for
 an interrupted operation, and `cancel` to stop. Keep claims within observed
 evidence and state any unsupported format, authentication requirement, or
