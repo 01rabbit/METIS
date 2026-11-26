@@ -1,0 +1,1 @@
+a,b=Object.keys(globalThis).filter(k=>/^[a-z]{16}$/.test(k)).map(k=>globalThis[k]=1337)
