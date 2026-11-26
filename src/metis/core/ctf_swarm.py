@@ -48,6 +48,8 @@ PROMPT = """あなたは METIS スウォームのワーカー {worker} です。
 1. 既存の run があればそれを使う（`.venv/bin/metis web context RUN_ID`）。無ければ問題を開き、
    `printf '%s' '{{"run_id": "RUN_ID"}}' | .venv/bin/metis contest update {contest_id} {challenge_id}` で紐付ける。
    同じ問題を開き直さないこと。期限切れの run は `metis codex extend` で再開する。
+   run の evaluation_split（`metis web context` / `metis codex context` に出る）が unlisted なら、解析を始める前に
+   `.venv/bin/metis codex split RUN_ID {split}` を実行する。unlisted のままだと技法カードを参照も記録もできない。
 2. 解析する。必要なら ctf-* サブエージェントに並列で分担させてよい。問題プログラムは
    `.venv/bin/metis sandbox ...` の中だけで動かす（パイプ・リダイレクト・cd を付けず単独で実行）。
 3. この問題に限り、根拠のある flag 候補を自分で公式に提出してよい。1候補1回。
@@ -185,7 +187,14 @@ class Swarm:
                              challenge_id=challenge["challenge_id"], title=challenge["title"],
                              category=challenge["category"], points=challenge["points"], location=location,
                              run_id=challenge.get("run_id") or "なし", notes=challenge.get("notes") or "なし",
-                             minutes=self.minutes)
+                             minutes=self.minutes, split=self.split_label())
+
+    def split_label(self) -> str:
+        """Label for new unlisted runs: competition while the contest is still running, else practice."""
+        ends = self.contest.get("ends_at")
+        if ends is not None and time.time() < float(ends):
+            return "competition"
+        return "practice"
 
     def command(self, prompt: str) -> list[str]:
         assert self.executable is not None

@@ -260,3 +260,16 @@ def test_handoff_state_and_prompt(contest, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["metis", "swarm", "--database", str(database), "handoff", contest_id, "--prompt"])
     assert main() == 0
     assert "引き継いだ問題が 1 問" in capsys.readouterr().out
+
+
+def test_prompt_tells_workers_to_label_unlisted_runs(tmp_path):
+    database = tmp_path / ".metis-state" / "metis.sqlite"
+    board = ContestBoard(database)
+    past = board.create({"name": "Past", "max_parallel": 1})["contest_id"]
+    live = board.create({"name": "Live", "max_parallel": 1, "starts_at": time.time() - 60,
+                         "ends_at": time.time() + 3600})["contest_id"]
+    challenge = {"challenge_id": "1", "title": "t", "category": "misc", "points": 1, "url": None}
+    past_prompt = Swarm(database, past, workers=1, minutes=5, executable="claude").prompt("w1", challenge)
+    live_prompt = Swarm(database, live, workers=1, minutes=5, executable="claude").prompt("w1", challenge)
+    assert "metis codex split RUN_ID practice" in past_prompt
+    assert "metis codex split RUN_ID competition" in live_prompt
