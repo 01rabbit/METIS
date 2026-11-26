@@ -104,8 +104,10 @@ def _knowledge_entries(text: str) -> list[tuple[str, tuple[str, str], list[str]]
     """
     entries: list[tuple[str, tuple[str, str], list[str]]] = []
     category: str | None = None
-    for line in text.splitlines():
-        if line.startswith("## "):
+    lines = text.splitlines()
+    categories = {item.value for item in ChallengeCategory}
+    for index, line in enumerate(lines):
+        if line.startswith("## ") and line[3:].strip() in categories and _opens_card(lines, index + 1):
             category = line[3:].strip()
             continue
         match = KNOWLEDGE_HEADING.match(line)
@@ -118,6 +120,14 @@ def _knowledge_entries(text: str) -> list[tuple[str, tuple[str, str], list[str]]
             block.pop()
         block.append("")
     return entries
+
+
+def _opens_card(lines: list[str], start: int) -> bool:
+    """Whether the next non-blank line is a card heading (a category section, not a card's own subheading)."""
+    for line in lines[start:]:
+        if line.strip():
+            return KNOWLEDGE_HEADING.match(line) is not None
+    return False
 
 
 def _cell(value: Any) -> str:

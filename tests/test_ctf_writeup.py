@@ -270,3 +270,20 @@ def test_knowledge_keeps_distinct_cards_that_share_a_title(solved):
     assert "first" in knowledge and "second" in knowledge
     book.export_knowledge()
     assert (root / "KNOWLEDGE.md").read_text(encoding="utf-8") == knowledge
+
+
+def test_knowledge_keeps_subheadings_inside_committed_cards(solved):
+    """Review: a `## ` line inside a card's Markdown summary is not a category boundary."""
+    database, _contest_id, _run_id = solved
+    root = Path("writeups")
+    root.mkdir()
+    body = ("### Foreign multi-part card（成功） — [出典](other/1.md)\n\nintro\n\n## Step 2\n\nmore detail\n\n"
+            "## web\n\nstill the same card\n\n- 適用条件: keep me\n- 根拠: evidence line\n")
+    (root / "KNOWLEDGE.md").write_text("# 手法ナレッジ（MUNIN）\n\n1 件の手法カード。\n\n## crypto\n\n" + body,
+                                       encoding="utf-8")
+    from metis.core.ctf_knowledge import KnowledgeBase
+    KnowledgeBase(database)
+    result = WriteupBook(database).export_knowledge()
+    text = (root / "KNOWLEDGE.md").read_text(encoding="utf-8")
+    assert result["cards"] == 1
+    assert body in text
