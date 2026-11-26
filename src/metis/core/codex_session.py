@@ -697,8 +697,12 @@ class CodexSession:
                     "SELECT 1 FROM agent_jobs WHERE run_id=? AND state IN ('queued','running','unknown') LIMIT 1",
                     (run_id,),
                 ).fetchone() if "agent_jobs" in tables else None)
-            if active_operations or active_workers or active_jobs:
-                raise ValueError("run has active operations or workers")
+            if active_operations:
+                raise ValueError("run has active operations")
+            if active_workers:
+                raise ValueError("run has active sandbox workers")
+            if active_jobs:
+                raise ValueError("run has active agent jobs")
 
             manifest_text = self._session(run_id)[0]
             manifest = ChallengeManifest.model_validate_json(manifest_text)
@@ -889,6 +893,16 @@ class CodexSession:
                                      RunStatus.ERROR.value, RunStatus.CANCELLED.value,
                                      RunStatus.POLICY_DENIED.value}:
             self._emit(run_id, RunStatus.CANCELLED)
+        # A cancelled run can no longer dispatch queued assignments. Reconcile
+        # them here so retention and explicit purge do not depend on a later
+        # scheduler tick. Running jobs still require the scheduler to confirm stop.
+        with sqlite3.connect(self.database) as db:
+            has_jobs = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_jobs'",
+            ).fetchone()
+            if has_jobs:
+                db.execute("UPDATE agent_jobs SET state='cancelled', failure='run cancelled', finished=? "
+                           "WHERE run_id=? AND state='queued'", (time.time(), run_id))
         # The sandbox registers its container under this same run lock before
         # launch. Keep the lock while removing it so recovery cannot race teardown.
         from metis.core.ctf_sandbox import cancel_registered_worker

@@ -800,7 +800,7 @@ class AgentScheduler:
             if job["attempt_no"] >= MAX_ATTEMPTS:
                 raise ValueError("attempt limit reached; reassign or hand over to Daybreak")
             with self._db() as db:
-                db.execute("UPDATE agent_jobs SET state='queued', failure=NULL WHERE assignment_id=?",
+                db.execute("UPDATE agent_jobs SET state='queued', failure=NULL, finished=NULL WHERE assignment_id=?",
                            (assignment_id,))
                 self._log(db, assignment_id, job["attempt_id"], "requeued")
             return {"assignment_id": assignment_id, "state": "queued",

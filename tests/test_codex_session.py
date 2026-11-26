@@ -569,9 +569,9 @@ def test_purge_derived_refuses_active_runs_and_registered_workers(tmp_path):
     with sqlite3.connect(database) as db:
         db.execute("CREATE TABLE sandbox_workers (run_id TEXT, engine TEXT, container_name TEXT, started REAL)")
         db.execute("INSERT INTO sandbox_workers VALUES (?, 'docker', 'test-worker', 1.0)", (worker_run,))
-    with pytest.raises(ValueError, match="active operations or workers"):
+    with pytest.raises(ValueError, match="active sandbox workers"):
         session.purge_derived(worker_run, apply=True)
-    with pytest.raises(ValueError, match="active operations or workers"):
+    with pytest.raises(ValueError, match="active sandbox workers"):
         session.purge_added(worker_run, apply=True)
     assert (worker_root / worker_artifact).exists()
 
@@ -579,7 +579,7 @@ def test_purge_derived_refuses_active_runs_and_registered_workers(tmp_path):
         db.execute("DELETE FROM sandbox_workers WHERE run_id=?", (worker_run,))
         db.execute("CREATE TABLE agent_jobs (run_id TEXT, state TEXT)")
         db.execute("INSERT INTO agent_jobs VALUES (?, 'queued')", (worker_run,))
-    with pytest.raises(ValueError, match="active operations or workers"):
+    with pytest.raises(ValueError, match="active agent jobs"):
         session.purge_derived(worker_run, apply=True)
     assert (worker_root / worker_artifact).exists()
 

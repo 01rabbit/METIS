@@ -78,8 +78,13 @@ def retain_derived(database: Path, *, older_than_days: int, apply: bool = False,
         except DerivedArtifactLimitError as exc:
             return ({"run_id": run_id, "status": "overflow",
                      "artifact_count": exc.count, "artifact_limit": exc.limit}, None)
-        except (ValueError, OSError, sqlite3.Error):
-            return ({"run_id": run_id, "status": "blocked"}, None)
+        except ValueError as exc:
+            reason = str(exc)
+            return ({"run_id": run_id, "status": "blocked",
+                     "reason": reason[:160]}, None)
+        except (OSError, sqlite3.Error) as exc:
+            return ({"run_id": run_id, "status": "blocked",
+                     "reason": type(exc).__name__}, None)
 
     lock_capacity: int | None = None
     if not apply:
@@ -130,9 +135,11 @@ def retain_derived(database: Path, *, older_than_days: int, apply: bool = False,
                     if remaining <= 0:
                         raise TimeoutError("retention lock acquisition timed out")
                     stack.enter_context(run_lock(database, run_id, timeout=remaining))
-            except (TimeoutError, OSError, ValueError):
+            except (TimeoutError, OSError, ValueError) as exc:
                 stack.close()
-                results.extend({"run_id": run_id, "status": "blocked"} for run_id in run_ids)
+                reason = str(exc) or type(exc).__name__
+                results.extend({"run_id": run_id, "status": "blocked",
+                                "reason": reason[:160]} for run_id in run_ids)
             else:
                 with stack:
                     for run_id in run_ids:
@@ -165,8 +172,12 @@ def retain_derived(database: Path, *, older_than_days: int, apply: bool = False,
                                 results.append({"run_id": run_id, "status": "overflow",
                                                 "artifact_count": exc.count,
                                                 "artifact_limit": exc.limit})
-                            except (ValueError, OSError, sqlite3.Error):
-                                results.append({"run_id": run_id, "status": "blocked"})
+                            except ValueError as exc:
+                                results.append({"run_id": run_id, "status": "blocked",
+                                                "reason": str(exc)[:160]})
+                            except (OSError, sqlite3.Error) as exc:
+                                results.append({"run_id": run_id, "status": "blocked",
+                                                "reason": type(exc).__name__})
 
     return {"applied": apply, "older_than_days": older_than_days,
             "selected_runs": len(rows),
