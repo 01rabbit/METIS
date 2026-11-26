@@ -302,3 +302,28 @@ def test_knowledge_keeps_a_foreign_card_whose_title_matches_a_new_local_card(sol
     knowledge = (root / "KNOWLEDGE.md").read_text(encoding="utf-8")
     assert "2 件の手法カード" in knowledge
     assert "foreign summary" in knowledge and "[出典](ksnctf/2-easy-cipher.md)" in knowledge
+
+
+def test_knowledge_keeps_same_title_cards_from_runs_without_writeups(tmp_path, monkeypatch):
+    """Review: unlinked cards from different runs must not overwrite each other."""
+    monkeypatch.chdir(tmp_path)
+    import sqlite3
+
+    from metis.core.ctf_knowledge import KnowledgeBase
+    database = tmp_path / "m.db"
+    KnowledgeBase(database)
+    with sqlite3.connect(database) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS ctf_writeups(run_id TEXT, path TEXT)")
+        for index, summary in enumerate(("first summary", "second summary")):
+            card = {"title": "Same trick", "category": "crypto", "summary": summary, "conditions": "c",
+                    "outcome": "success", "source_run_id": f"run-{index}"}
+            db.execute("INSERT INTO munin_cards(payload, category, title, summary, conditions, failure_reason, "
+                       "outcome, source_split, digest, created) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                       (json.dumps(card), "crypto", "Same trick", summary, "c", "", "success", "practice",
+                        f"d{index}", 0.0))
+    book = WriteupBook(database)
+    assert book.export_knowledge()["cards"] == 2
+    text = (Path("writeups") / "KNOWLEDGE.md").read_text(encoding="utf-8")
+    assert "first summary" in text and "second summary" in text
+    assert book.export_knowledge()["cards"] == 2
+    assert (Path("writeups") / "KNOWLEDGE.md").read_text(encoding="utf-8") == text

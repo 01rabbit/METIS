@@ -459,7 +459,7 @@ class WriteupBook:
             links = {run_id: path for run_id, path in
                      db.execute("SELECT run_id, path FROM ctf_writeups WHERE run_id IS NOT NULL").fetchall()}
         labels = {"success": "成功", "failure": "失敗", "inconclusive": "未確定"}
-        local: dict[str, dict[tuple[str, str], list[str]]] = {}
+        local: dict[str, dict[tuple[str, str], list[list[str]]]] = {}
         withheld: set[tuple[str, str]] = set()
         for payload, split in rows:
             card = json.loads(payload)
@@ -477,27 +477,26 @@ class WriteupBook:
                 block.append(f"- 失敗理由: {card['failure_reason']}")
             if card.get("evidence"):
                 block.append(f"- 根拠: {card['evidence']}")
-            local.setdefault(card["category"], {})[(card["title"], link)] = block + [""]
+            local.setdefault(card["category"], {}).setdefault((card["title"], link), []).append(block + [""])
         path = self.root / "KNOWLEDGE.md"
-        grouped: dict[str, dict[tuple[str, str], list[str]]] = {}
+        # Each committed entry consumes at most one local card with the same title and source,
+        # so cards sharing both (e.g. unlinked cards from different runs) are matched one to one.
+        grouped: dict[str, list[list[str]]] = {}
         if path.is_file():
             for category, key, block in _knowledge_entries(path.read_text(encoding="utf-8")):
                 if (category, key[0]) in withheld:
                     continue
-                cards = grouped.setdefault(category, {})
-                if key in local.get(category, {}):
-                    cards[key] = local[category].pop(key)
-                elif key not in cards:
-                    cards[key] = block
+                fresh = local.get(category, {}).get(key)
+                grouped.setdefault(category, []).append(fresh.pop(0) if fresh else block)
         for category, cards in local.items():
-            grouped.setdefault(category, {}).update(cards)
+            grouped.setdefault(category, []).extend(block for blocks in cards.values() for block in blocks)
         total = sum(len(cards) for cards in grouped.values())
         lines = ["# 手法ナレッジ（MUNIN）", "",
                  (f"{total} 件の手法カード。METISは新しい問題の取得時に"
                  "このカードを検索し、似た問題の手法を提示します（`metis memory search`）。"), ""]
         for category in sorted(grouped):
             lines += [f"## {category}", ""]
-            for block in grouped[category].values():
+            for block in grouped[category]:
                 lines += block
         self.root.mkdir(parents=True, exist_ok=True)
         path.write_text("\n".join(lines), encoding="utf-8")
