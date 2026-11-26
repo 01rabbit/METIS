@@ -817,6 +817,161 @@
    "writeup": "alpacahack-daily-2026-08-metis-evaluation/springing.md"
   },
   {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "100",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/100.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "alert-my-flag",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/alert-my-flag.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "alpaca-meets-qr",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/alpaca-meets-qr.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "alpacker",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/alpacker.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "another-login-challenge",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/another-login-challenge.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "bars",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/bars.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "bloom",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/bloom.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "canary-leak",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/canary-leak.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "crypto-666",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/crypto-666.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "dot-chain",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/dot-chain.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "encodedecode",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/encodedecode.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "encrypted-p",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/encrypted-p.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "find-xor-key",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/find-xor-key.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "flag-over",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/flag-over.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "flag-printer-2026",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/flag-printer-2026.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "flag-txt",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/flag-txt.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "flags-for-the-flag",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/flags-for-the-flag.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "free-coupon",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/free-coupon.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "glibcs-secret-function",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/glibcs-secret-function.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "guessjs",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/guessjs.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "heuristic-ippon",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/heuristic-ippon.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "high-and-low",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/high-and-low.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "kappa-overflow",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/kappa-overflow.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "magic-number",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/magic-number.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "optimized-expression",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/optimized-expression.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "ppppparse",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/ppppparse.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "silence",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/silence.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "tar-uploader",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/tar-uploader.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "the-future-path",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/the-future-path.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "vuln4vuln",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/vuln4vuln.md"
+  },
+  {
+   "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
+   "problem": "whats-next",
+   "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/whats-next.md"
+  },
+  {
    "ctf": "ksnctf",
    "problem": "1",
    "writeup": "ksnctf/1-test-problem.md"
