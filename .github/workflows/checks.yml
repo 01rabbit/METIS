@@ -31,7 +31,9 @@ jobs:
       - run: .venv/bin/python -m build --outdir '${{ runner.temp }}/metis-dist'
   macos-wheel-smoke:
     runs-on: macos-15
-    timeout-minutes: 15
+    # The limit also covers queueing; hosted arm64 runners can take over 15 minutes to start
+    # under capacity constraints, while the job itself finishes in about 30 seconds.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
