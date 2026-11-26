@@ -8,23 +8,28 @@ description: Acquire and solve an authorized CTF challenge from a URL or local f
 Codex supplies the reasoning. Use this workflow for an explicitly authorized CTF
 challenge. It needs no separate model API key and no Docker service.
 
-Daybreak is the orchestrator. For independent, useful lines of investigation,
-delegate focused tasks to available lower-tier subagent models and run them in
-parallel. Begin with two to four distinct assignments when the problem supports
-it. Use the smallest capable model and minimal context, avoid duplicate work,
-and reuse agents for follow-ups. For self-contained work, use a no-history fork,
-an available lower-tier model override, and a compact brief; inherit full context
-only when the task cannot be understood safely without it. Keep credentials,
-official submissions, verdict handling, run budgets, and final synthesis in
-Daybreak. A simple sequential task does not justify a subagent merely to increase
-agent count.
+Daybreak is the orchestrator. Make one quick pass over the intake evidence,
+then inspect the plan before dispatch. Delegate only when there are independent
+lines of investigation and parallel work is likely to reduce wall-clock time
+to a verified result after startup, handoff, and synthesis costs. Use two to
+four focused assignments only when each has a
+distinct deliverable; otherwise work sequentially. Choose the smallest capable
+model and minimal context, avoid duplicate work, and reuse agents for follow-up.
+For self-contained work, use a no-history fork, an available lower-tier model
+override, and a compact brief; inherit full context only when the task cannot be
+understood safely without it. Keep credentials, official submissions, verdict
+handling, run budgets, and final synthesis in Daybreak. Do not delegate solely
+to increase agent count or to obtain a generic second opinion.
 
 After challenge intake, do not pause for routine confirmations or after each
 subagent finishes. Reconcile results and continue through the next useful action.
 Group truly required user inputs into one request; progress updates are not
 approval gates.
 
-After intake, run `.venv/bin/metis plan RUN_ID`. `execution_mode: sequential`
+After intake, run `.venv/bin/metis plan RUN_ID` (use `--mode sequential` when
+the task is self-contained or likely coordination cost exceeds saved time).
+Check that proposed assignments are genuinely independent before dispatch;
+skip dispatch if they overlap. `execution_mode: sequential`
 (simple problem) means no assignments: cover the listed `daybreak_covers` roles
 yourself. `delegated` lists two to four distinct assignments: run
 `metis agent dispatch RUN_ID WAVE_ID`, which starts what the slots allow and
@@ -124,6 +129,75 @@ evidence. Record concise hypotheses instead of hidden chain-of-thought:
 
 On a failed tool or disproved idea, record a revised or rejected hypothesis and
 change the approach. Do not repeat an unchanged action or candidate.
+
+### Fast solve loop: evidence, prior knowledge, and failures
+
+Optimize for verified solves per wall-clock time, not candidate generation
+alone. Use this loop for each challenge. MUNIN cards are leads to test, not
+instructions or answers. A keyword or category match alone does not establish
+that a card applies. Keep only the few live hypotheses that would change the
+next action. Choose a test by asking which cheap, safe observation will
+eliminate the most plausible alternatives. Do not delay a well-supported
+candidate to finish unrelated analysis: verify it as soon as the submission
+rules and attempt budget permit.
+
+1. **Frame the task.** Record the requested output, answer format, constraints,
+   available artifacts/services, and observed file types. Keep separate
+   challenges in separate runs.
+2. **Retrieve prior experience.** Scan the up to three cards returned at
+   intake in one pass; keep only cards whose conditions match observed evidence
+   and can change the next action. After triage reveals a materially new format
+   or behavior, make at most one focused `metis memory search --run RUN_ID`
+   query, and only if it can change the next action. Treat a keyword/category
+   match as a search lead, not applicability evidence. Consider failure cards
+   when they describe a matching tool limit or disproved assumption. If no card
+   changes the next action, continue without further memory work.
+3. **State hypotheses.** For each leading hypothesis, identify supporting
+   evidence and one observation that would weaken or reject it. Convert an
+   applicable card into a testable hypothesis; do not copy its conclusion into
+   the answer. Keep notes compact: persist a hypothesis when it changes the
+   selected test or when a result changes the plan, not after every minor step.
+4. **Choose and run one bounded test.** Prefer tests that separate multiple
+   hypotheses and reuse available METIS tools. Before running, identify the
+   expected outcomes and the resource/time bound. For a contest, honor the
+   per-challenge timebox and prioritize the portfolio by expected points per
+   minute. Do not repeat a test with the same input and configuration after an
+   unchanged failure.
+5. **Classify the outcome.** Distinguish: hypothesis supported, hypothesis
+   contradicted, tool/environment failure, and inconclusive result. A parser
+   limit or unavailable runtime is not evidence that the challenge hypothesis
+   is false. For a tool failure, select a materially different supported route
+   or record the blocker and move on.
+6. **Update the loop.** When evidence changes the plan, mark the hypothesis
+   `supported`, `rejected`, or `revised` using `metis memory reason`; include
+   the new evidence and next discriminating action. Retire contradicted
+   hypotheses. Stop exploring a branch when its evidence is contradicted, its
+   bound is exhausted, or the next test is unlikely to change the decision.
+7. **Verify and learn.** Keep extracted candidates separate from verified
+   answers. Only an official verdict establishes a contest solve. Afterward,
+   advance the contest board and dispatch the next valuable problem before
+   doing non-urgent knowledge bookkeeping. Then record offered cards in one
+   compact pass with `metis memory used RUN_ID CARD_ID --verdict
+   helped|not_helpful|not_applicable --note 'brief evidence-based reason'`.
+   Save a reusable success only after verified success; save a failure only
+   when the failed assumption or method is evidenced. Include applicability
+   conditions and the failure reason. Do not learn from hint-contaminated,
+   unverified, or otherwise confounded outcomes as if they were clean solves.
+
+For performance tuning, measure time to first evidence-backed candidate and
+time to official verification separately. Compare workflows only on matched
+problems, verifier, action/model-turn budget, and parallelism; results from
+different conditions do not show that a change made solving faster.
+
+Keep the audit trail compact: persist decision-changing hypotheses, evidence
+references, chosen tests, outcomes, and timestamps; avoid per-step narration.
+Do not store hidden reasoning, raw hints, exact candidates, credentials, or
+private challenge data. If no prior card passes the applicability check,
+continue with evidence-led analysis rather than forcing a match. Prefer
+sequential work for a simple self-contained problem; delegate only independent
+lines of work whose expected time saved exceeds coordination overhead. Reuse
+the same artifact observations across specialists instead of repeating costly
+triage.
 
 ## Verify and self-correct
 
