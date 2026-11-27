@@ -91,7 +91,9 @@ uv未導入時はプロジェクト内bootstrapへ `uv==0.13.5` を導入する�
 | OS補助 | `file`、`strings`、`readelf`、`objdump`、`pdftotext`等 | doctorと実コマンドで存在・版を確認。外部parserにも時間・出力上限を付ける |
 | 任意OS補助 | `gdb`、`tshark`、`exiftool` | 未導入でも標準準備完了を妨げない。必要性・安全な利用方法が判明した時だけ導入 |
 | 静的逆コンパイル | Ghidra 12.1.4 と pyghidra-mcp 0.3.0（`scripts/setup.py` が既定で導入、`--no-ghidra` で省略） | 配布物と Gradle は SHA-256 を固定して照合する。ホスト上で静的に解析するだけで、問題のプログラムは実行しない。未導入でも準備完了を妨げない。状態は `metis doctor` の `ghidra` に出る |
-| 将来の追加 | SageMath、Z3、pwntools、専用ブラウザ等 | 既決定の必須依存ではない。別の依存・権限・実行境界の設計とテストが必要 |
+| サンドボックスの解析ツール | sleuthkit、unsquashfs、qemu-img、volatility3、foremost、tcpdump、upx、jadx、pycdc、pyinstxtractor、ilspycmd、pwndbg、GEF、ROPgadget、checksec、one_gadget、seccomp-tools、John the Ripper（jumbo 版）、RsaCtfTool、PARI/GP、fpylll、gmpy2、zsteg、stegseek、pngcheck、zbarimg、tesseract、ffmpeg、sox、multimon-ng、hayabusa、oletools、yara、Z3、pwntools、Pillow、requests | `sandbox/Dockerfile` で導入し、`metis sandbox run --mode script` の中だけで使う（ネットワークなし）。Debian 以外のものは `sandbox/requirements-tools.txt`（pip のハッシュ固定）と `sandbox/fetch-tools.sh`（SHA-256/512 とコミット ID）で照合し、不一致ならビルドを止める。hashcat は標準の 512MB では OpenCL のカーネル生成で落ちるため、ホスト側だけに置く。導入済みかは `metis doctor` の `sandbox.capabilities` に出る |
+| ホストのツール | nmap、ffuf、sqlmap、coap-client、mosquitto、tshark、tcpdump、hashcat（GPU）、jwt_tool。macOS では GUI の Tunnelblick（OpenVPN 2.6）、Wireshark、Burp Suite、Audacity、Sonic Visualiser、SageMath と、オフライン版 CyberChef | `scripts/setup.py --host-tools`（`--all` に含む）。macOS は Homebrew で導入し、Linux は apt のコマンドを表示するだけ。jwt_tool は固定コミット、CyberChef は SHA-256 を固定して取得する。GUI ツールは人が使うもので、エージェントは CLI を使う。ネットワークツールは `metis remote grant` 済みの接続先にだけ、Daybreak が使う。状態は `metis doctor` の `host_network_tools` に出る |
+| 将来の追加 | サンドボックス内の SageMath、専用ブラウザ等 | サンドボックスに Sage を入れるには別イメージの扱いが必要なため未導入。サンドボックスでは PARI/GP と fpylll で代替し、Sage 本体はホストの cask を人が使う |
 | hostile動的実行 | 現在は提供しない | 別途強制隔離された環境が必要。既存fixture Docker runnerを流用して可能と主張しない |
 
 ツールの実際の引数は `metis ... --help` と実装を参照する。専門家の自然言語から任意shellを生成して実行する汎用経路を追加しない。

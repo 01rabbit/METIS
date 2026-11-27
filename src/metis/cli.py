@@ -1354,6 +1354,11 @@ def main() -> int:
                           "inline_tools": sorted(DATA_TOOLS), "artifact_tools": sorted(ARTIFACT_TOOLS),
                           "optional_system_tools": {name: bool(shutil.which(name)) for name in
                               ("file", "strings", "readelf", "objdump", "gdb", "tshark", "exiftool", "pdftotext")},
+                          "host_network_tools": {
+                              **{name: bool(shutil.which(name)) for name in
+                                 ("nmap", "ffuf", "sqlmap", "coap-client", "mosquitto_sub", "mosquitto_pub",
+                                  "hashcat", "tshark", "tcpdump", "snmpwalk", "dig", "curl")},
+                              "jwt_tool": Path(".venv/bin/jwt_tool").exists()},
                           "binary_execution": "isolated container only (metis sandbox); never on the host",
                           "sandbox": sandbox_status(Path(".metis-state/metis.sqlite")),
                           "answer_vault": vault_status(),

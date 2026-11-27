@@ -219,6 +219,26 @@ leads, but not when the user asked for an independent solve.
   needs the container engine, so it fails inside the Bash sandbox).
   Script mode runs your Python/sh inside the no-network container with the
   target at `$METIS_TARGET` and pwntools available — use it to develop exploits.
+  The same script mode is where file-analysis tools run (all offline; `metis
+  doctor` lists what the built image has under `sandbox.capabilities`):
+  disk/memory images and carving `fls icat mmls unsquashfs qemu-img vol foremost`; stego/media
+  `steghide stegseek zsteg pngcheck binwalk exiftool zbarimg tesseract ffmpeg sox
+  multimon-ng`; rev `upx jadx pycdc pycdas pyinstxtractor ilspycmd`; pwn
+  `one_gadget seccomp-tools ROPgadget checksec gdb-multiarch gef pwndbg` (ROPgadget
+  handles x86/x86-64 but not AArch64 with the bundled capstone 6 alpha; use
+  pwntools `ROP` there); crypto/cracking `john` (jumbo, with
+  `zip2john` and the other `*2john` helpers), `RsaCtfTool` (offline attacks only), `gp` (PARI/GP), Python `gmpy2 fpylll sympy z3
+  Crypto PIL requests`; logs and
+  documents `hayabusa olevba yara tshark tcpdump`. hashcat is host-only (GPU; the
+  sandbox's 512 MB cannot build its kernels). Declare the input as the target or
+  `--with` it, write outputs under `/work`, and keep wordlists small.
+- Host network tools (`scripts/setup.py --host-tools`; `metis doctor` reports
+  them under `host_network_tools`): `nmap ffuf sqlmap coap-client
+  mosquitto_sub/pub tshark tcpdump jwt_tool hashcat`. GUI tools and offline
+  CyberChef on the host are for the person, not for agents. Only Daybreak runs them, and only against
+  a host and port already granted with `metis remote grant` for this run. Keep
+  scans and fuzzing narrow and rate-limited. Use host `hashcat` (GPU) only on
+  hashes extracted from the challenge, never on the challenge program.
   Foreign-architecture targets (x86-64 on Apple Silicon) run under QEMU
   automatically: gdb works through QEMU's gdb stub, strace via `qemu -strace`,
   ltrace is unavailable, and scripts must prefix the target with
