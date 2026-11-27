@@ -1,5 +1,6 @@
 import json
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -188,3 +189,32 @@ def test_japanese_terms_expand_to_the_ascii_terms_cards_use():
         "### [Web] SSRF の別表記\n- 見分け方: URL を取得する機能。\n", source="cards.md"))
     top = library.rank(text="ヴィジュネル暗号で暗号化された文字列をデコードせよ", categories=["crypto"], limit=1)
     assert top[0]["title"].startswith("Vigenère")
+
+
+def test_native_specialist_prompt_carries_reference_cards():
+    from metis.core.codex_specialist import render_prompt
+
+    card = {"key": "abc123def456", "title": "Sample technique", "recognize": "a sign", "method": "a method"}
+    prompt = render_prompt({"run_id": "r", "role": "crypto-specialist", "reference_knowledge": [card]}, [])
+    assert "REFERENCE CARDS" in prompt
+    assert "Sample technique" in prompt.split("REFERENCE CARDS", 1)[1]
+
+
+def test_codex_prep_requires_export_ok_field():
+    import importlib.util
+    import subprocess
+
+    path = Path(__file__).resolve().parents[1] / "integrations/codex-lane/codex_prep.py"
+    spec = importlib.util.spec_from_file_location("codex_prep", path)
+    assert spec and spec.loader
+    prep = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(prep)
+
+    def done(code: int, stdout: str) -> subprocess.CompletedProcess:
+        return subprocess.CompletedProcess([], code, stdout=stdout, stderr="")
+
+    assert prep._export_ok(done(0, '{"ok": true}'))
+    assert not prep._export_ok(done(0, '{"ok": false, "error": "export failed", "error_type": "FileExistsError"}'))
+    assert not prep._export_ok(done(0, "not json"))
+    assert not prep._export_ok(done(1, '{"ok": true}'))
+    assert "FileExistsError" in prep._export_error(done(0, '{"ok": false, "error_type": "FileExistsError"}'))

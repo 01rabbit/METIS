@@ -12,11 +12,30 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 METIS = str(ROOT / ".venv/bin/metis")
+
+
+def _export_ok(result: subprocess.CompletedProcess) -> bool:
+    """`metis codex export` exits 0 even when the copy failed; the JSON `ok` field decides."""
+    if result.returncode != 0:
+        return False
+    try:
+        return json.loads(result.stdout).get("ok") is True
+    except (ValueError, AttributeError):
+        return False
+
+
+def _export_error(result: subprocess.CompletedProcess) -> str:
+    try:
+        payload = json.loads(result.stdout)
+        return f"{payload.get('error_type', '')} {payload.get('detail', payload.get('error', ''))}".strip()[:120]
+    except (ValueError, AttributeError):
+        return (result.stderr or result.stdout).strip()[:120]
 
 
 def main() -> int:
@@ -37,9 +56,13 @@ def main() -> int:
     work.mkdir(parents=True, exist_ok=True)
     exported = []
     for name in challenge.get("artifacts", []):
+        # Re-preparing a run: export refuses to overwrite, so drop our own earlier copy first.
+        previous = work / re.sub(r"[^\w.-]", "_", name)
+        if previous.is_file() and not previous.is_symlink():
+            previous.unlink()
         result = subprocess.run([METIS, "codex", "export", args.run_id, name, "--to", str(work)], cwd=ROOT,
                                 capture_output=True, text=True, check=False)
-        exported.append(name if result.returncode == 0 else f"{name} (export failed: {result.stderr.strip()[:120]})")
+        exported.append(name if _export_ok(result) else f"{name} (export failed: {_export_error(result)})")
     lines = [f"# {challenge.get('title', '').strip()} ({', '.join(challenge.get('categories', []))})", "",
              str(challenge.get("description", "")).strip(), ""]
     if args.format:
