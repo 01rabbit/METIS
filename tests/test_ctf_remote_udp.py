@@ -414,3 +414,27 @@ def test_cli_udp_file_reads_are_bounded(tmp_path, udp_service, monkeypatch, caps
     assert cli("udp", run_id, "latest", "--file", "/dev/zero") == 1
     assert "larger than 65507" in json.loads(capsys.readouterr().out)["error"]
     assert cli("udp", run_id, "latest", "--text", "ping") == 0
+
+
+def _changing_resource(data: bytes) -> list[bytes]:
+    """/big whose ETag changes after the first block, as if the resource was updated mid-transfer."""
+    request = U.coap_parse(data)
+    blocks = request.option(23)
+    value = int.from_bytes(blocks[0], "big") if blocks and blocks[0] else 0
+    reply = U.coap_parse(_coap_server(data)[0])
+    etag = b"v1" if value >> 4 == 0 else b"v2"
+    rebuilt = bytearray(data[:0])
+    header = bytes([0x60 | len(reply.token), 0x45]) + reply.message_id.to_bytes(2, "big") + reply.token
+    rebuilt += header + bytes([0x42]) + etag  # option 4 (ETag), length 2
+    block = reply.option(23)[0]
+    rebuilt += bytes([0xd0 | len(block), 23 - 13 - 4]) + block + b"\xff" + reply.payload
+    return [bytes(rebuilt)]
+
+
+@pytest.mark.parametrize("udp_service", [_changing_resource], indirect=True)
+def test_blocks_of_a_changed_representation_are_not_joined(tmp_path, udp_service):
+    workflow, run_id = _grant(tmp_path, udp_service)
+    result = workflow.coap(run_id, 0, path="/big", block_size=256)
+    assert result["ok"] is False and "ETag mismatch" in result["error"]
+    assert result["response"]["complete"] is False and result["response"]["blocks"] == 1
+    assert bytes.fromhex(result["response"]["payload"]["hex"]) == bytes(range(256))

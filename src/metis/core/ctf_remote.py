@@ -800,6 +800,7 @@ class RemoteWorkflow:
         ok, error, block = True, None, 0
         final = None
         finished = False  # set only when the last block (or a single-block answer) arrived
+        first_etag: list[bytes] = []
         try:
             while True:
                 message_id = (message_id + 1) & 0xFFFF
@@ -817,6 +818,13 @@ class RemoteWorkflow:
                 if reply is None:
                     ok, error = False, "no CoAP response before timeout"
                     break
+                if responses and reply.option(4) != first_etag:
+                    # RFC 7959 2.4: blocks of a changed representation must not be joined.
+                    ok, error = False, ("the resource changed during the block transfer (ETag mismatch); "
+                                        "the payload holds only the blocks before the change - retry")
+                    break
+                if not responses:
+                    first_etag = reply.option(4)
                 final = reply
                 responses.append(reply.describe())
                 body += reply.payload
