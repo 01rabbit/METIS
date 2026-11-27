@@ -18,6 +18,7 @@ Trust decisions:
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import platform
@@ -274,7 +275,8 @@ def ensure_ghidra(root: Path, uv: str, home: Path | None = None) -> dict:
             decompiler = build_natives(install, java_home, platform_name)
         result["decompiler"] = str(decompiler) if decompiler else None
         result["mcp"] = register_mcp(root, uv, install, java_home)
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
+    except (OSError, ValueError, RuntimeError, http.client.HTTPException, subprocess.SubprocessError,
+            zipfile.BadZipFile) as exc:  # HTTPException covers IncompleteRead on a cut-off transfer
         result["error"] = (str(exc).splitlines() or [type(exc).__name__])[0][:300]
         print("METIS: Ghidra setup did not complete: " + result["error"], flush=True)
     state = root / ".metis-state"

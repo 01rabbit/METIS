@@ -246,3 +246,21 @@ def test_relative_ghidra_dir_is_resolved_against_the_caller(tmp_path, monkeypatc
     assert result["home"] == str(caller.resolve() / "rel" / "ghidra")
     monkeypatch.setenv("METIS_GHIDRA_DIR", "env/ghidra")
     assert G.ensure_ghidra(tmp_path / "checkout", "/bin/uv")["home"] == str(caller.resolve() / "env" / "ghidra")
+
+
+def test_interrupted_download_is_recorded_not_raised(tmp_path, monkeypatch):
+    import http.client
+
+    class Truncated(_Response):
+        def read(self, size=-1):
+            raise http.client.IncompleteRead(b"partial", 10)
+
+    real = G.ensure_ghidra_files
+    monkeypatch.setattr(G, "find_java_home", lambda: tmp_path / "jdk")
+    monkeypatch.setattr(G, "ensure_ghidra_files",
+                        lambda home: real(home, opener=lambda url, timeout: Truncated(b"")))
+    result = G.ensure_ghidra(tmp_path, "/bin/uv", tmp_path / "home")
+    assert result["installed"] is False
+    assert "IncompleteRead" in result["error"]
+    assert json.loads((tmp_path / ".metis-state" / "ghidra.json").read_text())["error"] == result["error"]
+    assert not list((tmp_path / "home").glob("*.part"))
