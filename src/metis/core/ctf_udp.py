@@ -12,7 +12,6 @@ service, so decoders are bounded and raise ``ValueError`` on malformed input.
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -169,21 +168,53 @@ def coap_parse(data: bytes) -> CoapMessage:
     return message
 
 
-LINK = re.compile(r'<([^>]*)>((?:\s*;\s*[^,;<]+(?:=(?:"[^"]*"|[^,;]*))?)*)')
+MAX_LINK_TEXT = 262_144
 
 
 def parse_link_format(text: str, limit: int = 512) -> list[dict[str, Any]]:
-    """CoRE link-format: ``</path>;rt="x";ct=0,...`` -> [{"href": "/path", "rt": "x", "ct": "0"}]."""
+    """CoRE link-format: ``</path>;rt="x";ct=0,...`` -> [{"href": "/path", "rt": "x", "ct": "0"}].
+
+    A single left-to-right scan (linear time on hostile input) that honours quoted values, so
+    ``title="a,b;c"`` stays one attribute. Input beyond ``MAX_LINK_TEXT`` characters is ignored.
+    """
+    text = text[:MAX_LINK_TEXT]
     links: list[dict[str, Any]] = []
-    for match in LINK.finditer(text):
-        item: dict[str, Any] = {"href": match[1]}
-        for attribute in match[2].split(";"):
-            name, _, value = attribute.strip().partition("=")
-            if name:
-                item[name] = value.strip('"') if value else True
-        links.append(item)
-        if len(links) >= limit:
+    position, size = 0, len(text)
+    while position < size and len(links) < limit:
+        opening = text.find("<", position)
+        if opening < 0:
             break
+        closing = text.find(">", opening + 1)
+        if closing < 0:
+            break
+        item: dict[str, Any] = {"href": text[opening + 1:closing]}
+        position = closing + 1
+        while position < size and text[position] in " \t\r\n":
+            position += 1
+        while position < size and text[position] == ";":
+            position += 1
+            start = position
+            while position < size and text[position] not in "=;,":
+                position += 1
+            name = text[start:position].strip()
+            value: str | bool = True
+            if position < size and text[position] == "=":
+                position += 1
+                if position < size and text[position] == '"':
+                    end = text.find('"', position + 1)
+                    end = size if end < 0 else end
+                    value = text[position + 1:end]
+                    position = min(size, end + 1)
+                else:
+                    start = position
+                    while position < size and text[position] not in ";,":
+                        position += 1
+                    value = text[start:position].strip()
+            if name:
+                item[name] = value
+            while position < size and text[position] in " \t\r\n":
+                position += 1
+        links.append(item)
     return links
 
 

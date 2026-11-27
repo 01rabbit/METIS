@@ -474,3 +474,17 @@ def silent_transcript(workflow, run_id):
     files = sorted((path for path in workflow.session.artifact_root(run_id).rglob("*.json")
                     if path.parent.name == ".metis-remote"), key=lambda path: path.stat().st_mtime_ns)
     return json.loads(files[-1].read_text())
+
+
+def test_link_format_keeps_quoted_delimiters():
+    assert U.parse_link_format('</a>;title="a,b";rt="x",</b>;title="a;b";ct=40') == [
+        {"href": "/a", "title": "a,b", "rt": "x"}, {"href": "/b", "title": "a;b", "ct": "40"}]
+
+
+def test_link_format_parsing_is_linear_on_hostile_input():
+    import time
+    started = time.monotonic()
+    assert U.parse_link_format("<" * 200_000) == []
+    assert len(U.parse_link_format("</a>;rt=x," * 100_000)) == 512  # capped
+    assert U.parse_link_format('</a>;t="' + "x" * 100_000) == [{"href": "/a", "t": "x" * 100_000}]
+    assert time.monotonic() - started < 1.0
