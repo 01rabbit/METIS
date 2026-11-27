@@ -1,4 +1,4 @@
-"""Scoped TCP/TLS interaction with explicitly granted challenge services.
+"""Scoped TCP/TLS/UDP interaction with explicitly granted challenge services.
 
 Typical CTF services are announced as ``nc host port``. METIS never infers a
 grant from untrusted statement text: :meth:`RemoteWorkflow.suggest` only
@@ -6,6 +6,12 @@ returns candidates, and an operator/agent must call :meth:`grant` with the
 endpoint the user authorized. Every connection is budgeted through the run,
 bounded in time and bytes, and the received bytes are stored as a private run
 artifact so the existing static tools can inspect them.
+
+UDP endpoints (``grant --udp``) serve the raw ``udp`` exchange and the built-in
+CoAP and SNMP clients (see ``ctf_udp``). UDP cannot ride the agent sandbox's
+TCP proxy, so these commands send directly; Claude Code runs them as excluded
+commands (``scripts/setup.py --claude-code`` registers them), and METIS itself
+keeps the scope: only the granted address and port, bounded datagrams and time.
 """
 from __future__ import annotations
 
@@ -30,6 +36,21 @@ from pydantic import Field, model_validator
 from metis.core.codex_session import CodexSession
 from metis.core.contracts import AllowedEndpoint, Contract, RunStatus
 from metis.core.ctf_proxy import open_tunnel, proxy_for
+from metis.core.ctf_udp import (
+    PDU_GET,
+    PDU_GETBULK,
+    PDU_GETNEXT,
+    coap_ack,
+    coap_parse,
+    coap_request,
+    describe_block,
+    format_oid,
+    oid_in_subtree,
+    parse_link_format,
+    parse_oid,
+    snmp_parse,
+    snmp_request,
+)
 
 MAX_ENDPOINTS = 8
 MAX_STEPS = 256
@@ -39,6 +60,15 @@ MAX_PIPE_SECONDS = 900.0
 MAX_PIPE_BYTES = 16 * 1_048_576
 TRANSCRIPT_KEEP = 1_048_576
 PREVIEW = 8_192
+UDP = 2  # stored in remote_endpoints.tls: 0 TCP, 1 TLS, 2 UDP (keeps host:port unique per transport)
+MAX_DATAGRAM = 65_507
+MAX_UDP_DATAGRAMS = 64
+MAX_UDP_SECONDS = 60.0
+MAX_COAP_BLOCKS = 256
+MAX_SNMP_WALK = 2_000
+UDP_SANDBOX_HINT = ("UDP is blocked inside Claude Code's Bash sandbox. Run this exact metis remote "
+                    "udp/coap/snmp command as an excluded command (python3 scripts/setup.py --claude-code "
+                    "registers them) - the grant scope is still enforced by METIS")
 
 SNI_PATTERN = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
 NC_PATTERN = re.compile(
@@ -225,7 +255,7 @@ class RemoteWorkflow:
 
     def grant(self, run_id: str, host: str, port: int, *, tls: bool = False,
               replace: bool = False, tls_insecure: bool = False,
-              sni: str | None = None, address: str | None = None) -> dict[str, Any]:
+              sni: str | None = None, address: str | None = None, udp: bool = False) -> dict[str, Any]:
         """Record a user-authorized endpoint. ``replace`` revokes the run's other endpoints
         (a respawned challenge instance usually gets a new host:port).
 
@@ -237,12 +267,15 @@ class RemoteWorkflow:
         address = _literal_address(address) if address is not None else None
         if (tls_insecure or sni) and not tls:
             raise ValueError("--tls-insecure and --sni require --tls")
+        if udp and tls:
+            raise ValueError("--udp cannot be combined with --tls")
+        transport = UDP if udp else int(tls)
         if sni is not None and not SNI_PATTERN.fullmatch(sni):
             raise ValueError("invalid SNI name")
         endpoint = AllowedEndpoint(hostname=host.strip("[]").lower(), port=port)
         with sqlite3.connect(self.database) as db:
             existing = db.execute("SELECT idx FROM remote_endpoints WHERE run_id=? AND host=? AND port=? AND tls=?",
-                                  (run_id, endpoint.hostname, endpoint.port, int(tls))).fetchone()
+                                  (run_id, endpoint.hostname, endpoint.port, transport)).fetchone()
             if existing:
                 index = existing[0]
                 db.execute("UPDATE remote_endpoints SET revoked=0, created=?, tls_insecure=?, sni=?, address=? "
@@ -257,7 +290,7 @@ class RemoteWorkflow:
                 index = highest + 1
                 db.execute("INSERT INTO remote_endpoints(run_id,idx,host,port,tls,created,tls_insecure,sni,address) "
                            "VALUES (?,?,?,?,?,?,?,?,?)",
-                           (run_id, index, endpoint.hostname, endpoint.port, int(tls), time.time(),
+                           (run_id, index, endpoint.hostname, endpoint.port, transport, time.time(),
                             int(tls_insecure), sni, address))
             revoked = []
             if replace:
@@ -266,7 +299,8 @@ class RemoteWorkflow:
                 db.execute("UPDATE remote_endpoints SET revoked=1 WHERE run_id=? AND idx<>?", (run_id, index))
         output: dict[str, Any] = {
             "run_id": run_id, "index": index, "host": endpoint.hostname, "port": endpoint.port,
-            "tls": tls, "tls_insecure": tls_insecure, "sni": sni, "address": address, "granted": True,
+            "tls": tls, "transport": "udp" if udp else ("tls" if tls else "tcp"),
+            "tls_insecure": tls_insecure, "sni": sni, "address": address, "granted": True,
             "selector": f"{endpoint.hostname}:{endpoint.port}", **({"revoked": revoked} if replace else {})}
         warnings = []
         if tls_insecure:
@@ -278,6 +312,9 @@ class RemoteWorkflow:
             warnings.append(f"hostname resolves to a private address ({', '.join(private or [literal])}); "
                             f"connections will be refused. Grant the literal IP instead, e.g. {literal}, "
                             f"or keep the name and pin it with --resolve {literal}")
+        if udp:
+            output["next"] = ("metis remote udp|coap|snmp RUN_ID " + f"{endpoint.hostname}:{endpoint.port} "
+                              "(run as an excluded command; UDP cannot use the sandbox proxy)")
         if warnings:
             output["warnings"] = warnings
         return output
@@ -290,7 +327,8 @@ class RemoteWorkflow:
                               "ORDER BY idx", (run_id,)).fetchall()
         latest = max((row for row in rows if not row[5]), key=lambda row: row[4], default=None)
         return {"run_id": run_id, "endpoints": [
-            {"index": row[0], "host": row[1], "port": row[2], "tls": bool(row[3]),
+            {"index": row[0], "host": row[1], "port": row[2], "tls": row[3] == 1,
+             "transport": {0: "tcp", 1: "tls", UDP: "udp"}.get(row[3], "tcp"),
              "tls_insecure": bool(row[6]), "sni": row[7], "address": row[8],
              "active": not row[5], "latest": latest is not None and row[0] == latest[0]} for row in rows]}
 
@@ -300,13 +338,18 @@ class RemoteWorkflow:
             db.execute("UPDATE remote_endpoints SET revoked=1 WHERE run_id=? AND idx=?", (run_id, index))
         return {"run_id": run_id, "index": index, "revoked": True}
 
-    def resolve(self, run_id: str, selector: str | int) -> int:
-        """Map an endpoint selector to its index: an index, ``host:port`` or ``latest``."""
+    def resolve(self, run_id: str, selector: str | int, *, udp: bool | None = None) -> int:
+        """Map an endpoint selector to its index: an index, ``host:port`` or ``latest``.
+
+        ``udp`` narrows ``latest`` and ``host:port`` to UDP (True) or TCP/TLS (False) grants,
+        so the same port granted for both transports picks the one the command speaks.
+        """
         text = str(selector).strip()
+        transport = "" if udp is None else (" AND tls=2" if udp else " AND tls<>2")
         with sqlite3.connect(self.database) as db:
             if text == "latest":
-                row = db.execute("SELECT idx FROM remote_endpoints WHERE run_id=? AND revoked=0 "
-                                 "ORDER BY created DESC, idx DESC LIMIT 1", (run_id,)).fetchone()
+                row = db.execute("SELECT idx FROM remote_endpoints WHERE run_id=? AND revoked=0" + transport +
+                                 " ORDER BY created DESC, idx DESC LIMIT 1", (run_id,)).fetchone()
             elif text.isdigit():
                 row = db.execute("SELECT idx FROM remote_endpoints WHERE run_id=? AND idx=?",
                                  (run_id, int(text))).fetchone()
@@ -314,8 +357,8 @@ class RemoteWorkflow:
                 host, separator, port = text.rpartition(":")
                 if not separator or not port.isdigit() or not host:
                     raise ValueError("endpoint must be an index, host:port or latest")
-                row = db.execute("SELECT idx FROM remote_endpoints WHERE run_id=? AND host=? AND port=? "
-                                 "ORDER BY revoked, created DESC LIMIT 1",
+                row = db.execute("SELECT idx FROM remote_endpoints WHERE run_id=? AND host=? AND port=?" +
+                                 transport + " ORDER BY revoked, created DESC LIMIT 1",
                                  (run_id, host.strip("[]").lower(), int(port))).fetchone()
         if row is None:
             raise ValueError("remote endpoint is not granted for this run")
@@ -329,7 +372,22 @@ class RemoteWorkflow:
             raise ValueError("remote endpoint is not granted for this run")
         if row[3]:
             raise ValueError(f"endpoint {index} ({row[0]}:{row[1]}) was revoked; use latest or the new host:port")
+        if row[2] == UDP:
+            raise ValueError(f"endpoint {index} ({row[0]}:{row[1]}) is a UDP grant; use metis remote udp, "
+                             "coap or snmp")
         return row[0], int(row[1]), bool(row[2])
+
+    def _udp_endpoint(self, run_id: str, index: int) -> tuple[str, int, str | None]:
+        with sqlite3.connect(self.database) as db:
+            row = db.execute("SELECT host,port,tls,revoked,address FROM remote_endpoints WHERE run_id=? AND idx=?",
+                             (run_id, index)).fetchone()
+        if row is None:
+            raise ValueError("remote endpoint is not granted for this run")
+        if row[3]:
+            raise ValueError(f"endpoint {index} ({row[0]}:{row[1]}) was revoked; use latest or the new host:port")
+        if row[2] != UDP:
+            raise ValueError(f"endpoint {index} ({row[0]}:{row[1]}) is a TCP grant; grant it again with --udp")
+        return row[0], int(row[1]), row[4]
 
     def _tls_settings(self, run_id: str, index: int) -> tuple[bool, str | None, str | None]:
         with sqlite3.connect(self.database) as db:
@@ -584,6 +642,280 @@ class RemoteWorkflow:
         if error:
             output["error"] = error
         return output
+
+    # -- UDP: raw datagrams, CoAP, SNMP ----------------------------------------
+    def _udp_open(self, host: str, port: int, address: str | None, timeout: float) -> socket.socket:
+        """A UDP socket connected to the granted address only, so replies from elsewhere are dropped."""
+        target = address or _resolve(host, port)[0]
+        family = socket.AF_INET6 if ipaddress.ip_address(target).version == 6 else socket.AF_INET
+        sock = socket.socket(family, socket.SOCK_DGRAM)
+        try:
+            sock.settimeout(timeout)
+            sock.connect((target, port))
+        except PermissionError:
+            sock.close()
+            raise ValueError(UDP_SANDBOX_HINT) from None
+        except OSError:
+            sock.close()
+            raise
+        self.last_route = "direct-udp"
+        return sock
+
+    class _UdpSession:
+        """Bookkeeping shared by the UDP commands: limits, transcript and byte totals."""
+
+        def __init__(self, sock: socket.socket, deadline: float):
+            self.sock = sock
+            self.deadline = deadline
+            self.sent = hashlib.sha256()
+            self.received = bytearray()
+            self.transcript: list[dict[str, Any]] = []
+            self.datagrams = 0
+
+        def send(self, payload: bytes) -> None:
+            if len(payload) > MAX_DATAGRAM:
+                raise ValueError("datagram larger than 65507 bytes")
+            self.datagrams += 1
+            if self.datagrams > MAX_UDP_DATAGRAMS * 4:
+                raise ValueError("datagram limit reached")
+            try:
+                self.sock.send(payload)
+            except PermissionError:
+                raise ValueError(UDP_SANDBOX_HINT) from None
+            self.sent.update(payload)
+            self.transcript.append({"dir": "send", "hex": payload.hex()})
+
+        def recv(self, timeout: float) -> bytes | None:
+            remaining = min(timeout, self.deadline - time.monotonic())
+            if remaining <= 0:
+                return None
+            self.sock.settimeout(remaining)
+            try:
+                data = self.sock.recv(65_536)
+            except TimeoutError:
+                return None
+            except ConnectionRefusedError:
+                self.transcript.append({"dir": "recv", "icmp": "port unreachable"})
+                raise
+            if len(self.received) + len(data) > MAX_EXCHANGE_BYTES:
+                raise ValueError("received byte limit exceeded")
+            self.received.extend(data)
+            self.transcript.append({"dir": "recv", "hex": data.hex()})
+            return data
+
+    def _udp_start(self, run_id: str, index: int, action: str, timeout: float
+                   ) -> tuple[str, int, RemoteWorkflow._UdpSession]:
+        host, port, address = self._udp_endpoint(run_id, index)
+        self.session._reserve(run_id, "remote_service_exchange", endpoint=f"{host}:{port}/udp", steps=action)
+        timeout = max(0.1, min(timeout, MAX_UDP_SECONDS))
+        sock = self._udp_open(host, port, address, timeout)
+        return host, port, self._UdpSession(sock, time.monotonic() + MAX_UDP_SECONDS)
+
+    def _udp_end(self, run_id: str, host: str, port: int, session: RemoteWorkflow._UdpSession, ok: bool,
+                 output: dict[str, Any], error: str | None = None) -> dict[str, Any]:
+        session.sock.close()
+        artifact = self._finish(run_id, ok, bytes(session.received), session.sent.hexdigest(), session.transcript)
+        output.update(run_id=run_id, ok=ok, endpoint={"host": host, "port": port, "transport": "udp"},
+                      received_total_bytes=len(session.received), received_artifact=artifact,
+                      route=self.last_route, output_is_untrusted=True)
+        if error:
+            output["error"] = error
+        return output
+
+    def udp(self, run_id: str, index: int, datagrams: list[bytes], *, replies: int = 1,
+            timeout: float = 3.0) -> dict[str, Any]:
+        """Send each datagram and collect up to ``replies`` answers (per datagram) within ``timeout``."""
+        if not 1 <= len(datagrams) <= MAX_UDP_DATAGRAMS:
+            raise ValueError(f"send 1-{MAX_UDP_DATAGRAMS} datagrams")
+        replies = max(0, min(replies, 64))
+        try:
+            host, port, session = self._udp_start(run_id, index, "udp", timeout)
+        except OSError as exc:
+            return {"run_id": run_id, "ok": False, "error": "socket failed: " + type(exc).__name__,
+                    "detail": str(exc)[:200]}
+        results: list[dict[str, Any]] = []
+        ok, error = True, None
+        try:
+            for number, payload in enumerate(datagrams):
+                session.send(payload)
+                answers: list[dict[str, Any]] = []
+                while len(answers) < replies:
+                    data = session.recv(timeout)
+                    if data is None:
+                        break
+                    answers.append({**_text(data[-PREVIEW:]), "bytes": len(data)})
+                results.append({"datagram": number, "sent_bytes": len(payload), "replies": answers})
+        except ConnectionRefusedError:
+            ok, error = False, "ICMP port unreachable: nothing listens on this UDP port"
+        except (OSError, ValueError) as exc:
+            ok, error = False, str(exc)[:300] if isinstance(exc, ValueError) else type(exc).__name__
+        if ok and replies and not any(item["replies"] for item in results):
+            error = "no reply before timeout (UDP gives no error for a silent service)"
+        return self._udp_end(run_id, host, port, session, ok, {"datagrams": results}, error)
+
+    def coap(self, run_id: str, index: int, *, method: str = "get", path: str = "/.well-known/core",
+             query: list[str] | None = None, payload: bytes = b"", confirmable: bool = True,
+             content_format: int | None = None, block_size: int = 1024, timeout: float = 3.0,
+             uri_host: str | None = None) -> dict[str, Any]:
+        """One CoAP request; GET follows Block2 until the whole representation is received."""
+        if block_size not in {16, 32, 64, 128, 256, 512, 1024}:
+            raise ValueError("block size must be a power of two from 16 to 1024")
+        szx = block_size.bit_length() - 5
+        try:
+            host, port, session = self._udp_start(run_id, index, "coap", timeout)
+        except OSError as exc:
+            return {"run_id": run_id, "ok": False, "error": "socket failed: " + type(exc).__name__,
+                    "detail": str(exc)[:200]}
+        token = os.urandom(4)
+        message_id = int.from_bytes(os.urandom(2), "big")
+        body = bytearray()
+        responses: list[dict[str, Any]] = []
+        ok, error, block = True, None, 0
+        final = None
+        try:
+            while True:
+                message_id = (message_id + 1) & 0xFFFF
+                request = coap_request(method, path, message_id=message_id, token=token, query=query,
+                                       payload=payload if block == 0 else b"", confirmable=confirmable,
+                                       content_format=content_format, uri_host=uri_host,
+                                       block2=(block << 4 | szx) if block or method.lower() == "get" else None)
+                reply = None
+                for _attempt in range(3):  # RFC 7252 retransmits CON requests; keep it short and bounded
+                    session.send(request)
+                    reply = self._coap_reply(session, token, message_id, timeout)
+                    if reply is not None:
+                        break
+                if reply is None:
+                    ok, error = False, "no CoAP response before timeout"
+                    break
+                final = reply
+                responses.append(reply.describe())
+                body += reply.payload
+                if len(body) > MAX_EXCHANGE_BYTES:
+                    raise ValueError("received byte limit exceeded")
+                blocks = reply.option(23)
+                value = int.from_bytes(blocks[0], "big") if blocks and blocks[0] else 0
+                if not blocks or not describe_block(value)["more"] or len(responses) >= MAX_COAP_BLOCKS:
+                    break
+                block = describe_block(value)["num"] + 1
+                szx = value & 0x07
+        except ConnectionRefusedError:
+            ok, error = False, "ICMP port unreachable: nothing listens on this UDP port"
+        except (OSError, ValueError) as exc:
+            ok, error = False, str(exc)[:300] if isinstance(exc, ValueError) else type(exc).__name__
+        output: dict[str, Any] = {"request": {"method": method.upper(), "path": path, "query": query or []}}
+        if final is not None:
+            output["response"] = {**final.describe(), "blocks": len(responses), "payload": _text(bytes(body))}
+            output["ok_code"] = final.code.startswith("2.")
+            formats = final.option(12)
+            if path.rstrip("/").endswith(".well-known/core") or (formats and int.from_bytes(formats[0], "big") == 40):
+                output["links"] = parse_link_format(bytes(body).decode("utf-8", "replace"))
+        return self._udp_end(run_id, host, port, session, ok, output, error)
+
+    @staticmethod
+    def _coap_reply(session: RemoteWorkflow._UdpSession, token: bytes, message_id: int,
+                    timeout: float) -> Any:
+        """Wait for the response carrying ``token``; ACK a separate CON response."""
+        waited_for_separate = False
+        while True:
+            data = session.recv(timeout if not waited_for_separate else max(timeout, 5.0))
+            if data is None:
+                return None
+            try:
+                reply = coap_parse(data)
+            except ValueError:
+                continue
+            if reply.type == "RST" and reply.message_id == message_id:
+                raise ValueError("server answered with CoAP RST")
+            if reply.type == "ACK" and reply.code == "0.00" and reply.message_id == message_id:
+                waited_for_separate = True  # empty ACK: the response follows separately
+                continue
+            if reply.token != token:
+                continue
+            if reply.type == "CON":
+                session.send(coap_ack(reply.message_id))
+            return reply
+
+    def snmp(self, run_id: str, index: int, *, oids: list[str], community: str = "public", version: str = "2c",
+             walk: bool = False, max_rows: int = 500, timeout: float = 3.0) -> dict[str, Any]:
+        """SNMP get of ``oids``, or a walk of each OID subtree (GetBulk on v2c, GetNext on v1)."""
+        roots = [parse_oid(oid) for oid in oids]
+        if not 1 <= len(roots) <= 32:
+            raise ValueError("give 1-32 OIDs")
+        max_rows = max(1, min(max_rows, MAX_SNMP_WALK))
+        try:
+            host, port, session = self._udp_start(run_id, index, "snmp-walk" if walk else "snmp-get", timeout)
+        except OSError as exc:
+            return {"run_id": run_id, "ok": False, "error": "socket failed: " + type(exc).__name__,
+                    "detail": str(exc)[:200]}
+        request_id = int.from_bytes(os.urandom(3), "big")
+        rows: list[dict[str, Any]] = []
+        ok, error = True, None
+        truncated = False
+
+        def ask(pdu: int, targets: list[tuple[int, ...]]) -> dict[str, Any] | None:
+            nonlocal request_id
+            request_id = (request_id + 1) & 0x7FFFFFFF
+            message = snmp_request(pdu, targets, community=community, version=version, request_id=request_id,
+                                   max_repetitions=min(25, max_rows))
+            for _attempt in range(2):
+                session.send(message)
+                while True:
+                    data = session.recv(timeout)
+                    if data is None:
+                        break
+                    try:
+                        parsed = snmp_parse(data)
+                    except ValueError:
+                        continue
+                    if parsed["request_id"] == request_id:
+                        return parsed
+            return None
+
+        try:
+            if not walk:
+                answer = ask(PDU_GET, roots)
+                if answer is None:
+                    ok, error = False, "no SNMP response (wrong community, version or port?)"
+                else:
+                    rows = answer["varbinds"]
+                    if answer["error_status"] != "noError":
+                        error = f"agent returned {answer['error_status']} at varbind {answer['error_index']}"
+            else:
+                for root in roots:
+                    current = root
+                    while len(rows) < max_rows:
+                        answer = ask(PDU_GETBULK if version == "2c" else PDU_GETNEXT, [current])
+                        if answer is None:
+                            ok, error = False, "no SNMP response (wrong community, version or port?)"
+                            break
+                        if answer["error_status"] != "noError":
+                            if answer["error_status"] != "noSuchName":  # v1 end of MIB
+                                error = f"agent returned {answer['error_status']}"
+                            break
+                        progressed = False
+                        for item in answer["varbinds"]:
+                            if item.get("exception") or not oid_in_subtree(item["oid"], root):
+                                progressed = False
+                                break
+                            rows.append(item)
+                            current = parse_oid(item["oid"])
+                            progressed = True
+                            if len(rows) >= max_rows:
+                                truncated = True
+                                break
+                        if not progressed:
+                            break
+                    if not ok or truncated:
+                        break
+        except ConnectionRefusedError:
+            ok, error = False, "ICMP port unreachable: nothing listens on this UDP port"
+        except (OSError, ValueError) as exc:
+            ok, error = False, str(exc)[:300] if isinstance(exc, ValueError) else type(exc).__name__
+        output = {"request": {"oids": [format_oid(root) for root in roots], "community": community,
+                              "version": version, "walk": walk},
+                  "varbinds": rows, "count": len(rows), "truncated": truncated}
+        return self._udp_end(run_id, host, port, session, ok, output, error)
 
     # -- SSH -------------------------------------------------------------------
     def ssh(self, run_id: str, index: int, *, username: str, password: str | None = None,

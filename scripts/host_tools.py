@@ -98,8 +98,13 @@ def install_jwt_tool(root: Path, home: Path, run=subprocess.run) -> dict:
                    check=True, timeout=60).stdout.strip()
     if head != JWT_TOOL_COMMIT:
         raise RuntimeError(f"jwt_tool checkout is at {head}, expected {JWT_TOOL_COMMIT}")
+    # jwt_tool keeps its config and logs in ~/.jwt_tool, which Claude Code's Bash sandbox cannot
+    # write; give it a home inside the checkout's private state directory instead.
+    state = root / ".metis-state" / "jwt_tool"
+    state.mkdir(parents=True, exist_ok=True, mode=0o700)
     wrapper = root / ".venv" / "bin" / "jwt_tool"
-    wrapper.write_text(f'#!/bin/sh\nexec "{root / ".venv" / "bin" / "python"}" "{target / "jwt_tool.py"}" "$@"\n')
+    wrapper.write_text(f'#!/bin/sh\nHOME="{state}" exec "{root / ".venv" / "bin" / "python"}" '
+                       f'"{target / "jwt_tool.py"}" "$@"\n')
     wrapper.chmod(0o755)
     return {"jwt_tool": str(target), "commit": head, "wrapper": str(wrapper)}
 

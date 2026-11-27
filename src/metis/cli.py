@@ -548,7 +548,7 @@ def build_parser() -> argparse.ArgumentParser:
     form.add_argument("--selector", required=True)
     form.add_argument("--correct-text", required=True)
     form.add_argument("--incorrect-text", required=True)
-    remote = sub.add_parser("remote", help="scoped TCP/TLS interaction with a granted challenge service")
+    remote = sub.add_parser("remote", help="scoped TCP/TLS/UDP interaction with a granted challenge service")
     remote.add_argument("--database", type=Path, default=Path(".metis-state/metis.sqlite"))
     remote_commands = remote.add_subparsers(dest="remote_command", required=True)
     suggest = remote_commands.add_parser("suggest", help="list nc-style endpoints in the statement (not grants)")
@@ -563,6 +563,8 @@ def build_parser() -> argparse.ArgumentParser:
     grant.add_argument("--sni", help="with --tls: server name to send and verify instead of the host")
     grant.add_argument("--replace", action="store_true",
                        help="revoke this run's other endpoints (new instance of the same challenge)")
+    grant.add_argument("--udp", action="store_true",
+                       help="UDP endpoint for metis remote udp/coap/snmp (CoAP 5683, SNMP 161, DNS 53)")
     grant.add_argument("--resolve", metavar="IP",
                        help="pin the host to this user-authorized IP (contest VPN names resolving to "
                             "private addresses); TLS still verifies the host name")
@@ -596,6 +598,39 @@ def build_parser() -> argparse.ArgumentParser:
     ssh.add_argument("--stdin-file", type=Path, help="bytes sent to the remote command's stdin")
     ssh.add_argument("--pty", action="store_true", help="allocate a pseudo-terminal")
     ssh.add_argument("--timeout", type=float, default=60)
+    udp_help = "; UDP cannot use the sandbox proxy, so run it as an excluded command"
+    udp = remote_commands.add_parser("udp", help="send datagrams to a UDP grant and collect replies" + udp_help)
+    udp.add_argument("run_id")
+    udp.add_argument("index", help="index, host:port or latest (newest active UDP grant)")
+    udp_payload = udp.add_mutually_exclusive_group(required=True)
+    udp_payload.add_argument("--hex", action="append", help="datagram as hex (repeatable, sent in order)")
+    udp_payload.add_argument("--text", action="append", help="datagram as UTF-8 text (repeatable)")
+    udp_payload.add_argument("--file", type=Path, action="append", help="datagram from a file (repeatable)")
+    udp.add_argument("--replies", type=int, default=1, help="replies to wait for after each datagram (0-64)")
+    udp.add_argument("--timeout", type=float, default=3.0, help="seconds to wait for each reply")
+    coap = remote_commands.add_parser("coap", help="CoAP request to a UDP grant (Block2 followed)" + udp_help)
+    coap.add_argument("run_id")
+    coap.add_argument("index", help="index, host:port or latest (newest active UDP grant)")
+    coap.add_argument("--method", choices=("get", "post", "put", "delete", "fetch", "patch", "ipatch"),
+                      default="get")
+    coap.add_argument("--path", default="/.well-known/core", help="resource path (default discovery)")
+    coap.add_argument("--query", action="append", default=[], help="Uri-Query item such as key=value")
+    coap.add_argument("--payload", help="request payload as UTF-8 text")
+    coap.add_argument("--payload-hex", help="request payload as hex")
+    coap.add_argument("--content-format", type=int, help="Content-Format number (0 text, 50 JSON, 60 CBOR)")
+    coap.add_argument("--non", action="store_true", help="send a non-confirmable request")
+    coap.add_argument("--uri-host", help="Uri-Host option for virtual hosts")
+    coap.add_argument("--block-size", type=int, default=1024)
+    coap.add_argument("--timeout", type=float, default=3.0)
+    snmp = remote_commands.add_parser("snmp", help="SNMP v1/v2c get or walk on a UDP grant" + udp_help)
+    snmp.add_argument("run_id")
+    snmp.add_argument("index", help="index, host:port or latest (newest active UDP grant)")
+    snmp.add_argument("oids", nargs="+", help="OIDs such as 1.3.6.1.2.1.1 (numeric only)")
+    snmp.add_argument("--community", default="public")
+    snmp.add_argument("--version", choices=("1", "2c"), default="2c")
+    snmp.add_argument("--walk", action="store_true", help="walk each OID subtree instead of a single get")
+    snmp.add_argument("--max-rows", type=int, default=500)
+    snmp.add_argument("--timeout", type=float, default=3.0)
     pipe = remote_commands.add_parser("pipe", help="bridge an agent-authored solver's stdio to the service")
     pipe.add_argument("run_id")
     pipe.add_argument("index", help="index, host:port or latest (newest active grant)")
@@ -1265,13 +1300,14 @@ def main() -> int:
         try:
             remote_workflow = RemoteWorkflow(args.database)
             if hasattr(args, "index"):
-                args.index = remote_workflow.resolve(args.run_id, args.index)
+                args.index = remote_workflow.resolve(args.run_id, args.index,
+                                                     udp=args.remote_command in {"udp", "coap", "snmp"})
             if args.remote_command == "suggest":
                 output = remote_workflow.suggest(args.run_id)
             elif args.remote_command == "grant":
                 output = remote_workflow.grant(args.run_id, args.host, args.port, tls=args.tls,
                                                replace=args.replace, tls_insecure=args.tls_insecure,
-                                               sni=args.sni, address=args.resolve)
+                                               sni=args.sni, address=args.resolve, udp=args.udp)
             elif args.remote_command == "list":
                 output = remote_workflow.endpoints(args.run_id)
             elif args.remote_command == "revoke":
@@ -1300,6 +1336,28 @@ def main() -> int:
                 if len(raw) > 1_048_576:
                     raise ValueError("exchange script exceeds limit")
                 output = remote_workflow.exchange(args.run_id, args.index, Exchange.model_validate_json(raw))
+            elif args.remote_command == "udp":
+                if args.hex:
+                    datagrams = [bytes.fromhex(item) for item in args.hex]
+                elif args.text:
+                    datagrams = [item.encode() for item in args.text]
+                else:
+                    datagrams = [path.read_bytes()[:65_508] for path in args.file]
+                output = remote_workflow.udp(args.run_id, args.index, datagrams, replies=args.replies,
+                                             timeout=args.timeout)
+            elif args.remote_command == "coap":
+                if args.payload is not None and args.payload_hex is not None:
+                    raise ValueError("use --payload or --payload-hex, not both")
+                body = (bytes.fromhex(args.payload_hex) if args.payload_hex is not None
+                        else (args.payload or "").encode())
+                output = remote_workflow.coap(args.run_id, args.index, method=args.method, path=args.path,
+                                              query=args.query, payload=body, confirmable=not args.non,
+                                              content_format=args.content_format, block_size=args.block_size,
+                                              timeout=args.timeout, uri_host=args.uri_host)
+            elif args.remote_command == "snmp":
+                output = remote_workflow.snmp(args.run_id, args.index, oids=args.oids, community=args.community,
+                                              version=args.version, walk=args.walk, max_rows=args.max_rows,
+                                              timeout=args.timeout)
             else:
                 solver = args.solver[1:] if args.solver[:1] == ["--"] else args.solver
                 output = remote_workflow.pipe(args.run_id, args.index, solver, timeout=args.timeout)
@@ -1363,7 +1421,8 @@ def main() -> int:
                           "sandbox": sandbox_status(Path(".metis-state/metis.sqlite")),
                           "answer_vault": vault_status(),
                           "ghidra": ghidra_status(Path(".metis-state/ghidra.json")),
-                          "remote_services": "metis remote grant/exchange/pipe/connect/ssh for authorized endpoints",
+                          "remote_services": "metis remote grant/exchange/pipe/connect/ssh for authorized endpoints; "
+                                             "udp/coap/snmp for UDP grants (excluded commands)",
                           "network_route": describe_environment(),
                           "web_adapters": ["html", "ctfd", "rctf", "ksnctf"],
                           "javascript_rendering": browser_available(),

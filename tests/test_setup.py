@@ -41,7 +41,12 @@ def test_claude_code_settings_are_repointed_and_domains_kept(tmp_path):
     assert (claude / "agents" / "ctf-pwn.md").read_text() == "agent"
     again = SETUP["configure_claude_code"](tmp_path)  # idempotent
     assert again["removed_stale_paths"] == []
-    assert len(json.loads((claude / "settings.local.json").read_text())["sandbox"]["excludedCommands"]) == 4
+    commands = json.loads((claude / "settings.local.json").read_text())["sandbox"]["excludedCommands"]
+    # "npm test" plus three spellings of each excluded metis subcommand, with no duplicates on a re-run.
+    assert len(commands) == 1 + 3 * len(SETUP["EXCLUDED_SUBCOMMANDS"]) == 13
+    for name in ("remote udp", "remote coap", "remote snmp"):
+        assert f".venv/bin/metis {name} *" in commands
+        assert str(tmp_path / ".venv" / "bin" / "metis") + f" {name} *" in commands
 
 
 def test_start_repairs_a_moved_virtualenv(tmp_path):

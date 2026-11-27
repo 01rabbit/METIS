@@ -219,30 +219,43 @@ leads, but not when the user asked for an independent solve.
   needs the container engine, so it fails inside the Bash sandbox).
   Script mode runs your Python/sh inside the no-network container with the
   target at `$METIS_TARGET` and pwntools available — use it to develop exploits.
-  The same script mode is where file-analysis tools run (all offline; `metis
-  doctor` lists what the built image has under `sandbox.capabilities`):
-  disk/memory images and carving `fls icat mmls unsquashfs qemu-img vol foremost`; stego/media
-  `steghide stegseek zsteg pngcheck binwalk exiftool zbarimg tesseract ffmpeg sox
-  multimon-ng`; rev `upx jadx pycdc pycdas pyinstxtractor ilspycmd`; pwn
-  `one_gadget seccomp-tools ROPgadget checksec gdb-multiarch gef pwndbg` (ROPgadget
-  handles x86/x86-64 but not AArch64 with the bundled capstone 6 alpha; use
-  pwntools `ROP` there); crypto/cracking `john` (jumbo, with
-  `zip2john` and the other `*2john` helpers), `RsaCtfTool` (offline attacks only), `gp` (PARI/GP), Python `gmpy2 fpylll sympy z3
-  Crypto PIL requests`; logs and
-  documents `hayabusa olevba yara tshark tcpdump`. hashcat is host-only (GPU; the
-  sandbox's 512 MB cannot build its kernels). Declare the input as the target or
-  `--with` it, write outputs under `/work`, and keep wordlists small.
-- Host network tools (`scripts/setup.py --host-tools`; `metis doctor` reports
-  them under `host_network_tools`): `nmap ffuf sqlmap coap-client
-  mosquitto_sub/pub tshark tcpdump jwt_tool hashcat`. GUI tools and offline
-  CyberChef on the host are for the person, not for agents. Only Daybreak runs them, and only against
-  a host and port already granted with `metis remote grant` for this run. Keep
-  scans and fuzzing narrow and rate-limited. Use host `hashcat` (GPU) only on
-  hashes extracted from the challenge, never on the challenge program.
   Foreign-architecture targets (x86-64 on Apple Silicon) run under QEMU
   automatically: gdb works through QEMU's gdb stub, strace via `qemu -strace`,
   ltrace is unavailable, and scripts must prefix the target with
   `$METIS_RUNNER`. Emulated absolute addresses differ from the real service.
+- Offline analysis tools in the sandbox image, run through the same `--mode script`
+  (`metis doctor` lists what the built image has under `sandbox.capabilities`;
+  `knowledge/TOOLS.md` maps the tool names in reference cards to these):
+  disk/memory images and carving `fls icat mmls unsquashfs qemu-img vol foremost`;
+  stego/media `steghide stegseek zsteg pngcheck binwalk exiftool zbarimg tesseract
+  ffmpeg sox multimon-ng`; rev `upx jadx pycdc pycdas pyinstxtractor ilspycmd`;
+  pwn `one_gadget seccomp-tools ROPgadget checksec gdb-multiarch gef pwndbg`
+  (ROPgadget handles x86/x86-64 but not AArch64 with the bundled capstone 6
+  alpha; use pwntools `ROP` there); crypto/cracking `john` (jumbo, with
+  `zip2john` and the other `*2john` helpers), `RsaCtfTool` (offline attacks
+  only), `gp` (PARI/GP), Python `gmpy2 fpylll sympy z3 Crypto PIL requests`;
+  logs and documents `hayabusa olevba yara tshark tcpdump`. Declare the input as
+  the target or `--with` it, write outputs under `/work`, and keep wordlists
+  small. hashcat is host-only (GPU; the sandbox's 512 MB cannot build its kernels).
+- Host tools (`scripts/setup.py --host-tools`; `metis doctor` reports them under
+  `host_network_tools`): `nmap ffuf sqlmap coap-client mosquitto_sub/pub tshark
+  tcpdump jwt_tool hashcat`, plus `sage`. Inside the Claude Code Bash sandbox
+  raw sockets and UDP are blocked and only METIS commands are routed through the
+  proxy, so the network tools cannot reach targets from there. Use the METIS
+  equivalents instead: `metis web request`/`--batch` for HTTP fuzzing, SQLi and
+  JWT tampering; `metis remote exchange|pipe` for TCP (including MQTT bytes);
+  `metis remote coap|snmp|udp` for UDP. When a real scan or sqlmap run would
+  save time, Daybreak asks the user to run it in their own terminal against the
+  granted host only, narrow and rate-limited, and reads back the output.
+  Offline host tools work inside the sandbox on data from the challenge (never
+  on the challenge program): `tshark -r`/`tcpdump -r` on pcaps, `jwt_tool TOKEN
+  -C -d WORDLIST` or `-X a` on a captured token, and `DOT_SAGE=$TMPDIR/.sage sage
+  -c '...'` for number theory (Sage needs a writable `DOT_SAGE` there).
+  `hashcat` (GPU) writes its session files into its Homebrew folder, which the
+  sandbox blocks: ask the user once to approve running it outside the sandbox,
+  or to run it, on hashes extracted from the challenge. For CPU cracking inside
+  the sandbox image use `john`. GUI tools and the offline CyberChef are for the
+  person, not for agents.
 - Remote services: `metis remote suggest RUN_ID` lists `nc host port` candidates
   from the statement (untrusted, not grants). `metis remote grant RUN_ID HOST PORT [--tls [--tls-insecure] [--sni NAME]]`
   only for an endpoint the user authorized (`--tls-insecure` only for a
@@ -256,6 +269,19 @@ leads, but not when the user asked for an independent solve.
   `printf '%s\n' PASS | metis remote ssh RUN_ID IDX --user U --password-stdin --command CMD [--get PATH]`.
   IDX is an index, `host:port` or `latest` (newest active grant). `metis remote list RUN_ID`
   shows grants; `metis remote revoke RUN_ID IDX` disables one. Revoked endpoints are refused.
+- UDP services (CoAP 5683, SNMP 161, DNS 53, custom UDP): grant with `--udp`
+  (`metis remote grant RUN_ID IP PORT --udp [--resolve IP]`), then
+  `metis remote coap RUN_ID IDX [--path /.well-known/core] [--method get|post|put|delete] [--payload TEXT] [--query k=v]`
+  (discovery lists resources as `links`; Block2 is followed),
+  `metis remote snmp RUN_ID IDX OID... [--walk] [--community C] [--version 1|2c]`
+  (try `public`/`private` and the names in the statement; walk `1.3.6.1` when
+  the flag's location is unknown), or `metis remote udp RUN_ID IDX --hex HEX|--text T [--replies N]`
+  for anything else. UDP cannot use the sandbox proxy, so these three run as
+  excluded commands: call them bare (no pipes, redirects or `&&`), like
+  `metis sandbox`. If one fails with "UDP is blocked inside Claude Code's Bash
+  sandbox", ask the user to run `python3 scripts/setup.py --dev --claude-code`
+  once. Do not reach UDP services with host `coap-client`, `snmpwalk` or `dig`.
+  Those bypass the grant check, and the sandbox blocks them anyway.
 - Web challenge servers: `metis web grant RUN_ID ORIGIN [--resolve IP]` (Daybreak, once the
   origin is authorized; `--resolve` pins a contest-VPN name or virtual host to
   the authorized IP and keeps the Host header), then `metis web request RUN_ID URL [--method] [--form k=v]

@@ -5,6 +5,7 @@ METIS の SKILL.md に加えて、Daybreak はどの大会でもこの順で動�
 ## 0. 開始前（5 分）
 
 1. `.venv/bin/metis doctor`（`answer_vault.writable: true`）と `.venv/bin/metis sandbox status`（`image_present: true`、`image_stale: false`）を実行する。
+1.5. `metis doctor` の `sandbox.capabilities`（約 49 個）と `host_network_tools` がすべて揃っているかを見る。`.claude/settings.local.json` の `excludedCommands` に `metis remote udp|coap|snmp` が入っているかを確かめる（なければ `python3 scripts/setup.py --dev --claude-code` を実行する）。
 2. Codex の準備状態を、sandbox の外で確かめる：`node ~/.claude/plugins/cache/openai-codex/codex/*/scripts/codex-companion.mjs setup --json` → `ready: true`。
 3. 知識ベースが最新かを確かめる：`.venv/bin/metis memory reference stats` と `.venv/bin/metis memory reference eval`。
 4. 参加者に確認する（1 回でまとめて聞く）：
@@ -50,6 +51,9 @@ METIS_KB_PROFILE=<系統> sh integrations/codex-lane/codex-solve.sh .metis-state
 - 結果は `codex-answer.json` に出る。effort の目安は、易しい問題が `low`、標準が `medium`、詰まった問題が `high`。
 
 ## 3. solver へのブリーフ
+
+- カードに出てくる道具の名前（Autopsy、Burp、snmpwalk など）は、`knowledge/TOOLS.md` で METIS の道具に読み替える。CoAP と SNMP は、`metis remote grant ... --udp` のあとで `metis remote coap` と `metis remote snmp` を使う（Claude の Bash サンドボックスの対象外として実行する）。
+- nmap、sqlmap、ffuf、hashcat（GPU）は、Bash サンドボックスの中からは使えない。必要なときは、Daybreak が絞り込んだコマンドを作って、参加者に端末での実行を頼む。
 
 - **Daybreak が先に `.venv/bin/metis memory brief RUN --contest <系統> --text` を実行し、出力をそのままブリーフに貼る。** カードを引くかどうかを solver に任せると、結果が毎回揺れる（2026-11-27 のリハーサルで確認）。
 - run ID、担当する artifact、回答形式（問題文のとおり）と、大会の標準形式を書く。
