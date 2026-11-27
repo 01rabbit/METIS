@@ -809,7 +809,9 @@ class RemoteWorkflow:
                                        confirmable=confirmable, content_format=content_format,
                                        uri_host=uri_host, block2=(block << 4 | szx) if follows else None)
                 reply = None
-                for _attempt in range(3):  # RFC 7252 retransmits CON requests; keep it short and bounded
+                # RFC 7252 retransmits CON requests (the server deduplicates them by message ID). A NON
+                # request is sent once: a retry could repeat a POST or PATCH.
+                for _attempt in range(3 if confirmable else 1):
                     session.send(request)
                     reply = self._coap_reply(session, token, message_id, timeout,
                                              expected_block=block if follows else None)
@@ -817,6 +819,10 @@ class RemoteWorkflow:
                         break
                 if reply is None:
                     ok, error = False, "no CoAP response before timeout"
+                    break
+                if responses and (not reply.code.startswith("2.") or not reply.option(23)):
+                    ok, error = False, (f"block {block} answered {reply.code} without the next block; "
+                                        "the payload holds only the blocks before it")
                     break
                 if responses and reply.option(4) != first_etag:
                     # RFC 7959 2.4: blocks of a changed representation must not be joined.

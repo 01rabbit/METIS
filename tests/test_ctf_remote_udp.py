@@ -438,3 +438,39 @@ def test_blocks_of_a_changed_representation_are_not_joined(tmp_path, udp_service
     assert result["ok"] is False and "ETag mismatch" in result["error"]
     assert result["response"]["complete"] is False and result["response"]["blocks"] == 1
     assert bytes.fromhex(result["response"]["payload"]["hex"]) == bytes(range(256))
+
+
+def _second_block_fails(data: bytes) -> list[bytes]:
+    request = U.coap_parse(data)
+    blocks = request.option(23)
+    if blocks and blocks[0] and blocks[0][0] >> 4:
+        mid = request.message_id.to_bytes(2, "big")
+        return [bytes([0x60 | len(request.token), 0x84]) + mid + request.token + b"\xffNot found"]
+    return _coap_server(data)
+
+
+@pytest.mark.parametrize("udp_service", [_second_block_fails], indirect=True)
+def test_an_error_on_a_continuation_block_is_not_appended(tmp_path, udp_service):
+    workflow, run_id = _grant(tmp_path, udp_service)
+    result = workflow.coap(run_id, 0, path="/big", block_size=32)
+    assert result["ok"] is False and "4.04" in result["error"]
+    assert result["response"]["complete"] is False
+    assert result["response"]["payload"]["text"].encode() == bytes(range(32))  # valid UTF-8: no hex
+
+
+@pytest.mark.parametrize("udp_service", [lambda data: []], indirect=True)
+def test_non_confirmable_requests_are_sent_once(tmp_path, udp_service):
+    workflow, run_id = _grant(tmp_path, udp_service)
+    silent = workflow.coap(run_id, 0, method="post", path="/x", payload=b"once", confirmable=False, timeout=0.2)
+    sent = [item for item in silent_transcript(workflow, run_id) if item.get("dir") == "send"]
+    assert not silent["ok"] and len(sent) == 1
+    confirmable = workflow.coap(run_id, 0, method="post", path="/x", payload=b"once", timeout=0.2)
+    sent = [item for item in silent_transcript(workflow, run_id) if item.get("dir") == "send"]
+    assert not confirmable["ok"] and len(sent) == 3
+
+
+def silent_transcript(workflow, run_id):
+    """The newest stored UDP transcript of the run."""
+    files = sorted((path for path in workflow.session.artifact_root(run_id).rglob("*.json")
+                    if path.parent.name == ".metis-remote"), key=lambda path: path.stat().st_mtime_ns)
+    return json.loads(files[-1].read_text())
