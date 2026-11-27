@@ -15,8 +15,9 @@ subagents. Re-run the copy after updating METIS. Then start with
 `./start --agent claude`.
 
 `python3 scripts/setup.py` also installs Ghidra 12.1.4 (SHA-256 pinned) and registers
-`pyghidra-mcp@0.3.0` in local scope for this checkout, so Daybreak can decompile with the
-`mcp__pyghidra-mcp__*` tools. An existing `pyghidra-mcp` registration in any scope is kept.
+`pyghidra-mcp@0.3.0` in local scope for this checkout. Daybreak and the `ctf-rev` / `ctf-pwn`
+subagents can then decompile with the `mcp__pyghidra-mcp__*` tools (subagents get the read-only
+subset only: no rename, annotate, save or delete). An existing `pyghidra-mcp` registration in any scope is kept.
 Pass `--no-ghidra` to skip; `metis doctor` reports the result under `ghidra`.
 
 If Claude Code's sandbox is enabled, METIS network commands go through its
