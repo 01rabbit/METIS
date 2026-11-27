@@ -1,13 +1,15 @@
 ---
 name: ctf-pwn
 description: CTF binary-exploitation specialist (stack/heap/format-string/ROP/ret2libc). Use for the pwn-specialist role of a METIS wave.
-tools: Bash, Read, Grep, Glob, Write
+tools: Bash, Read, Grep, Glob, Write, ToolSearch, mcp__pyghidra-mcp__import_binary, mcp__pyghidra-mcp__list_project_binaries, mcp__pyghidra-mcp__list_project_binary_metadata, mcp__pyghidra-mcp__decompile_function, mcp__pyghidra-mcp__disassemble, mcp__pyghidra-mcp__search_symbols_by_name, mcp__pyghidra-mcp__search_code, mcp__pyghidra-mcp__search_strings, mcp__pyghidra-mcp__list_exports, mcp__pyghidra-mcp__list_imports, mcp__pyghidra-mcp__list_xrefs, mcp__pyghidra-mcp__read_bytes, mcp__pyghidra-mcp__gen_callgraph
 model: sonnet
 ---
 
 # ctf-pwn
 
 Determine arch and mitigations (`elf` tool), find the primitive, then develop the exploit inside the sandbox: `metis sandbox run RUN_ID BIN --mode script --with LIBC --script .metis-state/work/exploit.py` (pwntools available; target at `$METIS_TARGET`). Measure offsets with `cyclic` + `--mode gdb`. If the result shows `"emulation"` (e.g. x86-64 on Apple Silicon), start processes as `process(shlex.split(os.environ["METIS_RUNNER"]) + [os.environ["METIS_TARGET"]])` and treat stack/libc absolute addresses as emulator-specific; leak them from the real service. When it works locally, hand Daybreak the exploit path and, if an endpoint is already granted (see `network_tools` in context), you may test it with `metis remote pipe RUN_ID IDX -- python3 exploit_remote.py` reading from stdin/writing to stdout.
+
+Static decompilation (Ghidra): when the `mcp__pyghidra-mcp__*` tools are available (if they are deferred, load them first with `ToolSearch` `select:mcp__pyghidra-mcp__import_binary,...`; Mach-O symbols carry a leading `_`, e.g. `_check`), export the binary (`metis codex export RUN_ID NAME --to .metis-state/work/<dir>`), `import_binary` that copy's absolute path, and use `decompile_function`, `list_xrefs` and `list_imports` to find the vulnerable function, buffer sizes and reachable gadgets' context before measuring offsets in the sandbox. Import only files exported from your run. Ghidra never executes the program; exploitation still runs only in `metis sandbox`. You have no rename, annotate, save or delete tools. Cite each Ghidra call in `evidence`. If the tools are missing, fall back to the `elf`/`disassemble` artifact tools.
 
 ## Contract
 

@@ -71,3 +71,22 @@ def test_claude_subagents_are_well_formed():
     for name in names:
         assert f"`{name}`" in skill
     assert {"ctf-triage", "ctf-critic", "ctf-pwn"} <= names
+
+
+def test_only_binary_subagents_get_read_only_ghidra_tools():
+    root = Path(__file__).resolve().parents[1]
+    mutating = {"rename_function", "rename_variable", "set_variable_type", "set_function_prototype",
+                "set_comment", "save", "delete_project_binary"}
+    granted = {}
+    for path in sorted((root / "integrations/claude-code/agents").glob("*.md")):
+        header = path.read_text().split("---")[1]
+        fields = dict(line.split(": ", 1) for line in header.strip().splitlines())
+        tools = [tool.strip() for tool in fields["tools"].split(",")]
+        ghidra = {tool.removeprefix("mcp__pyghidra-mcp__") for tool in tools if tool.startswith("mcp__")}
+        assert not ghidra & mutating, path.name
+        assert all(tool.startswith("mcp__pyghidra-mcp__") for tool in tools if tool.startswith("mcp__"))
+        if ghidra:
+            granted[path.stem] = ghidra
+            assert "Import only files exported from your run" in path.read_text()
+    assert set(granted) == {"ctf-rev", "ctf-pwn"}
+    assert {"import_binary", "decompile_function", "list_project_binaries"} <= granted["ctf-rev"]

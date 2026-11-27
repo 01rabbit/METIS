@@ -63,6 +63,8 @@ Jobs left `queued` start on the next `dispatch` when a slot frees:
 | `misc-specialist` | `ctf-misc` |
 | `independent-critic` | `ctf-critic` |
 
+`ctf-rev` and `ctf-pwn` may use the read-only `mcp__pyghidra-mcp__*` tools (import, decompile, xrefs, strings, call graph) when `metis doctor` reports `ghidra.installed` and the MCP server is connected. Mention in their brief which exported artifact to import. Ghidra analysis is static. Execution stays in `metis sandbox`.
+
 Give each a compact brief only: run ID, assignment ID, objective, the artifact
 names or evidence it needs, and the expected JSON report. Do not paste the whole
 conversation. Skip delegation for a one-step task (e.g. a single decode) — just
