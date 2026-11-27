@@ -95,7 +95,7 @@ def test_cli_dry_run_and_apply(tmp_path, monkeypatch, capsys):
 
 def test_repository_tracks_no_answers():
     """Guard for Issue #15: tracked write-ups, work files and docs contain vault references only."""
-    listed = subprocess.run(["git", "ls-files", "writeups", "work_nd", "docs", "challenges"], cwd=REPOSITORY,
+    listed = subprocess.run(["git", "ls-files", "writeups", "work_nd", "docs", "challenges", "knowledge"], cwd=REPOSITORY,
                             capture_output=True, text=True, check=False)
     if listed.returncode != 0:
         pytest.skip("not a git checkout")

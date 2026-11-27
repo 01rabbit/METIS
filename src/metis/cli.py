@@ -464,6 +464,8 @@ def build_parser() -> argparse.ArgumentParser:
     web_open.add_argument("--token-env")
     web_open.add_argument("--cookie-env")
     web_open.add_argument("--no-download", action="store_true")
+    web_open.add_argument("--exclude-reference", action="append", default=[], metavar="FILE",
+                          help="withhold this reference file (e.g. examples.md) from the run before any brief is built; repeatable")
     auth = web_commands.add_parser("auth", help="privately store an existing CTF cookie or token via a masked terminal prompt")
     auth.add_argument("url")
     auth.add_argument("--kind", choices=("cookie", "token", "rctf-team-token"), required=True,
@@ -688,6 +690,27 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument("--limit", type=int, default=5)
     search.add_argument("--run", dest="run_id",
                         help="search as this run (respects its split) and record the cards it was offered")
+    search.add_argument("--reference", action="store_true",
+                        help="also rank reference cards (public write-ups; never evidence)")
+    search.add_argument("--contest", choices=("mod", "jp", "beginner", "intl"),
+                        help="contest family that boosts matching reference sections")
+    brief_parser = memory_commands.add_parser(
+        "brief", help="one MUNIN brief for a run: verified cards, reference cards, CVE leads")
+    brief_parser.add_argument("run_id")
+    brief_parser.add_argument("--contest", choices=("mod", "jp", "beginner", "intl"))
+    brief_parser.add_argument("--limit", type=int, default=3)
+    brief_parser.add_argument("--text", action="store_true", help="print only the paste-ready text block")
+    ref_used = memory_commands.add_parser("ref-used", help="record whether an offered reference card helped")
+    ref_used.add_argument("run_id")
+    ref_used.add_argument("card_key")
+    ref_used.add_argument("--verdict", required=True, choices=("helped", "not_helpful", "not_applicable"))
+    ref_used.add_argument("--note", default="")
+    reference_parser = memory_commands.add_parser(
+        "reference", help="reference layer: stats, retrieval eval, or withhold files from a run")
+    reference_parser.add_argument("action", choices=("stats", "eval", "exclude"))
+    reference_parser.add_argument("--run", dest="run_id", help="run for `exclude`")
+    reference_parser.add_argument("--source", action="append", default=[],
+                                  help="reference file name to withhold from the run (repeatable)")
     used = memory_commands.add_parser("used", help="record whether an offered card helped a run")
     used.add_argument("run_id")
     used.add_argument("card_id", type=int)
@@ -771,6 +794,8 @@ def build_parser() -> argparse.ArgumentParser:
     intake.add_argument("--wall-seconds", type=int, default=3600)
     intake.add_argument("--evaluation-split", choices=("practice", "competition", "heldout", "unlisted"),
                         default="unlisted")
+    intake.add_argument("--exclude-reference", action="append", default=[], metavar="FILE",
+                        help="withhold this reference file (e.g. examples.md) from the run before any brief is built; repeatable")
     artifact = commands.add_parser("artifact", help="inspect one declared artifact without executing it")
     artifact.add_argument("run_id")
     artifact.add_argument("name")
@@ -916,8 +941,37 @@ def main() -> int:
                 if args.run_id:
                     output = {"cards": knowledge.search_for_run(args.run_id, args.query, category=args.category,
                                                                 limit=args.limit, source="memory_search")}
+                    if args.reference:
+                        output["reference"] = knowledge.reference_for_run(
+                            args.run_id, title="", text=args.query,
+                            categories=[args.category] if args.category else None, contest=args.contest,
+                            limit=args.limit, source="memory_search")
                 else:
                     output = {"cards": knowledge.search(args.query, category=args.category, limit=args.limit)}
+                    if args.reference:
+                        from metis.core.reference_kb import cached_library
+
+                        output["reference"] = cached_library().rank(
+                            text=args.query, categories=[args.category] if args.category else None,
+                            contest=args.contest, limit=args.limit)
+            elif args.memory_command == "brief":
+                output = knowledge.brief_for_run(args.run_id, contest=args.contest, limit=args.limit)
+                if args.text:
+                    print(output["text"])
+                    return 0
+            elif args.memory_command == "ref-used":
+                output = knowledge.record_reference_use(args.run_id, args.card_key, args.verdict, args.note)
+            elif args.memory_command == "reference":
+                from metis.core.reference_kb import cached_library, evaluate, library_dirs, stats
+
+                if args.action == "exclude":
+                    if not args.run_id:
+                        raise ValueError("exclude needs --run RUN_ID and at least one --source FILE")
+                    output = knowledge.exclude_reference_sources(args.run_id, args.source)
+                else:
+                    library = cached_library()
+                    output = ({"dirs": [str(item) for item in library_dirs()], **stats(library)}
+                              if args.action == "stats" else evaluate(library))
             elif args.memory_command == "used":
                 output = knowledge.record_use(args.run_id, args.card_id, args.verdict, args.note)
             elif args.memory_command == "usage":
@@ -1094,7 +1148,7 @@ def main() -> int:
                 output = workflow.open(args.url, adapter=args.adapter, challenge_id=args.challenge_id,
                                        allowed_origins=args.allow_origin, token_env=args.token_env,
                                        cookie_env=args.cookie_env, download=not args.no_download,
-                                       render=args.render)
+                                       render=args.render, exclude_reference=args.exclude_reference)
             elif args.web_command == "auth":
                 if workflow._environment_auth_only():
                     raise ValueError("stored web authentication is disabled; use --token-env or --cookie-env")
@@ -1334,6 +1388,18 @@ def main() -> int:
                                         max_actions=args.max_actions, wall_seconds=args.wall_seconds,
                                         evaluation_split=args.evaluation_split)
                 output["user_prerequisites"] = session.user_prerequisites(output["run_id"])
+                knowledge = KnowledgeBase(args.database)
+                if args.exclude_reference:
+                    output["excluded_reference_sources"] = knowledge.exclude_reference_sources(
+                        output["run_id"], args.exclude_reference)["excluded_sources"]
+                try:
+                    brief = knowledge.brief_for_run(output["run_id"], source="intake")
+                    output["prior_knowledge"] = brief["verified"]
+                    output["reference_knowledge"] = brief["reference"]
+                    if brief["cve_leads"]:
+                        output["cve_leads"] = brief["cve_leads"]
+                except (OSError, ValueError, sqlite3.Error):
+                    pass  # knowledge is advisory; intake must still succeed
             elif args.codex_command == "start":
                 manifest = ChallengeManifest.model_validate_json(read_artifact(
                     args.manifest.parent, args.manifest.name,

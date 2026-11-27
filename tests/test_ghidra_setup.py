@@ -179,7 +179,7 @@ def test_missing_or_local_registration_is_written_with_a_pinned_version(tmp_path
     add = calls[-1]
     assert add[:6] == ["claude", "mcp", "add", "pyghidra-mcp", "-s", "local"]
     assert G.PYGHIDRA_MCP in add and "pyghidra-mcp@0.3.0" == G.PYGHIDRA_MCP
-    assert str(tmp_path / ".metis-state" / "ghidra") in add
+    assert str((tmp_path / "ghidra-projects").resolve()) in add
     calls.clear()
     G.register_mcp(tmp_path, "/bin/uv", tmp_path / "g", tmp_path / "jdk",
                    run=_runner(SimpleNamespace(returncode=0, stdout="  Scope: Local config\n"), calls))
@@ -264,3 +264,13 @@ def test_interrupted_download_is_recorded_not_raised(tmp_path, monkeypatch):
     assert "IncompleteRead" in result["error"]
     assert json.loads((tmp_path / ".metis-state" / "ghidra.json").read_text())["error"] == result["error"]
     assert not list((tmp_path / "home").glob("*.part"))
+
+
+def test_project_dir_avoids_dot_prefixed_parts(tmp_path, monkeypatch):
+    monkeypatch.delenv("METIS_GHIDRA_PROJECT_DIR", raising=False)
+    assert G.project_dir_for(tmp_path) == (tmp_path / "ghidra-projects").resolve()
+    monkeypatch.setenv("METIS_GHIDRA_PROJECT_DIR", str(tmp_path / ".metis-state" / "ghidra"))
+    with pytest.raises(ValueError, match="dot-prefixed"):
+        G.project_dir_for(tmp_path)
+    monkeypatch.setenv("METIS_GHIDRA_PROJECT_DIR", str(tmp_path / "elsewhere"))
+    assert G.project_dir_for(tmp_path) == (tmp_path / "elsewhere").resolve()

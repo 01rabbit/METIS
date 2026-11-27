@@ -229,6 +229,22 @@ def mcp_command(uv: str, install: Path, java_home: Path, project_dir: Path) -> l
             "--project-path", str(project_dir), "--project-name", "metis"]
 
 
+def project_dir_for(root: Path) -> Path:
+    """Where pyghidra-mcp keeps its Ghidra project: $METIS_GHIDRA_PROJECT_DIR or <checkout>/ghidra-projects.
+
+    Ghidra refuses project paths with any element starting with '.', so the private state
+    directory (.metis-state) cannot hold it; such a path is rejected here instead of letting
+    the MCP server die on start-up.
+    """
+    configured = os.environ.get("METIS_GHIDRA_PROJECT_DIR")
+    project = (Path(configured).expanduser() if configured else root / "ghidra-projects").resolve()
+    dotted = [part for part in project.parts if part.startswith(".")]
+    if dotted:
+        raise ValueError(f"Ghidra cannot use a project path with '{dotted[0]}' in it ({project}); "
+                         "set METIS_GHIDRA_PROJECT_DIR to a directory without dot-prefixed parts")
+    return project
+
+
 def register_mcp(root: Path, uv: str, install: Path, java_home: Path, run=subprocess.run) -> str:
     """Register pyghidra-mcp for this checkout (local scope); keep any user/project registration."""
     if shutil.which("claude") is None:
@@ -241,7 +257,7 @@ def register_mcp(root: Path, uv: str, install: Path, java_home: Path, run=subpro
             return "kept existing registration (" + (scope.group(1).strip() if scope else "unknown scope") + ")"
         run(["claude", "mcp", "remove", MCP_NAME, "-s", "local"], cwd=root, capture_output=True, text=True,
             timeout=60, check=True)
-    project_dir = root / ".metis-state" / "ghidra"
+    project_dir = project_dir_for(root)
     project_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     run(mcp_command(uv, install, java_home, project_dir), cwd=root, capture_output=True, text=True,
         timeout=60, check=True)

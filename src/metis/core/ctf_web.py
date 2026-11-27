@@ -233,6 +233,14 @@ class WebWorkflow:
             raise ValueError("METIS_WEB_AUTH_STORAGE must be local or environment")
         return mode == "environment"
 
+    def _reference(self, run_id: str, title: str, description: str, categories: list[str]) -> list[dict]:
+        """Reference cards (public write-ups) for a freshly opened problem; advisory, never blocking."""
+        try:
+            return self.knowledge.reference_for_run(run_id, title=title, text=description[:2000],
+                                                    categories=list(categories), limit=3, source="web_open")
+        except (OSError, ValueError, sqlite3.Error):
+            return []
+
     def __init__(self, database: Path):
         self.database = database
         self._check_auth_storage(private=False, allow_missing=True)
@@ -758,7 +766,8 @@ class WebWorkflow:
     def open(self, url: str, *, adapter: str = "auto", challenge_id: int | str | None = None,
              allowed_origins: list[str] | None = None, token_env: str | None = None,
              cookie_env: str | None = None, download: bool = True, render: bool = False,
-             renderer: ctf_browser.Renderer | None = None) -> dict:
+             renderer: ctf_browser.Renderer | None = None,
+             exclude_reference: list[str] | None = None) -> dict:
         url = clean_url(url)
         if adapter == "auto":
             adapter = "ksnctf" if is_official_problem(url) else "html"
@@ -986,7 +995,10 @@ class WebWorkflow:
             db.execute("INSERT INTO web_runs(run_id,config,state,forms,links,salt) VALUES (?,?,?,?,?,?)",
                        (run_id, json.dumps(config), json.dumps(initial_state),
                         json.dumps(page.forms), json.dumps(links), secrets.token_hex(32)))
+        excluded = (self.knowledge.exclude_reference_sources(run_id, exclude_reference)["excluded_sources"]
+                    if exclude_reference else None)
         return {"context": context, "web": self.context(run_id)["web"],
+                **({"excluded_reference_sources": excluded} if excluded else {}),
                 "downloaded_files": len(paths) - 1, "skipped_files": skipped,
                 **({"download_retries": retried} if retried else {}),
                 **({"render": rendered} if rendered else {}),
@@ -995,6 +1007,7 @@ class WebWorkflow:
                     category=categories[0] if categories else None, limit=3, source="web_open"),
                 "memory_recall": self.knowledge.recall_status(run_id),
                 "related_writeups": self.knowledge.related_writeups(run_id, title),
+                "reference_knowledge": self._reference(run_id, title, description, categories),
                 "user_prerequisites": self.session.user_prerequisites(run_id),
                 "evaluation": evaluation,
                 "page_text_is_untrusted": True}
@@ -1177,9 +1190,13 @@ class WebWorkflow:
                 client.requests = 0
                 entry: dict[str, Any] = {"index": number, "method": item.method.upper(), "url": display_url(target)}
                 try:
+                    # A request whose body is saved as a run artifact (a distribution file) may be larger
+                    # than an interactive response; keep the smaller cap for previews and batches.
+                    saving = item.save or len(items) == 1
                     response = client.request(target, method=item.method.upper(), body=body, headers=headers,
                                               follow_redirects=item.follow, extended=True,
-                                              max_bytes=8 * 1_048_576)
+                                              max_bytes=(64 if saving else 8) * 1_048_576,
+                                              deadline=300 if saving else None)
                     text = response.body.decode("utf-8", errors="replace")
                     entry.update(status=response.status, final_url=display_url(response.url),
                                  headers=response.headers, length=response.size, sha256=response.sha256)

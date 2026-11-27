@@ -26,3 +26,6 @@ artifacts/
 
 # METIS Blue runtime private state (metis blue)
 blue/.state/
+
+# Ghidra projects for pyghidra-mcp (Ghidra rejects dot-prefixed paths such as .metis-state)
+/ghidra-projects/

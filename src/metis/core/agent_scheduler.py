@@ -558,6 +558,7 @@ class AgentScheduler:
                              else [name for name in declared_artifacts if name in artifact_scope])
         prior_knowledge: list[dict[str, Any]] = []
         related_writeups: list[dict[str, Any]] = []
+        reference_knowledge: list[dict[str, Any]] = []
         from metis.evaluation.heldout_arm import binding
         heldout = binding(self.database, run_id)
         memory_enabled = (heldout["arm_config"]["memory_enabled"] if heldout is not None
@@ -579,6 +580,13 @@ class AgentScheduler:
                 source="agent_brief",
             )
             related_writeups = knowledge.related_writeups(run_id, challenge.get("title", ""))
+            try:
+                reference_knowledge = knowledge.reference_for_run(
+                    run_id, title=str(challenge.get("title", "")), text=str(challenge.get("description", "")),
+                    categories=[str(item) for item in categories],
+                    artifacts=[str(item) for item in challenge.get("artifacts", [])], limit=3, source="agent_brief")
+            except (OSError, ValueError):
+                reference_knowledge = []  # a broken local library must never block a brief
         observations = [event.sequence for event in self.session.store.read(run_id)
                         if event.status == RunStatus.OBSERVING][-10:]
         with self._db() as db:
@@ -608,6 +616,7 @@ class AgentScheduler:
             "prior_reports": prior_reports,
             "prior_knowledge": prior_knowledge,
             "related_writeups": related_writeups,
+            "reference_knowledge": reference_knowledge,
             "tools": profile.recommended_tools, "max_turns": next(
                 (job["max_turns"] for job in self.jobs(run_id) if job["assignment_id"] == assignment["assignment_id"]),
                 assignment.get("max_turns", profile.max_turns)),
