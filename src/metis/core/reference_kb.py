@@ -35,6 +35,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+
 def _bundled_library() -> Path:
     """The shipped cards: package data in an installed wheel, else the checkout's knowledge/reference."""
     packaged = Path(__file__).resolve().parents[1] / "knowledge_reference"
