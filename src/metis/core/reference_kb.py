@@ -6,9 +6,9 @@ public write-ups, official explanations and example problems, abstracted into sh
 Reference cards are never evidence and never enter ``munin_cards``; they are offered beside
 verified cards, clearly labelled, and only to practice/competition runs.
 
-Cards are Markdown files kept outside the repository (default ``.metis-state/kb/sources``,
-override with ``METIS_REFERENCE_KB``), because their content comes from third parties and
-may be contest- or organisation-specific. A card is::
+Cards are Markdown files in ``knowledge/reference`` (shipped with the repository), plus an
+optional local overlay in ``.metis-state/kb/sources`` for private cards; ``METIS_REFERENCE_KB``
+replaces both. A card is::
 
     ### [Category] Title
     - 見分け方: how to recognise the pattern
@@ -35,7 +35,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-DEFAULT_DIRS = (Path(".metis-state/kb/sources"),)
+DEFAULT_DIRS = (Path("knowledge/reference"), Path(".metis-state/kb/sources"))
 FIELD_WEIGHT = {"title": 4.0, "recognize": 2.5, "method": 1.5, "pitfalls": 1.2, "other": 0.8}
 FIELD_NAMES = {"見分け方": "recognize", "解法": "method", "落とし穴": "pitfalls",
                "recognize": "recognize", "method": "method", "pitfalls": "pitfalls"}

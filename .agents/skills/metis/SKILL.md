@@ -257,8 +257,8 @@ Capture both a useful success and a meaningful failure when supported. Search
 later with `metis memory search QUERY [--category CATEGORY]`.
 
 MUNIN also has a reference layer: cards abstracted from public write-ups and
-official explanations, kept outside the repository (default
-`.metis-state/kb/sources`, or `METIS_REFERENCE_KB`). They are leads, never
+official explanations, kept in the repository (default
+`knowledge/reference` plus a local overlay `.metis-state/kb/sources`, or `METIS_REFERENCE_KB`). They are leads, never
 evidence, and only practice/competition runs receive them. Get both layers for a
 run with `metis memory brief RUN_ID --text [--contest mod|jp|beginner|intl]`
 (intake, `web open` and agent briefs attach them automatically), record whether a

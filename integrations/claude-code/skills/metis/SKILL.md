@@ -146,8 +146,8 @@ submitting. See `integrations/codex-lane/README.md`.
 
 MUNIN has two layers. **Verified** cards come only from runs METIS solved and had
 officially verified (`metis memory learn`). **Reference** cards are abstracted from
-public write-ups, official explanations and example problems; they live outside
-the repository (default `.metis-state/kb/sources`, or `METIS_REFERENCE_KB`) and are
+public write-ups, official explanations and example problems; they live in
+the repository (default `knowledge/reference` plus a local overlay `.metis-state/kb/sources`, or `METIS_REFERENCE_KB`) and are
 never evidence. `metis codex intake`, `metis web open` and every agent brief already
 attach both (`prior_knowledge`, `reference_knowledge`) for practice and competition
 runs; held-out and unlisted runs receive no reference cards. Before writing a
