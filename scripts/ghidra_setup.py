@@ -12,6 +12,8 @@ Trust decisions:
   temporary directory that is renamed into place only when complete.
 - pyghidra-mcp is pinned to an exact version. An existing registration of the same name (for
   example the user's own user-scope server) is left untouched.
+- pyghidra-mcp starts through ``scripts/pyghidra_mcp_launch.py``, which picks a Ghidra project no
+  other server holds, so concurrent Claude sessions do not fail on the project lock.
 - Ghidra parses challenge binaries statically on the host; it never executes them. Dynamic
   execution stays in ``metis sandbox``.
 """
@@ -26,6 +28,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -222,11 +225,20 @@ def build_natives(install: Path, java_home: Path, platform_name: str) -> Path:
     return built
 
 
-def mcp_command(uv: str, install: Path, java_home: Path, project_dir: Path) -> list[str]:
+LAUNCHER = Path(__file__).resolve().with_name("pyghidra_mcp_launch.py")
+
+
+def mcp_command(uv: str, install: Path, java_home: Path, project_dir: Path,
+                python: str | None = None) -> list[str]:
+    """``claude mcp add`` for pyghidra-mcp behind the slot launcher.
+
+    The launcher gives each server its own Ghidra project (metis, metis-2, ...), because a project
+    can be open in one process only and every Claude session (spares included) starts a server.
+    """
     return ["claude", "mcp", "add", MCP_NAME, "-s", "local",
             "-e", f"GHIDRA_INSTALL_DIR={install}", "-e", f"JAVA_HOME={java_home}",
-            "--", uv, "tool", "run", PYGHIDRA_MCP,
-            "--project-path", str(project_dir), "--project-name", "metis"]
+            "--", python or sys.executable, str(LAUNCHER), "--project-path", str(project_dir),
+            "--", uv, "tool", "run", PYGHIDRA_MCP]
 
 
 def project_dir_for(root: Path) -> Path:

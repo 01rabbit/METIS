@@ -180,6 +180,11 @@ def test_missing_or_local_registration_is_written_with_a_pinned_version(tmp_path
     assert add[:6] == ["claude", "mcp", "add", "pyghidra-mcp", "-s", "local"]
     assert G.PYGHIDRA_MCP in add and "pyghidra-mcp@0.3.0" == G.PYGHIDRA_MCP
     assert str((tmp_path / "ghidra-projects").resolve()) in add
+    # The server starts behind the slot launcher, which chooses --project-name itself.
+    server = add[add.index("--") + 1:]
+    assert server[1] == str(ROOT / "scripts" / "pyghidra_mcp_launch.py")
+    assert server[server.index("--", 2) + 1:] == ["/bin/uv", "tool", "run", G.PYGHIDRA_MCP]
+    assert "--project-name" not in add
     calls.clear()
     G.register_mcp(tmp_path, "/bin/uv", tmp_path / "g", tmp_path / "jdk",
                    run=_runner(SimpleNamespace(returncode=0, stdout="  Scope: Local config\n"), calls))
