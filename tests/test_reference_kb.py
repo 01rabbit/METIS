@@ -247,3 +247,29 @@ def test_bundled_library_loads_from_any_working_directory(tmp_path, monkeypatch)
     monkeypatch.delenv("METIS_REFERENCE_KB", raising=False)
     monkeypatch.chdir(tmp_path)
     assert len(load_cards()) > 100
+
+
+def test_codex_prep_rejects_colliding_export_names(tmp_path, monkeypatch, capsys):
+    import importlib.util
+    import subprocess
+
+    path = Path(__file__).resolve().parents[1] / "integrations/codex-lane/codex_prep.py"
+    spec = importlib.util.spec_from_file_location("codex_prep_clash", path)
+    assert spec and spec.loader
+    prep = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(prep)
+    assert prep.export_name("dir/a.txt") == prep.export_name("dir_a.txt")
+    context = {"status": "running", "seconds_remaining": 100,
+               "challenge": {"title": "t", "artifacts": ["dir/a.txt", "dir_a.txt"]}}
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(context), stderr="")
+
+    monkeypatch.setattr(prep, "ROOT", tmp_path)
+    monkeypatch.setattr(prep.subprocess, "run", fake_run)
+    monkeypatch.setattr(sys, "argv", ["codex_prep.py", "run12345"])
+    assert prep.main() == 2
+    assert "same export file name" in capsys.readouterr().out
+    assert len(calls) == 1  # only the context lookup; nothing exported or deleted

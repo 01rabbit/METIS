@@ -20,6 +20,11 @@ ROOT = Path(__file__).resolve().parents[2]
 METIS = str(ROOT / ".venv/bin/metis")
 
 
+def export_name(name: str) -> str:
+    """The file name `metis codex export` writes for an artifact (same rule as CodexSession.export)."""
+    return re.sub(r"[^\w.-]", "_", name)
+
+
 def _export_ok(result: subprocess.CompletedProcess) -> bool:
     """`metis codex export` exits 0 even when the copy failed; the JSON `ok` field decides."""
     if result.returncode != 0:
@@ -54,10 +59,18 @@ def main() -> int:
         return 2
     work = ROOT / ".metis-state/work/codex" / args.run_id[:8]
     work.mkdir(parents=True, exist_ok=True)
+    names = list(challenge.get("artifacts", []))
+    targets = [export_name(name) for name in names]
+    clashes = sorted({name for name, target in zip(names, targets, strict=True) if targets.count(target) > 1})
+    if clashes:
+        print("artifacts map to the same export file name: " + ", ".join(clashes)
+              + "\nexport them one by one into separate directories instead")
+        return 2
     exported = []
-    for name in challenge.get("artifacts", []):
-        # Re-preparing a run: export refuses to overwrite, so drop our own earlier copy first.
-        previous = work / re.sub(r"[^\w.-]", "_", name)
+    for name in names:
+        # Re-preparing a run: export refuses to overwrite, so drop our own earlier copy first
+        # (names are unique, so this never removes a file exported in this loop).
+        previous = work / export_name(name)
         if previous.is_file() and not previous.is_symlink():
             previous.unlink()
         result = subprocess.run([METIS, "codex", "export", args.run_id, name, "--to", str(work)], cwd=ROOT,
