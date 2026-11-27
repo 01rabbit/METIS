@@ -239,3 +239,11 @@ def test_intake_applies_exclusions_before_the_first_brief(tmp_path, library_dir,
     with sqlite3.connect(database) as db:
         exposed = {row[0] for row in db.execute("SELECT source FROM munin_reference_exposures")}
     assert "examples.md" not in exposed
+
+
+def test_bundled_library_loads_from_any_working_directory(tmp_path, monkeypatch):
+    from metis.core.reference_kb import load_cards
+
+    monkeypatch.delenv("METIS_REFERENCE_KB", raising=False)
+    monkeypatch.chdir(tmp_path)
+    assert len(load_cards()) > 100

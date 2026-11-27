@@ -35,7 +35,14 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-DEFAULT_DIRS = (Path("knowledge/reference"), Path(".metis-state/kb/sources"))
+def _bundled_library() -> Path:
+    """The shipped cards: package data in an installed wheel, else the checkout's knowledge/reference."""
+    packaged = Path(__file__).resolve().parents[1] / "knowledge_reference"
+    return packaged if packaged.is_dir() else Path(__file__).resolve().parents[3] / "knowledge" / "reference"
+
+
+# The bundled library resolves independently of cwd; the private overlay is per working directory.
+DEFAULT_DIRS = (_bundled_library(), Path(".metis-state/kb/sources"))
 FIELD_WEIGHT = {"title": 4.0, "recognize": 2.5, "method": 1.5, "pitfalls": 1.2, "other": 0.8}
 FIELD_NAMES = {"見分け方": "recognize", "解法": "method", "落とし穴": "pitfalls",
                "recognize": "recognize", "method": "method", "pitfalls": "pitfalls"}
