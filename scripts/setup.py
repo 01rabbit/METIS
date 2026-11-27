@@ -13,6 +13,11 @@ sandbox image when the container engine does not have it yet.
 Every run also installs a pinned, checksum-verified Ghidra for static reverse
 engineering and registers pyghidra-mcp for Claude Code (see scripts/ghidra_setup.py).
 Pass --no-ghidra to skip it.
+
+--host-tools (part of --all) installs the tools that must reach network targets
+from the host, because the sandbox has no network: nmap, ffuf, sqlmap,
+coap-client, mosquitto clients, hashcat and a pinned jwt_tool (see
+scripts/host_tools.py). Analysis tools for files live in the sandbox image.
 """
 from __future__ import annotations
 
@@ -28,6 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ghidra_setup  # sibling bootstrap module, stdlib only
+import host_tools  # sibling bootstrap module, stdlib only
 
 SANDBOX_PATTERN = "/.venv/bin/metis sandbox *"
 
@@ -170,7 +176,10 @@ def main():
     parser.add_argument("--sandbox", action="store_true",
                         help="build the sandbox image if this machine's container engine lacks it")
     parser.add_argument("--rebuild-sandbox", action="store_true", help="always rebuild the sandbox image")
-    parser.add_argument("--all", action="store_true", help="--dev --claude-code --sandbox")
+    parser.add_argument("--host-tools", action="store_true",
+                        help="install nmap, ffuf, sqlmap, coap-client, mosquitto, hashcat and jwt_tool "
+                             "on the host (Homebrew on macOS; prints the apt command on Linux)")
+    parser.add_argument("--all", action="store_true", help="--dev --claude-code --sandbox --host-tools")
     parser.add_argument("--ca-cert", type=Path,
                         help="PEM CA of a TLS-intercepting proxy, trusted by pip only while building the sandbox")
     parser.add_argument("--no-ghidra", action="store_true",
@@ -180,7 +189,7 @@ def main():
                              "(default: $METIS_GHIDRA_DIR or ~/.local/share/metis/ghidra)")
     args = parser.parse_args()
     if args.all:
-        args.dev = args.claude_code = args.sandbox = True
+        args.dev = args.claude_code = args.sandbox = args.host_tools = True
     if os.name != "posix":
         raise SystemExit("Use Linux/macOS, or run this repository inside WSL on Windows.")
     if sys.version_info < (3, 8):  # noqa: UP036 -- this bootstrap precedes the project Python install.
@@ -198,6 +207,10 @@ def main():
         command.extend(["--extra", "dev"])
     if args.browser:
         command.extend(["--extra", "browser"])
+    # Keep jwt_tool's dependencies once it is installed, even on runs without --host-tools,
+    # because `uv sync` removes extras that are not requested.
+    if args.host_tools or (root / ".venv" / "bin" / "jwt_tool").exists():
+        command.extend(["--extra", "web"])
     run_uv_sync(command, root, environment)
     if args.browser:
         subprocess.run([str(root / ".venv/bin/playwright"), "install", "chromium"], cwd=root, check=True)
@@ -212,6 +225,9 @@ def main():
               flush=True)
     if args.sandbox or args.rebuild_sandbox:
         ensure_sandbox(root, args.rebuild_sandbox, args.ca_cert)
+    if args.host_tools:
+        print("METIS: host tools: " + json.dumps(host_tools.ensure_host_tools(root), ensure_ascii=False),
+              flush=True)
     if not args.no_ghidra:
         home = args.ghidra_dir.expanduser() if args.ghidra_dir else None
         print("METIS: Ghidra: " + json.dumps(ghidra_setup.ensure_ghidra(root, executable, home),

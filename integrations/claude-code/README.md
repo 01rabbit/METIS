@@ -28,6 +28,14 @@ session are not visible to another. If `/mcp` still reports `CONNECTION_CLOSED`,
 with `ps -eo pid,ppid,command | grep pyghidra-mcp`, stop idle ones, and reconnect. Re-run
 `python3 scripts/setup.py` to switch an older registration to the launcher.
 
+`python3 scripts/setup.py --host-tools` (included in `--all`) installs the host tools that
+must reach network targets, since the sandbox has no network: nmap, ffuf, sqlmap, coap-client,
+mosquitto clients, tshark, tcpdump and hashcat via Homebrew on macOS (on Linux it prints the
+`apt-get` command), plus jwt_tool at a pinned commit. On macOS it also installs GUI tools for the
+person as casks (Tunnelblick for OpenVPN 2.6, Wireshark, Burp Suite, Audacity, Sonic Visualiser,
+SageMath) and unpacks a hash-pinned offline CyberChef under `~/.local/share/metis/cyberchef/`. File-analysis tools live in the sandbox image instead; rebuild it
+with `python3 scripts/setup.py --rebuild-sandbox` after updating METIS.
+
 If Claude Code's sandbox is enabled, METIS network commands go through its
 proxy automatically. Add every host the problems use to the sandbox network
 allowlist (for ksnctf: `ksnctf.sweetduet.info` and the challenge server host

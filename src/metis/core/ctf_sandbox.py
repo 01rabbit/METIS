@@ -449,9 +449,13 @@ def build_image(database: Path, *, engine: str = "docker", platform: str | None 
 
 # Tools and cross runtimes that decide whether common CTF artifacts can be run or
 # inspected inside the image (C++/Rust/pthread x86-64 binaries need the cross
-# libstdc++/libgcc_s; steganography, 7z and PDF artifacts need their tools).
+# libstdc++/libgcc_s; steganography, 7z, PDF, disk-image, memory-image, packed-binary,
+# cracking, QR/OCR and audio artifacts need their tools).
 CAPABILITY_PROBE = (
-    "for t in python3 gdb-multiarch qemu-x86_64 qemu-i386 strace ltrace steghide 7z pdftotext; do "
+    "for t in python3 gdb-multiarch qemu-x86_64 qemu-i386 strace ltrace steghide 7z pdftotext "
+    "fls icat mmls unsquashfs qemu-img upx john zip2john gp pngcheck zbarimg tesseract ffmpeg sox "
+    "multimon-ng yara vol olevba stegseek zsteg one_gadget seccomp-tools jadx pycdc pycdas pyinstxtractor "
+    "hayabusa ilspycmd java ruby pwndbg gef RsaCtfTool ROPgadget checksec foremost tcpdump; do "
     "command -v $t >/dev/null && printf '%s ' $t; done; "
     "for f in /usr/x86_64-linux-gnu/lib/libstdc++.so.6 /usr/x86_64-linux-gnu/lib/libgcc_s.so.1 "
     "/usr/i686-linux-gnu/lib/libstdc++.so.6; do [ -e $f ] && printf '%s ' $f; done"

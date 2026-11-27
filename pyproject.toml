@@ -22,6 +22,8 @@ dependencies = [
 dev = ["pytest>=8.3", "ruff>=0.7", "mypy>=1.13", "build>=1.2"]
 agents = ["openai-agents>=0.1"]
 browser = ["playwright>=1.47"]
+# jwt_tool (cloned by `scripts/setup.py --host-tools`) runs on the project Python.
+web = ["requests>=2.32", "termcolor>=2.4", "cprint>=1.2", "pycryptodomex>=3.20", "ratelimit>=2.2"]
 
 [project.scripts]
 metis = "metis.cli:main"
