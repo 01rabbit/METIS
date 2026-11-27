@@ -326,3 +326,25 @@ def test_cli_udp_flow(tmp_path, udp_service, capsys, monkeypatch):
     script.write_text(json.dumps({"steps": [{"send": "x"}]}))
     with pytest.raises(SystemExit):  # no TCP grant: `latest` for TCP commands skips the UDP grant
         cli("exchange", run_id, "latest", "--script", str(script))
+
+
+@pytest.mark.parametrize("udp_service", [_snmp_agent], indirect=True)
+def test_snmp_community_never_reaches_stored_transcripts_or_output(tmp_path, udp_service):
+    workflow, run_id = _grant(tmp_path, udp_service)
+    walked = workflow.snmp(run_id, 0, oids=["1.3.6.1"], community="secret", walk=True)
+    assert walked["ok"] and walked["count"] == 4
+    assert "secret" not in json.dumps(walked)
+    stored = [path.read_bytes() for path in workflow.session.artifact_root(run_id).rglob("*") if path.is_file()]
+    remote = [data for data in stored if b"FLAG{snmp_walk}" in data or b"464c41477b736e6d705f77616c6b7d" in data]
+    assert remote, "the transcript and received bytes are stored"
+    for data in stored:
+        assert b"secret" not in data and b"736563726574" not in data
+
+
+@pytest.mark.parametrize("udp_service", [_coap_server], indirect=True)
+def test_invalid_coap_options_fail_before_the_run_is_touched(tmp_path, udp_service):
+    workflow, run_id = _grant(tmp_path, udp_service)
+    for bad in ({"content_format": -1}, {"content_format": 70000}, {"method": "trace"}):
+        with pytest.raises(ValueError):
+            workflow.coap(run_id, 0, **bad)
+    assert workflow.coap(run_id, 0)["ok"]  # the run still accepts actions

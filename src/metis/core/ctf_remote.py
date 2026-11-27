@@ -664,13 +664,20 @@ class RemoteWorkflow:
     class _UdpSession:
         """Bookkeeping shared by the UDP commands: limits, transcript and byte totals."""
 
-        def __init__(self, sock: socket.socket, deadline: float):
+        def __init__(self, sock: socket.socket, deadline: float, secrets: tuple[bytes, ...] = ()):
             self.sock = sock
             self.deadline = deadline
             self.sent = hashlib.sha256()
             self.received = bytearray()
             self.transcript: list[dict[str, Any]] = []
             self.datagrams = 0
+            self.secrets = tuple(secret for secret in secrets if secret)
+
+        def scrub(self, data: bytes) -> bytes:
+            """Mask credentials (an SNMP community) in everything that is hashed or stored."""
+            for secret in self.secrets:
+                data = data.replace(secret, b"*" * len(secret))
+            return data
 
         def send(self, payload: bytes) -> None:
             if len(payload) > MAX_DATAGRAM:
@@ -682,8 +689,9 @@ class RemoteWorkflow:
                 self.sock.send(payload)
             except PermissionError:
                 raise ValueError(UDP_SANDBOX_HINT) from None
-            self.sent.update(payload)
-            self.transcript.append({"dir": "send", "hex": payload.hex()})
+            stored = self.scrub(payload)
+            self.sent.update(stored)
+            self.transcript.append({"dir": "send", "hex": stored.hex()})
 
         def recv(self, timeout: float) -> bytes | None:
             remaining = min(timeout, self.deadline - time.monotonic())
@@ -699,11 +707,12 @@ class RemoteWorkflow:
                 raise
             if len(self.received) + len(data) > MAX_EXCHANGE_BYTES:
                 raise ValueError("received byte limit exceeded")
-            self.received.extend(data)
-            self.transcript.append({"dir": "recv", "hex": data.hex()})
+            stored = self.scrub(data)
+            self.received.extend(stored)
+            self.transcript.append({"dir": "recv", "hex": stored.hex()})
             return data
 
-    def _udp_start(self, run_id: str, index: int, action: str, timeout: float
+    def _udp_start(self, run_id: str, index: int, action: str, timeout: float, secrets: tuple[bytes, ...] = ()
                    ) -> tuple[str, int, RemoteWorkflow._UdpSession]:
         host, port, address = self._udp_endpoint(run_id, index)
         self.session._reserve(run_id, "remote_service_exchange", endpoint=f"{host}:{port}/udp", steps=action)
@@ -714,7 +723,7 @@ class RemoteWorkflow:
             # Close the reserved action so the run returns to planning and can be retried.
             self._finish(run_id, False, b"", hashlib.sha256().hexdigest(), [])
             raise
-        return host, port, self._UdpSession(sock, time.monotonic() + MAX_UDP_SECONDS)
+        return host, port, self._UdpSession(sock, time.monotonic() + MAX_UDP_SECONDS, secrets)
 
     def _udp_end(self, run_id: str, host: str, port: int, session: RemoteWorkflow._UdpSession, ok: bool,
                  output: dict[str, Any], error: str | None = None) -> dict[str, Any]:
@@ -752,7 +761,7 @@ class RemoteWorkflow:
                 results.append({"datagram": number, "sent_bytes": len(payload), "replies": answers})
         except ConnectionRefusedError:
             ok, error = False, "ICMP port unreachable: nothing listens on this UDP port"
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, OverflowError) as exc:
             ok, error = False, str(exc)[:300] if isinstance(exc, ValueError) else type(exc).__name__
         if ok and replies and not any(item["replies"] for item in results):
             error = "no reply before timeout (UDP gives no error for a silent service)"
@@ -765,6 +774,13 @@ class RemoteWorkflow:
         """One CoAP request; GET follows Block2 until the whole representation is received."""
         if block_size not in {16, 32, 64, 128, 256, 512, 1024}:
             raise ValueError("block size must be a power of two from 16 to 1024")
+        if content_format is not None and not 0 <= content_format <= 0xFFFF:
+            raise ValueError("Content-Format must be 0-65535")
+        if len(payload) > MAX_DATAGRAM - 1024:
+            raise ValueError("CoAP payload too large for one datagram")
+        # Encode once before reserving the action, so a bad method or option fails without touching the run.
+        coap_request(method, path, message_id=0, token=b"\0" * 4, query=query, payload=payload,
+                     content_format=content_format, uri_host=uri_host)
         szx = block_size.bit_length() - 5
         try:
             host, port, session = self._udp_start(run_id, index, "coap", timeout)
@@ -813,7 +829,7 @@ class RemoteWorkflow:
                 szx = value & 0x07
         except ConnectionRefusedError:
             ok, error = False, "ICMP port unreachable: nothing listens on this UDP port"
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, OverflowError) as exc:
             ok, error = False, str(exc)[:300] if isinstance(exc, ValueError) else type(exc).__name__
         output: dict[str, Any] = {"request": {"method": method.upper(), "path": path, "query": query or []}}
         if final is not None:
@@ -868,8 +884,12 @@ class RemoteWorkflow:
         if not 1 <= len(roots) <= 32:
             raise ValueError("give 1-32 OIDs")
         max_rows = max(1, min(max_rows, MAX_SNMP_WALK))
+        if version not in {"1", "2c"}:
+            raise ValueError("SNMP version must be 1 or 2c")
         try:
-            host, port, session = self._udp_start(run_id, index, "snmp-walk" if walk else "snmp-get", timeout)
+            # The community is a credential: it is masked in the stored transcript and the output.
+            host, port, session = self._udp_start(run_id, index, "snmp-walk" if walk else "snmp-get", timeout,
+                                                  secrets=(community.encode(),))
         except OSError as exc:
             return {"run_id": run_id, "ok": False, "error": "socket failed: " + type(exc).__name__,
                     "detail": str(exc)[:200]}
@@ -935,9 +955,9 @@ class RemoteWorkflow:
                         break
         except ConnectionRefusedError:
             ok, error = False, "ICMP port unreachable: nothing listens on this UDP port"
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, OverflowError) as exc:
             ok, error = False, str(exc)[:300] if isinstance(exc, ValueError) else type(exc).__name__
-        output = {"request": {"oids": [format_oid(root) for root in roots], "community": community,
+        output = {"request": {"oids": [format_oid(root) for root in roots], "community": "<redacted>",
                               "version": version, "walk": walk},
                   "varbinds": rows, "count": len(rows), "truncated": truncated}
         return self._udp_end(run_id, host, port, session, ok, output, error)
