@@ -50,7 +50,8 @@ Attack-defense mode prioritizes service recovery and patch regression checks.
 See [tournament mode](docs/TOURNAMENT_MODE.md).
 
 For manual preparation, run `python3 scripts/setup.py` followed by
-`.venv/bin/metis doctor`.
+`.venv/bin/metis doctor`. Setup also installs a checksum-pinned Ghidra and
+registers pyghidra-mcp for Claude Code (Java 21+ required; `--no-ghidra` skips it).
 
 A standard CTFd problem can also be opened directly:
 

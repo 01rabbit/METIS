@@ -9,6 +9,10 @@ new one) run:
 which (re)creates the project-local Python environment, re-points the Claude
 Code integration at the new location, and (re)builds the dynamic-analysis
 sandbox image when the container engine does not have it yet.
+
+Every run also installs a pinned, checksum-verified Ghidra for static reverse
+engineering and registers pyghidra-mcp for Claude Code (see scripts/ghidra_setup.py).
+Pass --no-ghidra to skip it.
 """
 from __future__ import annotations
 
@@ -22,6 +26,9 @@ import venv
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ghidra_setup  # sibling bootstrap module, stdlib only
+
 SANDBOX_PATTERN = "/.venv/bin/metis sandbox *"
 
 
@@ -166,6 +173,11 @@ def main():
     parser.add_argument("--all", action="store_true", help="--dev --claude-code --sandbox")
     parser.add_argument("--ca-cert", type=Path,
                         help="PEM CA of a TLS-intercepting proxy, trusted by pip only while building the sandbox")
+    parser.add_argument("--no-ghidra", action="store_true",
+                        help="skip installing Ghidra and registering pyghidra-mcp (installed by default)")
+    parser.add_argument("--ghidra-dir", type=Path,
+                        help="directory that holds (or will hold) the Ghidra install "
+                             "(default: $METIS_GHIDRA_DIR or ~/.local/share/metis/ghidra)")
     args = parser.parse_args()
     if args.all:
         args.dev = args.claude_code = args.sandbox = True
@@ -200,6 +212,10 @@ def main():
               flush=True)
     if args.sandbox or args.rebuild_sandbox:
         ensure_sandbox(root, args.rebuild_sandbox, args.ca_cert)
+    if not args.no_ghidra:
+        home = args.ghidra_dir.expanduser() if args.ghidra_dir else None
+        print("METIS: Ghidra: " + json.dumps(ghidra_setup.ensure_ghidra(root, executable, home),
+                                             ensure_ascii=False), flush=True)
     subprocess.run([str(root / ".venv/bin/python"), "-m", "metis.cli", "doctor"], cwd=root, check=True)
     print("METIS is ready in this checkout. Start with ./start (or ./start --agent claude).")
 
