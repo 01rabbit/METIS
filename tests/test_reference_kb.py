@@ -303,3 +303,15 @@ def test_codex_prep_keeps_artifacts_apart_from_lane_files(tmp_path, monkeypatch)
     assert (work / "files/.run_id").read_text() == "evidence:.run_id"
     assert (work / ".run_id").read_text().strip() == "run12345"
     assert "Files (in files/)" in (work / "statement.md").read_text()
+
+
+def test_exclusions_apply_before_ranking_and_dedupe(tmp_path, library_dir):
+    withheld = "".join(f"### [Crypto] 二重の鍵の解説 {i}（サンプルCTF・2026）\n- 見分け方: 二重の鍵 古典暗号 {i}\n"
+                       for i in range(8))
+    (library_dir / "examples.md").write_text(withheld, encoding="utf-8")
+    knowledge = KnowledgeBase(tmp_path / "metis.sqlite")
+    run_id = knowledge.session.demo()[0]["run_id"]
+    knowledge.session.set_split(run_id, "practice")
+    knowledge.exclude_reference_sources(run_id, ["examples.md"])
+    cards = knowledge.reference_for_run(run_id, title="二重の鍵", text="古典暗号", limit=3)
+    assert cards and all(card["source"] == "cards.md" for card in cards)

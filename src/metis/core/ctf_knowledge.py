@@ -369,8 +369,8 @@ class KnowledgeBase:
         ranked = cached_library().rank(title=scrub_query(title)[:300], text=scrub_query(text)[:2000],
                                        categories=categories, artifacts=artifacts,
                                        contest=contest or os.environ.get("METIS_KB_PROFILE") or None,
-                                       limit=min(20, limit + 3 * len(excluded)) if excluded else limit)
-        cards = [card for card in ranked if card["source"] not in excluded][:limit]
+                                       limit=limit, exclude_sources=excluded)
+        cards = [card for card in ranked if card["source"] not in excluded]
         if cards:
             now = time.time()
             with sqlite3.connect(self.database) as db:

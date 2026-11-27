@@ -284,7 +284,7 @@ class ReferenceLibrary:
 
     def rank(self, *, title: str = "", text: str = "", categories: list[str] | None = None,
              artifacts: list[str] | None = None, contest: str | None = None,
-             limit: int = 3) -> list[dict]:
+             limit: int = 3, exclude_sources: frozenset[str] | set[str] = frozenset()) -> list[dict]:
         if not 1 <= limit <= 20:
             raise ValueError("invalid reference search bounds")
         if contest is not None and contest not in PROFILES:
@@ -306,6 +306,8 @@ class ReferenceLibrary:
         stem = title.strip()
         scored = []
         for index, card in enumerate(self.cards):
+            if card.source in exclude_sources:
+                continue  # withheld before ranking and dedupe, so allowed cards fill the slots
             score = self._score(query, index)
             bonus = 50.0 if len(stem) >= 2 and stem in card.title else 0.0
             if score <= 0 and not bonus:
