@@ -708,7 +708,12 @@ class RemoteWorkflow:
         host, port, address = self._udp_endpoint(run_id, index)
         self.session._reserve(run_id, "remote_service_exchange", endpoint=f"{host}:{port}/udp", steps=action)
         timeout = max(0.1, min(timeout, MAX_UDP_SECONDS))
-        sock = self._udp_open(host, port, address, timeout)
+        try:
+            sock = self._udp_open(host, port, address, timeout)
+        except (OSError, ValueError):
+            # Close the reserved action so the run returns to planning and can be retried.
+            self._finish(run_id, False, b"", hashlib.sha256().hexdigest(), [])
+            raise
         return host, port, self._UdpSession(sock, time.monotonic() + MAX_UDP_SECONDS)
 
     def _udp_end(self, run_id: str, host: str, port: int, session: RemoteWorkflow._UdpSession, ok: bool,
@@ -772,6 +777,7 @@ class RemoteWorkflow:
         responses: list[dict[str, Any]] = []
         ok, error, block = True, None, 0
         final = None
+        truncated = False
         try:
             while True:
                 message_id = (message_id + 1) & 0xFFFF
@@ -782,7 +788,8 @@ class RemoteWorkflow:
                 reply = None
                 for _attempt in range(3):  # RFC 7252 retransmits CON requests; keep it short and bounded
                     session.send(request)
-                    reply = self._coap_reply(session, token, message_id, timeout)
+                    reply = self._coap_reply(session, token, message_id, timeout,
+                                             expected_block=block if block or method.lower() == "get" else None)
                     if reply is not None:
                         break
                 if reply is None:
@@ -795,7 +802,12 @@ class RemoteWorkflow:
                     raise ValueError("received byte limit exceeded")
                 blocks = reply.option(23)
                 value = int.from_bytes(blocks[0], "big") if blocks and blocks[0] else 0
-                if not blocks or not describe_block(value)["more"] or len(responses) >= MAX_COAP_BLOCKS:
+                if not blocks or not describe_block(value)["more"]:
+                    break
+                if len(responses) >= MAX_COAP_BLOCKS:
+                    truncated = True
+                    error = (f"stopped after {MAX_COAP_BLOCKS} blocks while the server still had more; "
+                             "the payload is incomplete (use a larger --block-size)")
                     break
                 block = describe_block(value)["num"] + 1
                 szx = value & 0x07
@@ -805,7 +817,8 @@ class RemoteWorkflow:
             ok, error = False, str(exc)[:300] if isinstance(exc, ValueError) else type(exc).__name__
         output: dict[str, Any] = {"request": {"method": method.upper(), "path": path, "query": query or []}}
         if final is not None:
-            output["response"] = {**final.describe(), "blocks": len(responses), "payload": _text(bytes(body))}
+            output["response"] = {**final.describe(), "blocks": len(responses), "payload": _text(bytes(body)),
+                                  "complete": not truncated}
             output["ok_code"] = final.code.startswith("2.")
             formats = final.option(12)
             if path.rstrip("/").endswith(".well-known/core") or (formats and int.from_bytes(formats[0], "big") == 40):
@@ -814,8 +827,13 @@ class RemoteWorkflow:
 
     @staticmethod
     def _coap_reply(session: RemoteWorkflow._UdpSession, token: bytes, message_id: int,
-                    timeout: float) -> Any:
-        """Wait for the response carrying ``token``; ACK a separate CON response."""
+                    timeout: float, expected_block: int | None = None) -> Any:
+        """Wait for the response to the current request; ACK a separate CON response.
+
+        The token stays the same across a Block2 transfer, so a piggybacked ACK must also carry
+        this request's message ID, and a response with a Block2 option must be the block that
+        was asked for. Late duplicates of earlier blocks are dropped instead of appended.
+        """
         waited_for_separate = False
         while True:
             data = session.recv(timeout if not waited_for_separate else max(timeout, 5.0))
@@ -833,7 +851,14 @@ class RemoteWorkflow:
             if reply.token != token:
                 continue
             if reply.type == "CON":
-                session.send(coap_ack(reply.message_id))
+                session.send(coap_ack(reply.message_id))  # also stops retransmission of stale ones
+            if reply.type == "ACK" and reply.message_id != message_id:
+                continue
+            blocks = reply.option(23)
+            if expected_block is not None and blocks:
+                number = int.from_bytes(blocks[0], "big") >> 4 if blocks[0] else 0
+                if number != expected_block:
+                    continue
             return reply
 
     def snmp(self, run_id: str, index: int, *, oids: list[str], community: str = "public", version: str = "2c",

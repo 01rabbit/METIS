@@ -259,16 +259,53 @@ def test_silent_and_closed_udp_ports_are_reported(tmp_path):
         silent[0].close()
 
 
-def test_udp_blocked_by_the_agent_sandbox_explains_the_fix(tmp_path, monkeypatch):
-    workflow, run_id = _grant(tmp_path, 9)
+@pytest.mark.parametrize("udp_service", [lambda data: [b"pong"]], indirect=True)
+def test_udp_blocked_by_the_agent_sandbox_explains_the_fix_and_the_run_recovers(tmp_path, monkeypatch,
+                                                                                 udp_service):
+    workflow, run_id = _grant(tmp_path, udp_service)
+    real_socket = socket.socket
 
-    class Blocked(socket.socket):
+    class Blocked(real_socket):
         def connect(self, address):
             raise PermissionError(1, "Operation not permitted")
 
     monkeypatch.setattr("metis.core.ctf_remote.socket.socket", Blocked)
     with pytest.raises(ValueError, match="excluded command"):
         workflow.udp(run_id, 0, [b"x"])
+    # The reserved action was closed, so the run accepts the retry once UDP is allowed.
+    monkeypatch.setattr("metis.core.ctf_remote.socket.socket", real_socket)
+    retried = workflow.udp(run_id, 0, [b"x"])
+    assert retried["ok"] and retried["datagrams"][0]["replies"][0]["text"] == "pong"
+
+
+def _stale_block_server():
+    """Answers each Block2 request after the first with a late duplicate of the previous block first."""
+    previous: list[bytes] = []
+
+    def handle(data: bytes) -> list[bytes]:
+        replies = _coap_server(data)
+        stale = previous[:1]
+        previous[:] = replies
+        return stale + replies
+    return handle
+
+
+@pytest.mark.parametrize("udp_service", [_stale_block_server()], indirect=True)
+def test_coap_blockwise_ignores_late_duplicates_of_earlier_blocks(tmp_path, udp_service):
+    workflow, run_id = _grant(tmp_path, udp_service)
+    big = workflow.coap(run_id, 0, path="/big", block_size=256)
+    assert big["ok"] and big["response"]["blocks"] == 10 and big["response"]["complete"]
+    assert bytes.fromhex(big["response"]["payload"]["hex"]) == bytes(range(256)) * 10
+
+
+@pytest.mark.parametrize("udp_service", [_coap_server], indirect=True)
+def test_coap_block_cap_reports_an_incomplete_payload(tmp_path, udp_service, monkeypatch):
+    monkeypatch.setattr("metis.core.ctf_remote.MAX_COAP_BLOCKS", 3)
+    workflow, run_id = _grant(tmp_path, udp_service)
+    capped = workflow.coap(run_id, 0, path="/big", block_size=256)
+    assert capped["response"]["complete"] is False and capped["response"]["blocks"] == 3
+    assert "incomplete" in capped["error"]
+    assert bytes.fromhex(capped["response"]["payload"]["hex"]) == (bytes(range(256)) * 10)[:768]
 
 
 @pytest.mark.parametrize("udp_service", [_coap_server], indirect=True)
