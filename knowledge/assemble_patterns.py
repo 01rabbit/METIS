@@ -72,6 +72,7 @@ def main() -> None:
         toc.append(f"- {title}")
         body.append(f"## {title}\n<!-- kb-tags: {tags} -->\n\n{demote(text)}\n")
     doc = HEADER + "\n".join(toc) + "\n\n" + "\n".join(body)
+    OUT.parent.mkdir(parents=True, exist_ok=True)  # local view; absent on a fresh checkout
     OUT.write_text(doc, encoding="utf-8")
     MIRROR.write_text(doc, encoding="utf-8")
     cards = sum(1 for line in doc.splitlines() if line.startswith("#### ["))
