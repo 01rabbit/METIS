@@ -799,7 +799,7 @@ class RemoteWorkflow:
         responses: list[dict[str, Any]] = []
         ok, error, block = True, None, 0
         final = None
-        truncated = False
+        finished = False  # set only when the last block (or a single-block answer) arrived
         try:
             while True:
                 message_id = (message_id + 1) & 0xFFFF
@@ -825,14 +825,13 @@ class RemoteWorkflow:
                 blocks = reply.option(23)
                 value = int.from_bytes(blocks[0], "big") if blocks and blocks[0] else 0
                 if not blocks or not describe_block(value)["more"]:
+                    finished = True
                     break
                 if not follows:
-                    truncated = True
                     error = (f"the {method.upper()} response has more blocks; they are not fetched "
                              "automatically because repeating the request could repeat the operation")
                     break
                 if len(responses) >= MAX_COAP_BLOCKS:
-                    truncated = True
                     error = (f"stopped after {MAX_COAP_BLOCKS} blocks while the server still had more; "
                              "the payload is incomplete (use a larger --block-size)")
                     break
@@ -845,7 +844,9 @@ class RemoteWorkflow:
         output: dict[str, Any] = {"request": {"method": method.upper(), "path": path, "query": query or []}}
         if final is not None:
             output["response"] = {**final.describe(), "blocks": len(responses), "payload": _text(bytes(body)),
-                                  "complete": not truncated}
+                                  "complete": finished}
+            if not finished and error is None:
+                error = "the block transfer ended before the last block"
             output["ok_code"] = final.code.startswith("2.")
             formats = final.option(12)
             if path.rstrip("/").endswith(".well-known/core") or (formats and int.from_bytes(formats[0], "big") == 40):

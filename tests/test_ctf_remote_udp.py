@@ -382,3 +382,35 @@ def test_coap_block2_is_followed_only_where_repeating_the_request_is_safe(tmp_pa
     fetched = workflow.coap(run_id, 0, method="fetch", path="/bigfetch", payload=b"q")
     assert fetched["ok"] and fetched["response"]["complete"] and fetched["response"]["blocks"] == 3
     assert fetched["response"]["payload"]["text"] == "A" * 64 + "B" * 64 + "C" * 64
+
+
+def _first_block_only(data: bytes) -> list[bytes]:
+    """Answers block 0 of /big and then goes silent."""
+    request = U.coap_parse(data)
+    blocks = request.option(23)
+    value = int.from_bytes(blocks[0], "big") if blocks and blocks[0] else 0
+    return _coap_server(data) if value >> 4 == 0 else []
+
+
+@pytest.mark.parametrize("udp_service", [_first_block_only], indirect=True)
+def test_interrupted_block_transfer_is_reported_incomplete(tmp_path, udp_service):
+    workflow, run_id = _grant(tmp_path, udp_service)
+    partial = workflow.coap(run_id, 0, path="/big", block_size=256, timeout=0.2)
+    assert partial["ok"] is False and partial["response"]["complete"] is False
+    assert partial["response"]["blocks"] == 1
+
+
+@pytest.mark.parametrize("udp_service", [lambda data: [b"pong"]], indirect=True)
+def test_cli_udp_file_reads_are_bounded(tmp_path, udp_service, monkeypatch, capsys):
+    database, run_id = _run(tmp_path)
+
+    def cli(*arguments):
+        monkeypatch.setattr(sys, "argv", ["metis", "remote", "--database", str(database), *arguments])
+        return main()
+
+    assert cli("grant", run_id, "127.0.0.1", str(udp_service), "--udp") == 0
+    capsys.readouterr()
+    # An endless stream is read only up to one oversized datagram, which is then refused.
+    assert cli("udp", run_id, "latest", "--file", "/dev/zero") == 1
+    assert "larger than 65507" in json.loads(capsys.readouterr().out)["error"]
+    assert cli("udp", run_id, "latest", "--text", "ping") == 0

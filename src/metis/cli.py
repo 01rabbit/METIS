@@ -1342,7 +1342,10 @@ def main() -> int:
                 elif args.text:
                     datagrams = [item.encode() for item in args.text]
                 else:
-                    datagrams = [path.read_bytes()[:65_508] for path in args.file]
+                    datagrams = []
+                    for path in args.file:
+                        with path.open("rb") as stream:  # read at most one oversized datagram
+                            datagrams.append(stream.read(65_508))
                 output = remote_workflow.udp(args.run_id, args.index, datagrams, replies=args.replies,
                                              timeout=args.timeout)
             elif args.remote_command == "coap":
