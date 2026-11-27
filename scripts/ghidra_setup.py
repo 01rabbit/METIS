@@ -26,6 +26,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import time
 import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -42,7 +43,8 @@ PYGHIDRA_MCP = "pyghidra-mcp@0.3.0"
 MCP_NAME = "pyghidra-mcp"
 MAX_DOWNLOAD_BYTES = 700 * 1024 * 1024
 MAX_EXTRACT_BYTES = 2 * 1024 * 1024 * 1024
-DOWNLOAD_TIMEOUT_SECONDS = 1800
+DOWNLOAD_TIMEOUT_SECONDS = 1800  # whole download, enforced with a monotonic deadline
+DOWNLOAD_STALL_SECONDS = 60  # each blocking connect/read; bounds how far the deadline can be overrun
 NATIVE_BUILD_TIMEOUT_SECONDS = 1200
 MIN_JAVA_MAJOR = 21
 
@@ -117,8 +119,13 @@ def find_java_home() -> Path | None:
 
 
 def download_verified(url: str, destination: Path, sha256: str, limit: int = MAX_DOWNLOAD_BYTES,
-                      timeout: int = DOWNLOAD_TIMEOUT_SECONDS, opener=urllib.request.urlopen) -> Path:
-    """Stream ``url`` to ``destination`` and keep it only when its SHA-256 matches."""
+                      timeout: float = DOWNLOAD_TIMEOUT_SECONDS, opener=urllib.request.urlopen,
+                      stall: float = DOWNLOAD_STALL_SECONDS, clock=time.monotonic) -> Path:
+    """Stream ``url`` to ``destination`` and keep it only when its SHA-256 matches.
+
+    ``timeout`` bounds the whole transfer. ``urlopen``'s own timeout only bounds each blocking
+    operation, so it is set to ``stall`` and the overall deadline is checked after every chunk.
+    """
     if not url.startswith("https://"):
         raise ValueError("only HTTPS downloads are allowed")
     if destination.is_file() and _sha256(destination) == sha256:
@@ -127,8 +134,11 @@ def download_verified(url: str, destination: Path, sha256: str, limit: int = MAX
     digest = hashlib.sha256()
     size = 0
     try:
-        with opener(url, timeout=timeout) as response, partial.open("wb") as stream:
+        deadline = clock() + timeout
+        with opener(url, timeout=min(stall, timeout)) as response, partial.open("wb") as stream:
             while chunk := response.read(1024 * 1024):
+                if clock() > deadline:
+                    raise TimeoutError(f"download did not finish within {timeout:.0f} seconds")
                 size += len(chunk)
                 if size > limit:
                     raise ValueError(f"download exceeded {limit} bytes")
@@ -247,6 +257,9 @@ def ensure_ghidra(root: Path, uv: str, home: Path | None = None) -> dict:
         reuse = os.environ.get("GHIDRA_INSTALL_DIR") and existing.name == GHIDRA_DIRNAME \
             and installed_version(existing) == GHIDRA_VERSION
         home = existing.parent if reuse else default_home()
+    # Resolve against the caller's working directory now: MCP registration and doctor run from
+    # the checkout, where a relative path would point somewhere else.
+    home = home.expanduser().resolve()
     result: dict = {"version": GHIDRA_VERSION, "home": str(home), "installed": False}
     try:
         platform_name = native_platform()

@@ -75,7 +75,7 @@ def test_download_keeps_only_a_matching_checksum(tmp_path):
     seen: list = []
     target = G.download_verified("https://example.test/g.zip", tmp_path / "g.zip", good,
                                  opener=_opener(payload, seen))
-    assert target.read_bytes() == payload and seen[0][1] == G.DOWNLOAD_TIMEOUT_SECONDS
+    assert target.read_bytes() == payload and seen[0][1] == G.DOWNLOAD_STALL_SECONDS
     again = G.download_verified("https://example.test/g.zip", target, good, opener=_opener(b"", seen))
     assert again == target and len(seen) == 1  # already verified: no second download
     with pytest.raises(ValueError, match="SHA-256 mismatch"):
@@ -217,3 +217,32 @@ def test_setup_exposes_the_opt_out_flag():
     result = subprocess.run(["python3", str(ROOT / "scripts" / "setup.py"), "--help"],
                             capture_output=True, text=True, check=True)
     assert "--no-ghidra" in result.stdout and "--ghidra-dir" in result.stdout
+
+
+def test_download_enforces_an_overall_deadline(tmp_path):
+    ticks = iter([0.0, 10.0, 31.0])  # start, after chunk 1, after chunk 2
+
+    class Slow(_Response):
+        def read(self, size=-1):
+            return super().read(4)
+
+    def open_url(url, timeout):
+        assert timeout == 5  # per-operation bound is the stall limit, not the whole deadline
+        return Slow(b"slow-but-steady-stream")
+    with pytest.raises(TimeoutError, match="within 30 seconds"):
+        G.download_verified("https://example.test/g.zip", tmp_path / "g.zip", "0" * 64, timeout=30,
+                            stall=5, opener=open_url, clock=lambda: next(ticks))
+    assert not (tmp_path / "g.zip").exists() and not (tmp_path / "g.zip.part").exists()
+
+
+def test_relative_ghidra_dir_is_resolved_against_the_caller(tmp_path, monkeypatch):
+    caller = tmp_path / "caller"
+    caller.mkdir()
+    (tmp_path / "checkout").mkdir()
+    monkeypatch.chdir(caller)
+    monkeypatch.delenv("GHIDRA_INSTALL_DIR", raising=False)
+    monkeypatch.setattr(G, "find_java_home", lambda: None)
+    result = G.ensure_ghidra(tmp_path / "checkout", "/bin/uv", Path("rel/ghidra"))
+    assert result["home"] == str(caller.resolve() / "rel" / "ghidra")
+    monkeypatch.setenv("METIS_GHIDRA_DIR", "env/ghidra")
+    assert G.ensure_ghidra(tmp_path / "checkout", "/bin/uv")["home"] == str(caller.resolve() / "env" / "ghidra")
