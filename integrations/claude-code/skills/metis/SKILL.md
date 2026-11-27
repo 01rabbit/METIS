@@ -155,7 +155,7 @@ brief, run `.venv/bin/metis memory brief RUN_ID --text [--contest mod|jp|beginne
 and paste it: leaving card lookup to the solver made results vary between runs in
 rehearsal. With `METIS_CVE_SEARCH` set to a local CVE index, the brief also lists
 CVE leads for product names in the statement. Check the reference layer with
-`metis memory reference stats|eval`. To rehearse on problems a reference file already solves (published examples, past problems), withhold that file per run with `metis memory reference exclude --run RUN_ID --source FILE.md`; this is stored in METIS, so subagents that fetch their own brief respect it (an environment variable set only in Daybreak's shell does not reach them).
+`metis memory reference stats|eval`. To rehearse on problems a reference file already solves (published examples, past problems), withhold that file when opening the run (`metis codex intake ... --exclude-reference FILE.md` or `metis web open URL --exclude-reference FILE.md`, so even the first brief omits it; later additions use `metis memory reference exclude --run RUN_ID --source FILE.md`); this is stored in METIS, so subagents that fetch their own brief respect it (an environment variable set only in Daybreak's shell does not reach them).
 
 ### Recording card use
 

@@ -23,7 +23,7 @@
 | 順番 | 対象 | 担当 |
 |---|---|---|
 | 1 | Welcome、配点が低いもの、多段エンコード、古典暗号 | Daybreak が直接解くか、inline tools で解く |
-| 2 | Crypto、Programming（ローカルで完結するもの）、Rev | **Claude の solver と Codex を必ず同時に**走らせる。先に検証が取れた方を使う。2 本の答えが食い違ったら、Daybreak が sandbox で検証する（三角の綻びでは、`% 3` だけを直した出力 `flag{1000}` と、正しい `flag{32064}` が分かれた） |
+| 2 | Crypto、Programming（ローカルで完結するもの）、Rev | **Claude の solver と Codex を必ず同時に**走らせる。先に検証が取れた方を使う。2 本の答えが食い違ったら、Daybreak が sandbox で検証する（三角の綻びでは、`% 3` だけを直した出力 `⟦answer:docs/contests/modcc-u25-2026-runbook.md#1⟧` と、正しい `⟦answer:docs/contests/modcc-u25-2026-runbook.md#2⟧` が分かれた） |
 | 3 | Web、Network、Forensics | Claude の solver（ctf-web、ctf-forensics）。Codex は、pcap やファイルの解析が詰まったときだけ。**VLC 系の大会は、VPN の先で動くサービス（SNMP、AXFR、DoH、CoAP、HTCPCP、nc、10.10.10.x の内部サーバ）を相手にする問題が多い**。Host ヘッダや仮想ホストの切り替え（`/etc/hosts` 相当は `--resolve`）が繰り返し出る。サービスの応答は、まず保存してから解析する。ディスクやファイルシステムのイメージ（VHD、NTFS、SquashFS、ext4）は、入れ子を再帰でたどる |
 | 4 | Pwn | ctf-pwn。安全機能で止まったら 2.1 に従う |
 | 5 | OSINT 2 問 | Daybreak 自身が patterns の D〜F 節に沿って、WebSearch と Chrome で調べる。15 分進まなければ後回しにする |
@@ -57,15 +57,15 @@
 
 1. 回答形式と照合する。wrapper（`flag{}` か `FLAG{}`、まれに `FLAG()`）、大文字と小文字、0 埋め、区切り文字、桁数。
    - **U-25 の形式**：
-     - **公式例題 8 問はすべて大文字の `FLAG{...}`** で、中身は復元したものをそのまま使う（大小が混ざった leet 表記、`FLAG{10桁の整数}`、`FLAG{XX123}` など）。
+     - **公式例題 8 問はすべて大文字の `FLAG{...}`** で、中身は復元したものをそのまま使う（大小が混ざった leet 表記、`⟦answer:docs/contests/modcc-u25-2026-runbook.md#3⟧`、`⟦answer:docs/contests/modcc-u25-2026-runbook.md#4⟧` など）。
      - 2026-02 の大会は小文字の `flag{...}` だったので、**同じ運営でも大会ごとに変わる**。
      - 提出欄の入力例は `flag(XXX)` になっていて、例題と一致しない。**問題ごとに、問題文の形式を最優先にする**。書かれていなければ `FLAG{...}` を第一候補にする。
    - **中身しか得られなかったとき**（大文字だけの古典暗号の平文など）は、必ず wrapper で包む。U-25 での候補は次の順にする。
-     1. `FLAG{原文のまま}`
-     2. `FLAG{小文字}`
-     3. `flag{小文字}`
-   - 2026-02 の過去問「二重の格子」の公式の答えは `flag{小文字}` だった。2 回のリハーサル（11/25、11/27）で、solver と Codex がどちらも外枠なしの大文字で答えている。solver の candidate をそのまま出さず、この正規化を Daybreak が必ず行う。
-   - 第二候補以降は、問題文に例があればそれに従い、なければ `flag{原文の大文字}` → `FLAG{...}` の順にする。
+     1. `⟦answer:docs/contests/modcc-u25-2026-runbook.md#5⟧`
+     2. `⟦answer:docs/contests/modcc-u25-2026-runbook.md#6⟧`
+     3. `⟦answer:docs/contests/modcc-u25-2026-runbook.md#7⟧`
+   - 2026-02 の過去問「二重の格子」の公式の答えは `⟦answer:docs/contests/modcc-u25-2026-runbook.md#7⟧` だった。2 回のリハーサル（11/25、11/27）で、solver と Codex がどちらも外枠なしの大文字で答えている。solver の candidate をそのまま出さず、この正規化を Daybreak が必ず行う。
+   - 第二候補以降は、問題文に例があればそれに従い、なければ `⟦answer:docs/contests/modcc-u25-2026-runbook.md#8⟧` → `FLAG{...}` の順にする。
 2. 出どころを確かめる。旧フラグやダミーではないか、問題文が求める値そのものか（例：城名ではなく櫓の名前）。
 3. 回答回数に制限がある問題（OSINT、メールヘッダ、CVSS など）では、根拠が揃うまで出さない。大文字と小文字だけが違う候補は、順に出してよい（練習の教訓）。
    - **誤答が続くと、提出が一時的に止められる**（2026-02 の大会で確認）。確信度が low の候補は出さない。medium の候補は参加者に見せて承認を得てから出す。

@@ -74,7 +74,7 @@
 - 解法: F0〜F49 を生成し、`sympy.isprime` で素数だけを残す。そのうち最も大きい 2 つを足す。
 - 道具: Python、SymPy（`isprime`）。
 - 落とし穴: 公式は「第 50 項」を F0〜F49 と数える。F1〜F50 で数えると、範囲に素数が増えるかどうかで答えが変わりうる。0 と 1 は素数ではない。和の桁数が 10 桁になるかで検算すること。
-- 回答形式: `FLAG{10桁の整数}`。
+- 回答形式: `⟦answer:knowledge/reference/mod-examples.md#1⟧`。
 - 出典: https://c.contest2627.mod.go.jp/example/programming-answer.html 、https://c.contest2627.mod.go.jp/example/fibonacci.py
 
 ### [Pwn/Rev] ノートパソコンのジーニー（防衛省CTF 例題・U-25 2026）
@@ -106,7 +106,7 @@
 - 解法: 2 枚を逆画像検索にかけ、出発空港と到着空港を特定する。投稿時刻から出発時刻の範囲を決める。公開フライト DB（解説では flightera.net。flightradar24 の履歴なども使える）で、路線と時間帯から便を絞る。公式解説の例は東京羽田（RJTT）発シンガポール行きだった。
 - 道具: Google レンズ、Bing、Yandex の画像検索、flightera.net、flightradar24、EXIF（`exiftool`）。
 - 落とし穴: 時刻を出発地か到着地のタイムゾーンにそろえないと、候補を誤る。投稿時刻は撮影時刻と違うことがある。日付をまたぐ便に注意する。共同運航便（コードシェア）は同じ機体に複数の便名がつくので、運航会社の便名を選ぶ。
-- 回答形式: `FLAG{...}`。中身は航空会社の IATA 2 文字コードと便番号で、英大文字、区切りなし（例: `FLAG{XX123}` の形）。
+- 回答形式: `FLAG{...}`。中身は航空会社の IATA 2 文字コードと便番号で、英大文字、区切りなし（例: `⟦answer:knowledge/reference/mod-examples.md#2⟧` の形）。
 - 出典: https://c.contest2627.mod.go.jp/example/osint-answer.html
 
 ## 2026-02 大会の公式例題（既存カードがある Elliptical と eXclusive OR は除く）
@@ -124,7 +124,7 @@
 - 解法: Received ヘッダーを下から上に読む（下が古い）。5 つの Received を時系列に並べ、3 番目に受け取ったホストを特定する。そのホストの IP は、次の hop の `from <host> ([IP])` に書かれている。
 - 道具: テキストエディタ、`grep -n '^Received' email.eml`、Python の `email` モジュール、Google Admin Toolbox の Messageheader。
 - 落とし穴: 上から数えると逆になる。`by` のホスト名と、`from` の括弧内の IP の対応を取り違えやすい。日時で並べて確かめること。
-- 回答形式: `flag{IPv4 のドット区切り}`。
+- 回答形式: `⟦answer:knowledge/reference/mod-examples.md#3⟧`。
 - 出典: https://web.archive.org/web/20260326052812/https://cc2026storage.z11.web.core.windows.net/
 
 ### [Network] SS（防衛省CTF 例題・2026）
@@ -132,7 +132,7 @@
 - 解法: SYN スキャンは 3-way handshake を完了しないので、標的からの SYN/ACK を数える。Wireshark のフィルターは `ip.src==<標的> && tcp.flags.syn==1 && tcp.flags.ack==1`。送信元ポートを一意にして昇順に並べる。
 - 道具: Wireshark、`tshark -r nmap.pcap -Y 'tcp.flags.syn==1 && tcp.flags.ack==1' -T fields -e tcp.srcport | sort -nu | paste -sd,`。
 - 落とし穴: 確立したセッションを探しても見つからない。RST/ACK は閉じたポートを示す。標的の IP を取り違えないこと。
-- 回答形式: `flag{p1,p2,...}`。昇順で、カンマのあとに空白を入れない。
+- 回答形式: `⟦answer:knowledge/reference/mod-examples.md#4⟧`。昇順で、カンマのあとに空白を入れない。
 - 出典: https://web.archive.org/web/20260326052812/https://cc2026storage.z11.web.core.windows.net/
 
 ### [Crypto] Triple Decodes（防衛省CTF 例題・2026）
@@ -148,7 +148,7 @@
 - 解法: 出力が素数列だと見抜く。1000 以下の素数は 168 個しかないので、上限を広げるか `sympy.prime(n)` で n 番目の素数を求める。2 つを足す。
 - 道具: Python、`sympy.prime`、`sympy.primerange`。
 - 落とし穴: 配布コードの出力だけでは 256 番目に届かない。1 始まりで数えること（2 が 1 番目）。
-- 回答形式: `flag{整数}`。
+- 回答形式: `⟦answer:knowledge/reference/mod-examples.md#5⟧`。
 - 出典: https://web.archive.org/web/20260326052812/https://cc2026storage.z11.web.core.windows.net/
 
 ### [Programming] Double（防衛省CTF 例題・2026）
@@ -156,7 +156,7 @@
 - 解法: `A=md5(a).hexdigest(); B=md5(b).hexdigest(); sum(int(x)^int(y) for x in A for y in B if x.isdigit() and y.isdigit())`。
 - 道具: Python の hashlib。ヒント 1 に両引数の MD5 が書かれているので、それと照合して検算する。
 - 落とし穴: 同じ位置どうし（zip）ではなく、全組み合わせ（直積）を取る。hex の a〜f は数字ではない。引数の末尾に改行を入れてハッシュしないこと（`echo -n`）。
-- 回答形式: `flag{10進の整数}`。
+- 回答形式: `⟦answer:knowledge/reference/mod-examples.md#6⟧`。
 - 出典: https://web.archive.org/web/20260326052812/https://cc2026storage.z11.web.core.windows.net/
 
 ### [Pwn] 猫 > ワン!（防衛省CTF 例題・2026）
@@ -172,5 +172,5 @@
 - 解法: `ftp.response.code == 230` で絞ると、成功は 1 回だけ。その直前の `PASS` コマンドの引数が答え。
 - 道具: Wireshark（Follow TCP Stream）、`tshark -r ftp.pcap -Y 'ftp.request.command==PASS || ftp.response.code==230' -T fields -e frame.number -e ftp.request.arg -e ftp.response.code`。
 - 落とし穴: 同時に並行している複数のセッションでは、「直前のパケット」が別のストリームのものになることがある。`tcp.stream` を合わせること。530 が失敗。
-- 回答形式: `flag{パスワード}`。パスワードは送られた文字列のまま（例題では英小文字）。
+- 回答形式: `⟦answer:knowledge/reference/mod-examples.md#7⟧`。パスワードは送られた文字列のまま（例題では英小文字）。
 - 出典: https://web.archive.org/web/20260326052812/https://cc2026storage.z11.web.core.windows.net/

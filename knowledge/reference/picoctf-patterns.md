@@ -118,7 +118,7 @@
 - 見分け方: ログインすると Cookie に `name=3`、`isAdmin=0`、`admin=False` が付く。base64 に見える値がある。他人のセッション ID を一覧で表示するページ（`/sessions`）がある。
 - 解法: 値を推測しやすい方へ変える。連番なら総当たりし、真偽値なら反転させ、base64 なら復号して中身を変えて符号化し直す。セッション ID が漏れていれば admin の値に差し替える。
 - コマンドの要点:
-  - `for i in $(seq 0 40); do curl -s -b "name=$i" http://HOST/check | grep -o 'picoCTF{[^}]*}'; done`
+  - `for i in $(seq 0 40); do curl -s -b "name=$i" http://HOST/check | grep -o 'pico⟦answer:knowledge/reference/picoctf-patterns.md#1⟧]*}'; done`
   - `curl -s -b 'isAdmin=1' http://HOST/`
   - `echo VALUE | base64 -d`
 - 落とし穴: 総当たりのときに、応答の差（長さ）を見ずに目で探すと見落とす。Flask の署名付き session は既存カード（477、539）、暗号化された Cookie のビット反転（More Cookies）は既存カード（CBC のビット反転）を参照する。
@@ -284,7 +284,7 @@
 - コマンドの要点:
   - `gcc -m32 -c asm1.S -o a.o && echo 'int asm1(int);int main(){printf("%#x\n",asm1(0x6fa));}' > m.c && gcc -m32 m.c a.o -o r && ./r`
   - ARM64: `aarch64-linux-gnu-gcc -static chall.S m.c -o r && qemu-aarch64 ./r 1 2`
-- 落とし穴: Intel 記法か AT&T 記法かで、オペランドの順番が逆になる。答えの書式（ARMssembly は 8 桁の小文字の 16 進、`picoCTF{0000002a}` の形）を問題文で確かめる。`.S` の中のラベル名（asm1）を、C 側の宣言と合わせる。
+- 落とし穴: Intel 記法か AT&T 記法かで、オペランドの順番が逆になる。答えの書式（ARMssembly は 8 桁の小文字の 16 進、`pico⟦answer:knowledge/reference/picoctf-patterns.md#2⟧` の形）を問題文で確かめる。`.S` の中のラベル名（asm1）を、C 側の宣言と合わせる。
 - 出典:
   - picoCTF 2019 asm1: https://github.com/Cajac/picoCTF-Writeups/blob/main/picoCTF_2019/Reverse_Engineering/asm1.md
   - picoCTF 2021 ARMssembly 1: https://github.com/Cajac/picoCTF-Writeups/blob/main/picoCTF_2021/Reverse_Engineering/ARMssembly_1.md

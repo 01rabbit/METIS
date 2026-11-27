@@ -109,6 +109,6 @@ Daybreak は手順とペイロードを先に組み、1 件ずつ渡す。
 - **問題サーバーへの接続**：サブエージェントの Web と Network の solver は、`sandbox.network.allowedDomains` に問題サーバーが入るまで、一切つながらない。Daybreak の 1 回限りの許可は引き継がれない。開始前に、参加者本人に追加してもらう。それまでは Daybreak が `metis web request` でページやファイルを取り、run の配布ファイルにして渡す。
 - **2MB を超える配布ファイル**：`metis web request` で取れるようにした。1 件だけの要求か `save` の指定のある要求は、64MB まで、300 秒まで取得できる。
 - **Chrome の連続ダウンロード**：同じサイトからの 2 つ目以降は、Chrome が黙って止める。METIS の `web request` で取るほうが速い。
-- **リハーサルで既出の問題を解くとき**：`metis memory reference exclude --run RUN --source mod-examples.md` で、答えの載った資料を run ごとに除く。環境変数を使った除外は、solver が brief を取り直したときに効かず、3 問が汚染した。
+- **リハーサルで既出の問題を解くとき**：run を開くときに `--exclude-reference mod-examples.md` を付けて（`metis codex intake` と `metis web open` の両方で使える）、答えの載った資料を最初の brief から除く。run を開いた後で除くときは `metis memory reference exclude --run RUN --source FILE` を使う。環境変数を使った除外は、solver が brief を取り直したときに効かず、3 問が汚染した。
 - **推薦が弱かった型**：問題文の周辺の語（「メールで送ってくれた」）に引っ張られ、本当の手がかり（「ファイルが開けなかった」）が埋もれた。カタカナの用語（ヴィジュネル）は英語の用語（Vigenère）と結び付かなかった。後者は対応表で直した。
 - **zsh の注意**：変数は空白で自動的に分けられない。`set -- $pair` のような書き方はしない。

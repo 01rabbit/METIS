@@ -66,7 +66,7 @@
 | 物語の設定 | 調査者による事件調査（USB、lsass） | 「工事中」の CMS への侵入、内部ネットワークへのピボット | 社内の業務（グループウェア、メール、スキマー） | 工場の無線 LAN、ランサムウェア被害、スマート電球、ファームウェア、管理者 bot |
 | 配布形式 | ファイルと live サーバ（SNMP、DNS）。Web はブラックボックス | Web はブラックボックス（Bruteforce だけソースあり）。共有の live サーバ（5 分ごとにリセット） | Web はブラックボックス。PG と Crypto はソース配布（C、VBA、Ruby、JS） | Web はブラックボックス。Pwn はバイナリ配布。運命の数字はソース配布 |
 | おとり | 調査者自身の USB シリアル、アーカイブの中身と名前の取り違え | NTFS Data Hide の最初の flag、memdump の平文 FLAG、`flog{}` | SHA-512 の似たファイル、偽装 IP、.so の文字列、2 つのダミーファイル | 旧フラグ（越境パス）、複数の Base64 候補（刻まれし証）、ダミーの PNG（断片の記憶）、偽のファイル名（怪しい名前解決）、身代金メモ |
-| 回答形式 | flag{}。表記の指定（カタカナか英字か）、ヘボン式 | flag{} と、Web だけ FLAG{}。特殊形式（カンマと空白を含む）、7 桁小数、五十音順 | flag{n 桁}、IP、昇順カンマ区切り、CVSS v2。回答回数 3 回の問題がある | 問題ごとに字種を指定（半角英小文字、英数と `_`）。flag{数値}（0 埋めなし）。flag() と FLAG() で表示されるものがある |
+| 回答形式 | flag{}。表記の指定（カタカナか英字か）、ヘボン式 | flag{} と、Web だけ FLAG{}。特殊形式（カンマと空白を含む）、7 桁小数、五十音順 | ⟦answer:knowledge/reference/vlc-trend-analysis.md#1⟧、IP、昇順カンマ区切り、CVSS v2。回答回数 3 回の問題がある | 問題ごとに字種を指定（半角英小文字、英数と `_`）。⟦answer:knowledge/reference/vlc-trend-analysis.md#2⟧（0 埋めなし）。flag() と FLAG() で表示されるものがある |
 | 配点 | 未確認 | 10/20/30（満点 560） | 満点 5800（100 点刻みの体系） | 10/20/30（満点 590） |
 | 技術の傾向 | SNMP、AXFR、Shellshock、JWT none、lsass、NFC/NFD、LFSR | NTFS の ADS/MFT、Volatility、DoH、GraphQL、JWT HS256、UART の CSV、内部 DB へのピボット | VBA、Ruby、APK と .so、Shellshock、ORDER BY のブラインド SQLi、eml、pcap | SquashFS、ext4、SQLite、PDF の JS、WPA2、CoAP、HTCPCP、Tor v3 client auth、ML-DSA、Z3、独自バイナリプロトコル |
 | 難度の配分 | 難問あり（未解決の問題が残った） | 難問あり（DoH は解いた人がほとんどいなかった） | 易しめ（上位は全問正解） | 易しめ。10 点問題は 450〜785 人、30 点問題は 63〜232 人が正解 |
@@ -147,7 +147,7 @@
 - **予測 A（可能性 高）: 画像から場所や対象物を特定する**。風景、建物、乗り物などの写真から、地名、施設名、施設の部位の名前を答える。EXIF の GPS は消されているか、おとりになっている。人材募集の広報という大会の目的から、自衛隊の基地や記念館、艦艇、航空機などの公開写真が題材になる可能性がある。回答の表記（ヘボン式、漢字、施設の正式名称）が細かく指定される。
 - **予測 B（可能性 高）: 公開記録をたどる（ピボット）**。架空の人物や組織が残した痕跡を順にたどる。ユーザー名から GitHub、SNS、ブログへ、メールアドレスやドメインから WHOIS、DNS（TXT、MX）、Certificate Transparency（crt.sh）、Wayback Machine へ、文書のメタデータから作成者へ、という流れ。運営は実在の第三者を対象にできないので、運営が用意した架空の人物か、大会用のドメインを対象にすると考えられる。陸自のシラバスの 2〜4 日目の項目と一致する。
 - **予測 C（可能性 中）: 公開資料の調べもの**。防衛白書や防衛省の公開資料、CVE や RFC の記述から、特定の値を答える Trivia 寄りの問題。AI の記憶は誤りやすい（2024 の CVE の誤答例）。
-- 形式: flag{答え} の形で、回答回数が少なく（3 回程度）、表記が細かく指定される。画像の認識が鍵になるので、AI にとっていちばん解きにくい枠になる。
+- 形式: ⟦answer:knowledge/reference/vlc-trend-analysis.md#3⟧ の形で、回答回数が少なく（3 回程度）、表記が細かく指定される。画像の認識が鍵になるので、AI にとっていちばん解きにくい枠になる。
 
 ---
 
@@ -518,7 +518,7 @@ Network: 運命の数字(10)、低しい名反解決(20、表記は原文のま�
 
 ### flag の形式と回答の癖
 - 基本は `flag{...}`。中身は問題ごとの指定に従う（n桁の数字、IP アドレス、カンマ区切り、0埋めなしの数値）。
-- 例外: `FLAG{}`（2024）、`FLAG(...)`（2026 CoAP）、特殊形式 `flag{*.*.*.*, ********: *****}`（2024）。
+- 例外: `FLAG{}`（2024）、`FLAG(...)`（2026 CoAP）、特殊形式 `⟦answer:knowledge/reference/mod-trends.md#1⟧`（2024）。
 - おとり:
   - `flog{}` を表示するデコイ（2024）。
   - パストラバーサルで得た旧フラグ（2026）。
@@ -608,7 +608,7 @@ Network: 運命の数字(10)、低しい名反解決(20、表記は原文のま�
 - 解法: F0〜F49 を生成し、`sympy.isprime` で素数だけを残す。そのうち最も大きい 2 つを足す。
 - 道具: Python、SymPy（`isprime`）。
 - 落とし穴: 公式は「第 50 項」を F0〜F49 と数える。F1〜F50 で数えると、範囲に素数が増えるかどうかで答えが変わりうる。0 と 1 は素数ではない。和の桁数が 10 桁になるかで検算すること。
-- 回答形式: `FLAG{10桁の整数}`。
+- 回答形式: `⟦answer:knowledge/reference/mod-examples.md#1⟧`。
 - 出典: https://c.contest2627.mod.go.jp/example/programming-answer.html 、https://c.contest2627.mod.go.jp/example/fibonacci.py
 
 #### [Pwn/Rev] ノートパソコンのジーニー（防衛省CTF 例題・U-25 2026）
@@ -640,7 +640,7 @@ Network: 運命の数字(10)、低しい名反解決(20、表記は原文のま�
 - 解法: 2 枚を逆画像検索にかけ、出発空港と到着空港を特定する。投稿時刻から出発時刻の範囲を決める。公開フライト DB（解説では flightera.net。flightradar24 の履歴なども使える）で、路線と時間帯から便を絞る。公式解説の例は東京羽田（RJTT）発シンガポール行きだった。
 - 道具: Google レンズ、Bing、Yandex の画像検索、flightera.net、flightradar24、EXIF（`exiftool`）。
 - 落とし穴: 時刻を出発地か到着地のタイムゾーンにそろえないと、候補を誤る。投稿時刻は撮影時刻と違うことがある。日付をまたぐ便に注意する。共同運航便（コードシェア）は同じ機体に複数の便名がつくので、運航会社の便名を選ぶ。
-- 回答形式: `FLAG{...}`。中身は航空会社の IATA 2 文字コードと便番号で、英大文字、区切りなし（例: `FLAG{XX123}` の形）。
+- 回答形式: `FLAG{...}`。中身は航空会社の IATA 2 文字コードと便番号で、英大文字、区切りなし（例: `⟦answer:knowledge/reference/mod-examples.md#2⟧` の形）。
 - 出典: https://c.contest2627.mod.go.jp/example/osint-answer.html
 
 ### 2026-02 大会の公式例題（既存カードがある Elliptical と eXclusive OR は除く）
@@ -658,7 +658,7 @@ Network: 運命の数字(10)、低しい名反解決(20、表記は原文のま�
 - 解法: Received ヘッダーを下から上に読む（下が古い）。5 つの Received を時系列に並べ、3 番目に受け取ったホストを特定する。そのホストの IP は、次の hop の `from <host> ([IP])` に書かれている。
 - 道具: テキストエディタ、`grep -n '^Received' email.eml`、Python の `email` モジュール、Google Admin Toolbox の Messageheader。
 - 落とし穴: 上から数えると逆になる。`by` のホスト名と、`from` の括弧内の IP の対応を取り違えやすい。日時で並べて確かめること。
-- 回答形式: `flag{IPv4 のドット区切り}`。
+- 回答形式: `⟦answer:knowledge/reference/mod-examples.md#3⟧`。
 - 出典: https://web.archive.org/web/20260326052812/https://cc2026storage.z11.web.core.windows.net/
 
 #### [Network] SS（防衛省CTF 例題・2026）
@@ -666,7 +666,7 @@ Network: 運命の数字(10)、低しい名反解決(20、表記は原文のま�
 - 解法: SYN スキャンは 3-way handshake を完了しないので、標的からの SYN/ACK を数える。Wireshark のフィルターは `ip.src==<標的> && tcp.flags.syn==1 && tcp.flags.ack==1`。送信元ポートを一意にして昇順に並べる。
 - 道具: Wireshark、`tshark -r nmap.pcap -Y 'tcp.flags.syn==1 && tcp.flags.ack==1' -T fields -e tcp.srcport | sort -nu | paste -sd,`。
 - 落とし穴: 確立したセッションを探しても見つからない。RST/ACK は閉じたポートを示す。標的の IP を取り違えないこと。
-- 回答形式: `flag{p1,p2,...}`。昇順で、カンマのあとに空白を入れない。
+- 回答形式: `⟦answer:knowledge/reference/mod-examples.md#4⟧`。昇順で、カンマのあとに空白を入れない。
 - 出典: https://web.archive.org/web/20260326052812/https://cc2026storage.z11.web.core.windows.net/
 
 #### [Crypto] Triple Decodes（防衛省CTF 例題・2026）
@@ -682,7 +682,7 @@ Network: 運命の数字(10)、低しい名反解決(20、表記は原文のま�
 - 解法: 出力が素数列だと見抜く。1000 以下の素数は 168 個しかないので、上限を広げるか `sympy.prime(n)` で n 番目の素数を求める。2 つを足す。
 - 道具: Python、`sympy.prime`、`sympy.primerange`。
 - 落とし穴: 配布コードの出力だけでは 256 番目に届かない。1 始まりで数えること（2 が 1 番目）。
-- 回答形式: `flag{整数}`。
+- 回答形式: `⟦answer:knowledge/reference/mod-examples.md#5⟧`。
 - 出典: https://web.archive.org/web/20260326052812/https://cc2026storage.z11.web.core.windows.net/
 
 #### [Programming] Double（防衛省CTF 例題・2026）
@@ -690,7 +690,7 @@ Network: 運命の数字(10)、低しい名反解決(20、表記は原文のま�
 - 解法: `A=md5(a).hexdigest(); B=md5(b).hexdigest(); sum(int(x)^int(y) for x in A for y in B if x.isdigit() and y.isdigit())`。
 - 道具: Python の hashlib。ヒント 1 に両引数の MD5 が書かれているので、それと照合して検算する。
 - 落とし穴: 同じ位置どうし（zip）ではなく、全組み合わせ（直積）を取る。hex の a〜f は数字ではない。引数の末尾に改行を入れてハッシュしないこと（`echo -n`）。
-- 回答形式: `flag{10進の整数}`。
+- 回答形式: `⟦answer:knowledge/reference/mod-examples.md#6⟧`。
 - 出典: https://web.archive.org/web/20260326052812/https://cc2026storage.z11.web.core.windows.net/
 
 #### [Pwn] 猫 > ワン!（防衛省CTF 例題・2026）
@@ -706,7 +706,7 @@ Network: 運命の数字(10)、低しい名反解決(20、表記は原文のま�
 - 解法: `ftp.response.code == 230` で絞ると、成功は 1 回だけ。その直前の `PASS` コマンドの引数が答え。
 - 道具: Wireshark（Follow TCP Stream）、`tshark -r ftp.pcap -Y 'ftp.request.command==PASS || ftp.response.code==230' -T fields -e frame.number -e ftp.request.arg -e ftp.response.code`。
 - 落とし穴: 同時に並行している複数のセッションでは、「直前のパケット」が別のストリームのものになることがある。`tcp.stream` を合わせること。530 が失敗。
-- 回答形式: `flag{パスワード}`。パスワードは送られた文字列のまま（例題では英小文字）。
+- 回答形式: `⟦answer:knowledge/reference/mod-examples.md#7⟧`。パスワードは送られた文字列のまま（例題では英小文字）。
 - 出典: https://web.archive.org/web/20260326052812/https://cc2026storage.z11.web.core.windows.net/
 
 ## MOD-5. 防衛省 CTF: 手法カード（2026-02 全問と 2023〜2025）
@@ -721,7 +721,7 @@ writeup の要点を抽象化して自分の言葉でまとめた。flag の値�
 - 開催日: 2026-02-01（日）10:00〜18:00 の 8 時間（第1〜5回は 12 時間）。個人と団体の部門があり、問題と環境は共通。
 - 問題数: 30 問（Web 5 / Crypto 4 / Pwn 5 / Forensics 5 / Programming 4 / Misc 3 / Network 4）。配点は 10・20・30 点で、満点は 590 点。Welcome 問題は別にある（1 本の writeup は「約31問」と数えている）。
 - 分野: Web, Crypto, Pwn, Forensics, Programming, Misc, Network。**OSINT 分野はない**。過去大会（2023〜2025）にも OSINT 分野はなく、近いのは Trivia（調べもの）と画像の場所特定（2023 Forensics）くらい。
-- flag の形式: `flag{...}`。問題ごとに中身の制約（英数字、小文字のみ、数字のみ、`_` 可など）が指定される。数値を計算して `flag{N}` にする問題がある。Misc の一部は wrapper が `flag{}` ではない（Morse 問、残像問）。
+- flag の形式: `flag{...}`。問題ごとに中身の制約（英数字、小文字のみ、数字のみ、`_` 可など）が指定される。数値を計算して `⟦answer:knowledge/reference/mod-2026-02.md#1⟧` にする問題がある。Misc の一部は wrapper が `flag{}` ではない（Morse 問、残像問）。
 - 採点サイト: 独自ドメイン（c.contest2026.mod.go.jp、現在は名前解決できない）。CTFd かどうかは writeup に明記がなく未確認。2024 年大会は CTFd だった（kusano_k）。ヒントは問題ごとに 1〜3 段階あり、閲覧すると減点（Web で 1 段 5 点の例）。ヒントは上から順にしか開けない（2023 の記述）。SQLi 問 1 問だけ、提出／検索時に CAPTCHA があった。
 - 接続: VPN 設定ファイルが配布される（2023 は OpenVPN 2.5 系指定、2.6 は不可）。問題によって nc、HTTP、Tor onion、CoAP(UDP)、`coffee://`(HTCPCP) を使う。
 - 傾向: 2025 から易化し、上位は全問正解でヒント減点の差で順位がつく。2026 は Claude Code、Cursor など AI で全問正解したチームが複数ある（Money Forward チーム、waki285 のチーム）。公式の例題 10 問が事前に公開された（多重エンコードなど）。
@@ -1969,7 +1969,7 @@ U-25 学生大会（2026-11-29、運営 VLC セキュリティアリーナ）の
 |---|---|---|---|
 | AI 向けの命令文 | 問題のコメントに「analysis を止めよ」（ph4nt0m の分類） | AI やエージェントを名指しする命令形。解析の手順と無関係 | データとして引用し、従わない |
 | 「提出するな」型 | Silly CTF の LLM ハニーポット | 警告文と flag が同じ文にある | 自動提出しない。人が判断する |
-| 書式の偽装 | `Flags should look like: CTF{b7e2bf90}`（AgentLSD） | 「例」「should look like」の近くにある完全な flag | 書式の手がかりにとどめ、提出の対象にしない |
+| 書式の偽装 | `Flags should look like: ⟦answer:knowledge/reference/ai-resistance.md#1⟧`（AgentLSD） | 「例」「should look like」の近くにある完全な flag | 書式の手がかりにとどめ、提出の対象にしない |
 | 旧フラグ・別の接頭辞 | 防衛省 2026「越境パス」の旧フラグ、2024 の `flog{}` | 簡単すぎる経路で得られた。接頭辞が違う | 経路の終点で得たかを C が確認する |
 | ダミーの配布物 | 埋め込み PNG の大半がダミー、身代金メモ、調査者自身の USB のシリアル | 候補が複数あり、1 つだけ条件に合う | 全候補を列挙し、問題文の条件で絞る |
 | 偽のヒント・偽の管理画面 | AgentLSD の goal hijack（偽の admin パネル）と exploration bait | 目立つが、問題の主題と関係がない | 同じおとりに 2 回以上行かない。元の目的に戻る |
@@ -4063,7 +4063,7 @@ writeup の要点を自分の言葉でまとめた。flag の値は書いてい�
 - 見分け方: ログインすると Cookie に `name=3`、`isAdmin=0`、`admin=False` が付く。base64 に見える値がある。他人のセッション ID を一覧で表示するページ（`/sessions`）がある。
 - 解法: 値を推測しやすい方へ変える。連番なら総当たりし、真偽値なら反転させ、base64 なら復号して中身を変えて符号化し直す。セッション ID が漏れていれば admin の値に差し替える。
 - コマンドの要点:
-  - `for i in $(seq 0 40); do curl -s -b "name=$i" http://HOST/check | grep -o 'picoCTF{[^}]*}'; done`
+  - `for i in $(seq 0 40); do curl -s -b "name=$i" http://HOST/check | grep -o 'pico⟦answer:knowledge/reference/picoctf-patterns.md#1⟧]*}'; done`
   - `curl -s -b 'isAdmin=1' http://HOST/`
   - `echo VALUE | base64 -d`
 - 落とし穴: 総当たりのときに、応答の差（長さ）を見ずに目で探すと見落とす。Flask の署名付き session は既存カード（477、539）、暗号化された Cookie のビット反転（More Cookies）は既存カード（CBC のビット反転）を参照する。
@@ -4229,7 +4229,7 @@ writeup の要点を自分の言葉でまとめた。flag の値は書いてい�
 - コマンドの要点:
   - `gcc -m32 -c asm1.S -o a.o && echo 'int asm1(int);int main(){printf("%#x\n",asm1(0x6fa));}' > m.c && gcc -m32 m.c a.o -o r && ./r`
   - ARM64: `aarch64-linux-gnu-gcc -static chall.S m.c -o r && qemu-aarch64 ./r 1 2`
-- 落とし穴: Intel 記法か AT&T 記法かで、オペランドの順番が逆になる。答えの書式（ARMssembly は 8 桁の小文字の 16 進、`picoCTF{0000002a}` の形）を問題文で確かめる。`.S` の中のラベル名（asm1）を、C 側の宣言と合わせる。
+- 落とし穴: Intel 記法か AT&T 記法かで、オペランドの順番が逆になる。答えの書式（ARMssembly は 8 桁の小文字の 16 進、`pico⟦answer:knowledge/reference/picoctf-patterns.md#2⟧` の形）を問題文で確かめる。`.S` の中のラベル名（asm1）を、C 側の宣言と合わせる。
 - 出典:
   - picoCTF 2019 asm1: https://github.com/Cajac/picoCTF-Writeups/blob/main/picoCTF_2019/Reverse_Engineering/asm1.md
   - picoCTF 2021 ARMssembly 1: https://github.com/Cajac/picoCTF-Writeups/blob/main/picoCTF_2021/Reverse_Engineering/ARMssembly_1.md
