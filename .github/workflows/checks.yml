@@ -1,7 +1,15 @@
 name: checks
 on:
+  # Branches are checked through their pull request; pushing a branch that has one used to
+  # start a second, identical run that competed for the scarce macOS runners.
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+concurrency:
+  # A newer commit on the same pull request supersedes the older run; main runs always finish.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -22,6 +30,9 @@ jobs:
       - run: .venv/bin/metis validate challenges/training/fixture-001.json
       - run: .venv/bin/python -m build --outdir '${{ runner.temp }}/metis-dist'
   macos-wheel-smoke:
+    # Runs on main (and manual dispatch) only: hosted macOS arm64 runners are often unavailable
+    # under capacity constraints, and an unacquired job is cancelled regardless of the timeout.
+    if: github.event_name != 'pull_request'
     runs-on: macos-15
     timeout-minutes: 15
     steps:

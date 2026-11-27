@@ -86,7 +86,8 @@ Claude Code のメモリーはパスごとに保存されます。移した先�
 2. `.metis-state` の古い絶対パスを、移動しても使える相対パスに書き換えます。
 3. `integrations/claude-code` を `.claude/` にコピーします。`.claude/settings.local.json` の除外コマンドの絶対パスを今の場所に合わせ、許可ドメインはそのまま残します。
 4. コンテナエンジンに sandbox イメージがなければ作ります。エンジンが止まっている場合はスキップし、その旨を表示します。`--ca-cert` を付けると、プロキシの CA を構築中の pip だけに信頼させます（イメージには残りません）。
-5. `metis doctor` で準備状態を表示します。
+5. Ghidra 12.1.4 を導入し、Claude Code に pyghidra-mcp を登録します（既定。`--no-ghidra` で省略）。配布物は SHA-256 を照合してから展開し、置き場所は `~/.local/share/metis/ghidra` です。`--ghidra-dir`、`METIS_GHIDRA_DIR`、または同じ版を指す `GHIDRA_INSTALL_DIR` で変えられます。macOS の Apple Silicon では逆コンパイラをその場でビルドするので、Java 21 と Command Line Tools が要ります。同じ名前の MCP 登録が既にあれば、そのまま残します。
+6. `metis doctor` で準備状態を表示します。
 
 何度実行しても問題ありません。`./start` も、`.venv` が別の場所で作られたものだと気づくと自動で setup を実行します。
 
