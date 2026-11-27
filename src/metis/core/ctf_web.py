@@ -766,7 +766,8 @@ class WebWorkflow:
     def open(self, url: str, *, adapter: str = "auto", challenge_id: int | str | None = None,
              allowed_origins: list[str] | None = None, token_env: str | None = None,
              cookie_env: str | None = None, download: bool = True, render: bool = False,
-             renderer: ctf_browser.Renderer | None = None) -> dict:
+             renderer: ctf_browser.Renderer | None = None,
+             exclude_reference: list[str] | None = None) -> dict:
         url = clean_url(url)
         if adapter == "auto":
             adapter = "ksnctf" if is_official_problem(url) else "html"
@@ -994,7 +995,10 @@ class WebWorkflow:
             db.execute("INSERT INTO web_runs(run_id,config,state,forms,links,salt) VALUES (?,?,?,?,?,?)",
                        (run_id, json.dumps(config), json.dumps(initial_state),
                         json.dumps(page.forms), json.dumps(links), secrets.token_hex(32)))
+        excluded = (self.knowledge.exclude_reference_sources(run_id, exclude_reference)["excluded_sources"]
+                    if exclude_reference else None)
         return {"context": context, "web": self.context(run_id)["web"],
+                **({"excluded_reference_sources": excluded} if excluded else {}),
                 "downloaded_files": len(paths) - 1, "skipped_files": skipped,
                 **({"download_retries": retried} if retried else {}),
                 **({"render": rendered} if rendered else {}),

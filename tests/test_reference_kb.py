@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -218,3 +219,23 @@ def test_codex_prep_requires_export_ok_field():
     assert not prep._export_ok(done(0, "not json"))
     assert not prep._export_ok(done(1, '{"ok": true}'))
     assert "FileExistsError" in prep._export_error(done(0, '{"ok": false, "error_type": "FileExistsError"}'))
+
+
+def test_intake_applies_exclusions_before_the_first_brief(tmp_path, library_dir, capsys, monkeypatch):
+    from metis import cli
+
+    (library_dir / "examples.md").write_text(
+        "### [Crypto] 二重の鍵の例題（サンプルCTF 例題・2026）\n- 見分け方: 例題そのもの。\n- 解法: 答えの道筋。\n",
+        encoding="utf-8")
+    database = tmp_path / "metis.sqlite"
+    monkeypatch.setattr(sys, "argv", ["metis", "codex", "--database", str(database), "intake",
+                                      "--title", "二重の鍵", "--description", "古典暗号",
+                                      "--evaluation-split", "practice", "--exclude-reference", "examples.md"])
+    assert cli.main() == 0
+    output = json.loads(capsys.readouterr().out)
+    assert output["excluded_reference_sources"] == ["examples.md"]
+    assert output["reference_knowledge"]
+    assert all(item["source"] != "examples.md" for item in output["reference_knowledge"])
+    with sqlite3.connect(database) as db:
+        exposed = {row[0] for row in db.execute("SELECT source FROM munin_reference_exposures")}
+    assert "examples.md" not in exposed

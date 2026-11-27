@@ -464,6 +464,8 @@ def build_parser() -> argparse.ArgumentParser:
     web_open.add_argument("--token-env")
     web_open.add_argument("--cookie-env")
     web_open.add_argument("--no-download", action="store_true")
+    web_open.add_argument("--exclude-reference", action="append", default=[], metavar="FILE",
+                          help="withhold this reference file (e.g. examples.md) from the run before any brief is built; repeatable")
     auth = web_commands.add_parser("auth", help="privately store an existing CTF cookie or token via a masked terminal prompt")
     auth.add_argument("url")
     auth.add_argument("--kind", choices=("cookie", "token", "rctf-team-token"), required=True,
@@ -792,6 +794,8 @@ def build_parser() -> argparse.ArgumentParser:
     intake.add_argument("--wall-seconds", type=int, default=3600)
     intake.add_argument("--evaluation-split", choices=("practice", "competition", "heldout", "unlisted"),
                         default="unlisted")
+    intake.add_argument("--exclude-reference", action="append", default=[], metavar="FILE",
+                        help="withhold this reference file (e.g. examples.md) from the run before any brief is built; repeatable")
     artifact = commands.add_parser("artifact", help="inspect one declared artifact without executing it")
     artifact.add_argument("run_id")
     artifact.add_argument("name")
@@ -1144,7 +1148,7 @@ def main() -> int:
                 output = workflow.open(args.url, adapter=args.adapter, challenge_id=args.challenge_id,
                                        allowed_origins=args.allow_origin, token_env=args.token_env,
                                        cookie_env=args.cookie_env, download=not args.no_download,
-                                       render=args.render)
+                                       render=args.render, exclude_reference=args.exclude_reference)
             elif args.web_command == "auth":
                 if workflow._environment_auth_only():
                     raise ValueError("stored web authentication is disabled; use --token-env or --cookie-env")
@@ -1382,8 +1386,12 @@ def main() -> int:
                                         max_actions=args.max_actions, wall_seconds=args.wall_seconds,
                                         evaluation_split=args.evaluation_split)
                 output["user_prerequisites"] = session.user_prerequisites(output["run_id"])
+                knowledge = KnowledgeBase(args.database)
+                if args.exclude_reference:
+                    output["excluded_reference_sources"] = knowledge.exclude_reference_sources(
+                        output["run_id"], args.exclude_reference)["excluded_sources"]
                 try:
-                    brief = KnowledgeBase(args.database).brief_for_run(output["run_id"], source="intake")
+                    brief = knowledge.brief_for_run(output["run_id"], source="intake")
                     output["prior_knowledge"] = brief["verified"]
                     output["reference_knowledge"] = brief["reference"]
                     if brief["cve_leads"]:
