@@ -20,6 +20,14 @@ subagents can then decompile with the `mcp__pyghidra-mcp__*` tools (subagents ge
 subset only: no rename, annotate, save or delete). An existing `pyghidra-mcp` registration in any scope is kept.
 Pass `--no-ghidra` to skip; `metis doctor` reports the result under `ghidra`.
 
+A Ghidra project can be open in one process only, and every Claude Code session in the checkout
+starts its own server (including the background spare sessions the Claude daemon pre-starts). The
+registration therefore runs `scripts/pyghidra_mcp_launch.py`, which gives each server the first free
+project (`metis`, `metis-2`, ... `metis-8` under `ghidra-projects/`). Binaries imported in one
+session are not visible to another. If `/mcp` still reports `CONNECTION_CLOSED`, list the servers
+with `ps -eo pid,ppid,command | grep pyghidra-mcp`, stop idle ones, and reconnect. Re-run
+`python3 scripts/setup.py` to switch an older registration to the launcher.
+
 If Claude Code's sandbox is enabled, METIS network commands go through its
 proxy automatically. Add every host the problems use to the sandbox network
 allowlist (for ksnctf: `ksnctf.sweetduet.info` and the challenge server host
