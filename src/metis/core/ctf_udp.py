@@ -60,7 +60,10 @@ def coap_request(method: str, path: str = "/", *, message_id: int, token: bytes,
     options: list[tuple[int, bytes]] = []
     if uri_host:
         options.append((3, uri_host.encode()))
-    for segment in [part for part in path.split("/") if part]:
+    # Only the leading separator is syntax: "/a//b/" is Uri-Path "a", "", "b", "" (RFC 7252 6.4),
+    # and "/" or "" is the root with no Uri-Path option.
+    relative = path.removeprefix("/")
+    for segment in relative.split("/") if relative else []:
         options.append((11, segment.encode()))
     if content_format is not None:
         options.append((12, _uint(content_format)))

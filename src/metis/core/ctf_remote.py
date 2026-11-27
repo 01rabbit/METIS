@@ -771,7 +771,13 @@ class RemoteWorkflow:
              query: list[str] | None = None, payload: bytes = b"", confirmable: bool = True,
              content_format: int | None = None, block_size: int = 1024, timeout: float = 3.0,
              uri_host: str | None = None) -> dict[str, Any]:
-        """One CoAP request; GET follows Block2 until the whole representation is received."""
+        """One CoAP request; GET and FETCH follow Block2 until the whole representation is received.
+
+        FETCH repeats its payload on every block request. POST/PUT/DELETE/PATCH are not repeated
+        automatically (that could re-run the operation): a multi-block answer to them is returned
+        with ``complete: false``.
+        """
+        follows = method.lower() in {"get", "fetch"}
         if block_size not in {16, 32, 64, 128, 256, 512, 1024}:
             raise ValueError("block size must be a power of two from 16 to 1024")
         if content_format is not None and not 0 <= content_format <= 0xFFFF:
@@ -798,14 +804,14 @@ class RemoteWorkflow:
             while True:
                 message_id = (message_id + 1) & 0xFFFF
                 request = coap_request(method, path, message_id=message_id, token=token, query=query,
-                                       payload=payload if block == 0 else b"", confirmable=confirmable,
-                                       content_format=content_format, uri_host=uri_host,
-                                       block2=(block << 4 | szx) if block or method.lower() == "get" else None)
+                                       payload=payload if block == 0 or follows else b"",
+                                       confirmable=confirmable, content_format=content_format,
+                                       uri_host=uri_host, block2=(block << 4 | szx) if follows else None)
                 reply = None
                 for _attempt in range(3):  # RFC 7252 retransmits CON requests; keep it short and bounded
                     session.send(request)
                     reply = self._coap_reply(session, token, message_id, timeout,
-                                             expected_block=block if block or method.lower() == "get" else None)
+                                             expected_block=block if follows else None)
                     if reply is not None:
                         break
                 if reply is None:
@@ -819,6 +825,11 @@ class RemoteWorkflow:
                 blocks = reply.option(23)
                 value = int.from_bytes(blocks[0], "big") if blocks and blocks[0] else 0
                 if not blocks or not describe_block(value)["more"]:
+                    break
+                if not follows:
+                    truncated = True
+                    error = (f"the {method.upper()} response has more blocks; they are not fetched "
+                             "automatically because repeating the request could repeat the operation")
                     break
                 if len(responses) >= MAX_COAP_BLOCKS:
                     truncated = True

@@ -128,6 +128,17 @@ def _coap_server(data: bytes) -> list[bytes]:
         option = ((num << 4) | (8 if more else 0) | szx).to_bytes(2 if num >= 16 else 1, "big")
         return [header("ACK", 0x45) + mid + request.token + bytes([0xd0 | len(option), 23 - 13]) + option +
                 b"\xff" + chunk]
+    if path in {"/bigpost", "/bigfetch"}:
+        if path == "/bigpost":
+            POSTS.append(request.payload)
+        if path == "/bigfetch" and request.payload != b"q":
+            return [header("ACK", 0x80) + mid + request.token]  # 4.00: FETCH must repeat its payload
+        blocks = request.option(23)
+        value = int.from_bytes(blocks[0], "big") if blocks and blocks[0] else 0
+        num = value >> 4
+        option = bytes([(num << 4) | (8 if num < 2 else 0) | 2])  # three 64-byte blocks
+        return [header("ACK", 0x45) + mid + request.token + bytes([0xd1, 23 - 13]) + option + b"\xff" +
+                bytes([65 + num]) * 64]
     if path == "/slow":
         empty_ack = bytes([0x60, 0x00]) + mid
         separate = bytes([0x40 | len(request.token), 0x45]) + b"\x77\x77" + request.token + b"\xff" + b"FLAG{separate}"
@@ -135,6 +146,9 @@ def _coap_server(data: bytes) -> list[bytes]:
     if request.code == "0.02":
         return [header("ACK", 0x44) + mid + request.token + b"\xff" + b"echo:" + request.payload]
     return [header("ACK", 0x84) + mid + request.token]
+
+
+POSTS: list[bytes] = []
 
 
 MIB = {
@@ -348,3 +362,23 @@ def test_invalid_coap_options_fail_before_the_run_is_touched(tmp_path, udp_servi
         with pytest.raises(ValueError):
             workflow.coap(run_id, 0, **bad)
     assert workflow.coap(run_id, 0)["ok"]  # the run still accepts actions
+
+
+def test_coap_paths_keep_empty_segments():
+    def segments(path):
+        return U.coap_parse(U.coap_request("get", path, message_id=1, token=b"")).option(11)
+    assert segments("/a//b/") == [b"a", b"", b"b", b""]
+    assert segments("/a/b") == [b"a", b"b"]
+    assert segments("/") == [] and segments("") == []
+
+
+@pytest.mark.parametrize("udp_service", [_coap_server], indirect=True)
+def test_coap_block2_is_followed_only_where_repeating_the_request_is_safe(tmp_path, udp_service):
+    workflow, run_id = _grant(tmp_path, udp_service)
+    POSTS.clear()
+    posted = workflow.coap(run_id, 0, method="post", path="/bigpost", payload=b"input")
+    assert POSTS == [b"input"], "the POST is sent once, never repeated without its payload"
+    assert posted["response"]["complete"] is False and "not fetched automatically" in posted["error"]
+    fetched = workflow.coap(run_id, 0, method="fetch", path="/bigfetch", payload=b"q")
+    assert fetched["ok"] and fetched["response"]["complete"] and fetched["response"]["blocks"] == 3
+    assert fetched["response"]["payload"]["text"] == "A" * 64 + "B" * 64 + "C" * 64
