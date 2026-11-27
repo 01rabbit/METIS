@@ -40,6 +40,9 @@ def site(monkeypatch):
             self.wfile.write(body)
 
         def do_GET(self):
+            if self.path.startswith("/api/v1/") and self.headers.get("Content-Type") != "application/json":
+                # Real CTFd ignores an API token on non-JSON requests and redirects to /login.
+                return self.send("", 302, extra={"Location": "/login?next=" + self.path})
             if self.path == "/api/v1/challenges":
                 if self.headers.get("Authorization") != "Token test-token":
                     return self.send('{"success":false}', 401, "application/json")

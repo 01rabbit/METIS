@@ -182,6 +182,11 @@ class SafeHTTP:
                 if scheme not in {"Token", "Bearer"}:
                     raise ValueError("unsupported token scheme")
                 headers["Authorization"] = scheme + " " + token
+                # CTFd honours an API token only on JSON requests; a bare GET is treated
+                # as a browser visit and redirected to /login.
+                if (scheme == "Token" and urllib.parse.urlsplit(url).path.startswith("/api/")
+                        and not any(key.lower() == "content-type" for key in headers)):
+                    headers["Content-Type"] = "application/json"
         return headers
 
     def _addresses(self, url: str) -> list[str]:
