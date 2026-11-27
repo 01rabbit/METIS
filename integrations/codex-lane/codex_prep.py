@@ -2,7 +2,8 @@
 
     .venv/bin/python integrations/codex-lane/codex_prep.py RUN_ID [--format 'flag{...}'] [--note TEXT]
 
-Exports every declared artifact of the run into ``.metis-state/work/codex/<run prefix>/``,
+Exports every declared artifact of the run into ``.metis-state/work/codex/<run prefix>/files/``
+(a subdirectory, so no artifact name can clash with the lane's own files),
 writes ``statement.md`` (title, statement, contest format, file list) and records the run ID
 so ``codex-solve.sh`` can attach the run's MUNIN brief. Nothing else is placed in the
 directory: no answer vault, no other problems, no local knowledge files.
@@ -58,7 +59,8 @@ def main() -> int:
               "(e.g. `metis codex intake ... --wall-seconds 28800`) or recover this one before using the lane.")
         return 2
     work = ROOT / ".metis-state/work/codex" / args.run_id[:8]
-    work.mkdir(parents=True, exist_ok=True)
+    files = work / "files"
+    files.mkdir(parents=True, exist_ok=True)
     names = list(challenge.get("artifacts", []))
     targets = [export_name(name) for name in names]
     clashes = sorted({name for name, target in zip(names, targets, strict=True) if targets.count(target) > 1})
@@ -70,10 +72,10 @@ def main() -> int:
     for name in names:
         # Re-preparing a run: export refuses to overwrite, so drop our own earlier copy first
         # (names are unique, so this never removes a file exported in this loop).
-        previous = work / export_name(name)
+        previous = files / export_name(name)
         if previous.is_file() and not previous.is_symlink():
             previous.unlink()
-        result = subprocess.run([METIS, "codex", "export", args.run_id, name, "--to", str(work)], cwd=ROOT,
+        result = subprocess.run([METIS, "codex", "export", args.run_id, name, "--to", str(files)], cwd=ROOT,
                                 capture_output=True, text=True, check=False)
         exported.append(name if _export_ok(result) else f"{name} (export failed: {_export_error(result)})")
     lines = [f"# {challenge.get('title', '').strip()} ({', '.join(challenge.get('categories', []))})", "",
@@ -82,7 +84,7 @@ def main() -> int:
         lines.append(f"Contest standard flag format: {args.format}")
     if args.note:
         lines.append(args.note)
-    lines.append("Files: " + (", ".join(exported) if exported else "none (statement only)"))
+    lines.append("Files (in files/): " + (", ".join(exported) if exported else "none (statement only)"))
     (work / "statement.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (work / ".run_id").write_text(args.run_id + "\n", encoding="utf-8")
     failed = [item for item in exported if "(export failed" in item]

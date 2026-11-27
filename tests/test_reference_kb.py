@@ -273,3 +273,33 @@ def test_codex_prep_rejects_colliding_export_names(tmp_path, monkeypatch, capsys
     assert prep.main() == 2
     assert "same export file name" in capsys.readouterr().out
     assert len(calls) == 1  # only the context lookup; nothing exported or deleted
+
+
+def test_codex_prep_keeps_artifacts_apart_from_lane_files(tmp_path, monkeypatch):
+    import importlib.util
+    import subprocess
+
+    path = Path(__file__).resolve().parents[1] / "integrations/codex-lane/codex_prep.py"
+    spec = importlib.util.spec_from_file_location("codex_prep_layout", path)
+    assert spec and spec.loader
+    prep = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(prep)
+    context = {"status": "running", "seconds_remaining": 100,
+               "challenge": {"title": "t", "artifacts": ["statement.md", ".run_id"]}}
+
+    def fake_run(command, **kwargs):
+        if command[2] == "context":
+            return subprocess.CompletedProcess(command, 0, stdout=json.dumps(context), stderr="")
+        name, target = command[4], Path(command[6])
+        (target / prep.export_name(name)).write_text("evidence:" + name)
+        return subprocess.CompletedProcess(command, 0, stdout='{"ok": true}', stderr="")
+
+    monkeypatch.setattr(prep, "ROOT", tmp_path)
+    monkeypatch.setattr(prep.subprocess, "run", fake_run)
+    monkeypatch.setattr(sys, "argv", ["codex_prep.py", "run12345"])
+    assert prep.main() == 0
+    work = tmp_path / ".metis-state/work/codex/run12345"
+    assert (work / "files/statement.md").read_text() == "evidence:statement.md"
+    assert (work / "files/.run_id").read_text() == "evidence:.run_id"
+    assert (work / ".run_id").read_text().strip() == "run12345"
+    assert "Files (in files/)" in (work / "statement.md").read_text()
