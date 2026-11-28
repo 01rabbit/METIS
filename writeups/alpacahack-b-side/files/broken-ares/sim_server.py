@@ -4,7 +4,7 @@ from Crypto.Cipher import AES
 B=128
 key=os.urandom(16); p=getStrongPrime(512); q=getStrongPrime(512); n=p*q; e=65537
 d=pow(e,-1,(p-1)*(q-1))
-FLAG=os.getenv("FLAG","⟦answer:alpacahack-daily-b-side-2026-11/files/broken-ares/sim_server.py#1⟧"%os.urandom(6).hex()).encode()
+FLAG=os.getenv("FLAG","⟦answer:alpacahack-b-side/files/broken-ares/sim_server.py#1⟧"%os.urandom(6).hex()).encode()
 FLAG+=os.urandom(16+(16-len(FLAG)%16))
 assert len(FLAG)<B
 c=AES.new(key,AES.MODE_CBC,os.urandom(16))
