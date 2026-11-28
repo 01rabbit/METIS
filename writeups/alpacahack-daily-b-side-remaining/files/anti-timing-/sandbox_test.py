@@ -59,7 +59,7 @@ try:
     time.sleep(0.2)
     flag = recover()
     print(flag.decode())
-    assert flag == b"⟦answer:alpacahack-daily-b-side-remaining/files/anti-timing-/sandbox_test.py#1⟧"
+    assert flag == "⟦answer:alpacahack-daily-b-side-remaining/files/anti-timing-/sandbox_test.py#1⟧".encode()
 finally:
     server.terminate()
     server.wait(timeout=3)
