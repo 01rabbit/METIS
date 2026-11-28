@@ -118,6 +118,13 @@ choosing a decoder or parser, and inspect actual output after every action.
 Never run an uploaded program on the host. Candidate extraction is not proof of
 a solve.
 
+Beyond the bounded transforms, the sandbox image carries offline analysis tools
+(`metis doctor` lists them under `sandbox.capabilities`; run them with
+`metis sandbox run RUN_ID NAME --mode script`). `knowledge/TOOLS.md` maps the
+tool names in reference cards (Autopsy, Burp, Wireshark, Sage, snmpwalk...) to
+METIS commands, sandbox tools or host tools. Granted UDP services (CoAP, SNMP)
+use `metis remote coap|snmp|udp`, not host clients.
+
 Before reusing prior knowledge, verify that its conditions match current
 evidence. Record concise hypotheses instead of hidden chain-of-thought:
 

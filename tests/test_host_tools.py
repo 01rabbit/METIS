@@ -64,6 +64,7 @@ def test_jwt_tool_is_cloned_at_the_pinned_commit_and_wrapped(tmp_path):
     wrapper = root / ".venv" / "bin" / "jwt_tool"
     assert wrapper.stat().st_mode & 0o111
     assert str(tmp_path / "home" / "jwt_tool" / "jwt_tool.py") in wrapper.read_text()
+    assert f'HOME="{root / ".metis-state" / "jwt_tool"}"' in wrapper.read_text()
 
 
 def test_jwt_tool_on_another_commit_is_moved_to_the_pin_or_rejected(tmp_path):

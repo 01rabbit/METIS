@@ -36,6 +36,10 @@ import ghidra_setup  # sibling bootstrap module, stdlib only
 import host_tools  # sibling bootstrap module, stdlib only
 
 SANDBOX_PATTERN = "/.venv/bin/metis sandbox *"
+# Commands Claude Code must run outside its Bash sandbox: the container engine socket for
+# `metis sandbox`, and direct UDP for `metis remote udp|coap|snmp` (the sandbox proxy only
+# carries TCP). METIS itself enforces the scope of each: declared artifacts, granted endpoints.
+EXCLUDED_SUBCOMMANDS = ("sandbox", "remote udp", "remote coap", "remote snmp")
 
 
 def run_uv_sync(command: list[str], root: Path, environment: dict[str, str]) -> None:
@@ -135,13 +139,16 @@ def configure_claude_code(root: Path) -> dict:
     settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
     sandbox = settings.setdefault("sandbox", {})
     excluded = sandbox.setdefault("excludedCommands", [])
-    current = str(root / ".venv" / "bin" / "metis") + " sandbox *"
-    stale = [item for item in excluded if item.endswith(SANDBOX_PATTERN) and item.startswith("/")
-             and item != current]
+    binary = str(root / ".venv" / "bin" / "metis")
+    suffixes = [f"/.venv/bin/metis {name} *" for name in EXCLUDED_SUBCOMMANDS]
+    current = [f"{binary} {name} *" for name in EXCLUDED_SUBCOMMANDS]
+    stale = [item for item in excluded if item.startswith("/") and item not in current
+             and any(item.endswith(suffix) for suffix in suffixes)]
     excluded[:] = [item for item in excluded if item not in stale]
-    for pattern in (".venv/bin/metis sandbox *", "./.venv/bin/metis sandbox *", current):
-        if pattern not in excluded:
-            excluded.append(pattern)
+    for name, absolute in zip(EXCLUDED_SUBCOMMANDS, current):
+        for pattern in (f".venv/bin/metis {name} *", f"./.venv/bin/metis {name} *", absolute):
+            if pattern not in excluded:
+                excluded.append(pattern)
     settings_path.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
     domains = sandbox.get("network", {}).get("allowedDomains", [])
     return {"copied": ["skills", "agents", "commands"], "linked_blue_skills": linked, "removed_stale_paths": stale,
