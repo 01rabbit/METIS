@@ -3,6 +3,36 @@
  "practice": [
   {
    "ctf": "alpacahack-b-side",
+   "problem": "broken-ares",
+   "writeup": "alpacahack-b-side/broken-ares.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "file-exploit-101",
+   "writeup": "alpacahack-b-side/file-exploit-101.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "lost-ones-weeping-lost-one-s-weeping",
+   "writeup": "alpacahack-b-side/lost-ones-weeping-lost-one-s-weeping.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "mixtaskytterx-mixtaskytter𝕏",
+   "writeup": "alpacahack-b-side/mixtaskytterx-mixtaskytter𝕏.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "rsangle",
+   "writeup": "alpacahack-b-side/rsangle.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "spinnin",
+   "writeup": "alpacahack-b-side/spinnin.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
    "problem": "what-is-my-pointer-3",
    "writeup": "alpacahack-b-side/what-is-my-pointer-3.md"
   },
@@ -955,36 +985,6 @@
    "ctf": "alpacahack-daily-2026-08-metis-evaluation",
    "problem": "springing",
    "writeup": "alpacahack-daily-2026-08-metis-evaluation/springing.md"
-  },
-  {
-   "ctf": "alpacahack-daily-b-side-2026-11",
-   "problem": "broken-ares",
-   "writeup": "alpacahack-daily-b-side-2026-11/broken-ares.md"
-  },
-  {
-   "ctf": "alpacahack-daily-b-side-2026-11",
-   "problem": "file-exploit-101",
-   "writeup": "alpacahack-daily-b-side-2026-11/file-exploit-101.md"
-  },
-  {
-   "ctf": "alpacahack-daily-b-side-2026-11",
-   "problem": "lost-ones-weeping-lost-one-s-weeping",
-   "writeup": "alpacahack-daily-b-side-2026-11/lost-ones-weeping-lost-one-s-weeping.md"
-  },
-  {
-   "ctf": "alpacahack-daily-b-side-2026-11",
-   "problem": "mixtaskytterx-mixtaskytter𝕏",
-   "writeup": "alpacahack-daily-b-side-2026-11/mixtaskytterx-mixtaskytter𝕏.md"
-  },
-  {
-   "ctf": "alpacahack-daily-b-side-2026-11",
-   "problem": "rsangle",
-   "writeup": "alpacahack-daily-b-side-2026-11/rsangle.md"
-  },
-  {
-   "ctf": "alpacahack-daily-b-side-2026-11",
-   "problem": "spinnin",
-   "writeup": "alpacahack-daily-b-side-2026-11/spinnin.md"
   },
   {
    "ctf": "alpacahack-daily-b-side-remaining",

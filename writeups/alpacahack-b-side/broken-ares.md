@@ -7,7 +7,7 @@
 | カテゴリ | crypto |
 | 配点 | 1 |
 | 状態 | 解決済み（公式判定で正解: 2026-11-29 00:54 JST） |
-| Flag | `⟦answer:alpacahack-daily-b-side-2026-11/broken-ares.md#flag⟧` |
+| Flag | `⟦answer:alpacahack-b-side/broken-ares.md#flag⟧` |
 | Flag照合 | 公式判定で正解した文字列と一致 |
 | タグ | crypto, rsa, aes-cbc, franklin-reiter, bit-flip |
 | 問題URL | https://alpacahack.com/daily-bside/challenges/broken-ares |

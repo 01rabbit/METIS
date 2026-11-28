@@ -352,7 +352,7 @@ Decode a thirteen-letter alphabet substitution, read the resulting instructions,
 
 - 適用条件: Readable text results from ROT13 and specifies output formatting; a public official JavaScript client defines the JSON submission and verdict contract.
 
-### Z/nZ[i] 上の RSA で位数 p±1 を使った復号（成功） — [出典](alpacahack-daily-b-side-2026-11/rsangle.md)
+### Z/nZ[i] 上の RSA で位数 p±1 を使った復号（成功） — [出典](alpacahack-b-side/rsangle.md)
 <!-- munin:7ebf5c748a615ab3 -->
 
 Z/nZ[i] で暗号化する RSA 変種では、素因数ごとに p≡3 mod 4 なら位数 p+1 系、p≡1 mod 4 なら p-1 系で e の逆元を取り、CRT で戻す。ノルム 1 の元ならそれぞれ p+1・p-1 の部分群に入る。
@@ -360,7 +360,7 @@ Z/nZ[i] で暗号化する RSA 変種では、素因数ごとに p≡3 mod 4 な
 - 適用条件: n を素因数分解できること（小さい n など）と、e が対応する群位数と互いに素であること。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
-### CBC 復号後に RSA をかけるオラクルでの n 復元と Franklin-Reiter（成功） — [出典](alpacahack-daily-b-side-2026-11/broken-ares.md)
+### CBC 復号後に RSA をかけるオラクルでの n 復元と Franklin-Reiter（成功） — [出典](alpacahack-b-side/broken-ares.md)
 <!-- munin:3d7d1463bf99a0bb -->
 
 同じ暗号文ブロックを IV=そのブロックで繰り返すと平文が繰り返しになり、出力が乗法的に関係するので gcd で隠された n が分かる。IV のビット反転で既知の差を持つ二平文を作れば、Franklin-Reiter（多項式 gcd）で平文が戻る。
@@ -1309,7 +1309,7 @@ ret2win で movaps により SIGSEGV する場合、win+5 (endbr64+push rbp を�
 - 適用条件: ret ガジェットが使いにくい、win の先頭が endbr64;push rbp。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
-### stdout の write_base/write_ptr を書き換えた任意読み出し（成功） — [出典](alpacahack-daily-b-side-2026-11/file-exploit-101.md)
+### stdout の write_base/write_ptr を書き換えた任意読み出し（成功） — [出典](alpacahack-b-side/file-exploit-101.md)
 <!-- munin:d7df2f3f1e2b3fe0 -->
 
 stdout の FILE 構造体を上書きできるとき、_flags に CURRENTLY_PUTTING|IS_APPENDING を立て、read_end=write_base=対象アドレス、write_ptr=対象+長さとすると、次の出力関数のフラッシュで対象範囲が出力される。
@@ -1829,7 +1829,7 @@ bot が自分のページの入力欄に秘密を type する設計では、ペ�
 - 適用条件: secret が短く文字種が小さい
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
-### Go json の大小無視キーとスライス再利用による応答フィールド偽装（成功） — [出典](alpacahack-daily-b-side-2026-11/mixtaskytterx-mixtaskytter𝕏.md)
+### Go json の大小無視キーとスライス再利用による応答フィールド偽装（成功） — [出典](alpacahack-b-side/mixtaskytterx-mixtaskytter𝕏.md)
 <!-- munin:2cc73c8da6ee71f0 -->
 
 GraphQL クエリを文字列連結で作る Go のプロキシでは、エイリアスで大文字小文字だけ違うキー（userTweeyos/usertweeyos）を追加し、二つ目の配列で既存要素の一部フィールドだけを上書きできる。アクセス制御がデコード後の値に依存していれば回避できる。
@@ -1837,7 +1837,7 @@ GraphQL クエリを文字列連結で作る Go のプロキシでは、エイ�
 - 適用条件: クエリ注入が可能で、プロキシが encoding/json で既存の構造体スライスにデコードし、そのフィールドで認可判定していること。注入位置が二段目なら保存データ経由の二次インジェクションを使う。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
-### DOM clobbering と bfcache 復元による二段階の XSS（成功） — [出典](alpacahack-daily-b-side-2026-11/spinnin.md)
+### DOM clobbering と bfcache 復元による二段階の XSS（成功） — [出典](alpacahack-b-side/spinnin.md)
 <!-- munin:dab90413c1a8ef23 -->
 
 消毒済み HTML の中の textarea id がページ本来の入力欄より先に getElementById で見つかると、その value（実体参照が解けた文字列）が再度 innerHTML に入る。pageshow で描画するページなら、別ウィンドウで遷移させて history.back() で bfcache から戻し、二度目の描画を起こせる。
