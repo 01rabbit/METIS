@@ -782,6 +782,146 @@
    "writeup": "alpacahack-daily/zen-zip-zen.zip.md"
   },
   {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "aaaaaaaaeeeeeeeessssssss",
+   "writeup": "alpacahack-daily-2026-02/aaaaaaaaeeeeeeeessssssss.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "alpaca-llama-ranch",
+   "writeup": "alpacahack-daily-2026-02/alpaca-llama-ranch.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "alpaca-quest",
+   "writeup": "alpacahack-daily-2026-02/alpaca-quest.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "alpaca-rangers",
+   "writeup": "alpacahack-daily-2026-02/alpaca-rangers.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "alpaillier",
+   "writeup": "alpacahack-daily-2026-02/alpaillier.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "camelidae",
+   "writeup": "alpacahack-daily-2026-02/camelidae.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "compressor",
+   "writeup": "alpacahack-daily-2026-02/compressor.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "copper-copper-copper-coppercoppercopper",
+   "writeup": "alpacahack-daily-2026-02/copper-copper-copper-coppercoppercopper.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "dancing-cursor",
+   "writeup": "alpacahack-daily-2026-02/dancing-cursor.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "destructuring",
+   "writeup": "alpacahack-daily-2026-02/destructuring.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "disappeared",
+   "writeup": "alpacahack-daily-2026-02/disappeared.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "hit-and-hit",
+   "writeup": "alpacahack-daily-2026-02/hit-and-hit.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "magic-engine",
+   "writeup": "alpacahack-daily-2026-02/magic-engine.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "misdirection",
+   "writeup": "alpacahack-daily-2026-02/misdirection.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "nc-magic",
+   "writeup": "alpacahack-daily-2026-02/nc-magic.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "noob-programmer",
+   "writeup": "alpacahack-daily-2026-02/noob-programmer.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "one-byte-padding-oracle-attack",
+   "writeup": "alpacahack-daily-2026-02/one-byte-padding-oracle-attack.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "pickle-loader",
+   "writeup": "alpacahack-daily-2026-02/pickle-loader.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "plz-login",
+   "writeup": "alpacahack-daily-2026-02/plz-login.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "pyjs",
+   "writeup": "alpacahack-daily-2026-02/pyjs.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "read-a-binary",
+   "writeup": "alpacahack-daily-2026-02/read-a-binary.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "rock-paper-scissors-lizard-spock",
+   "writeup": "alpacahack-daily-2026-02/rock-paper-scissors-lizard-spock.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "rre-time-limiter-rre_time_limiter",
+   "writeup": "alpacahack-daily-2026-02/rre-time-limiter-rre_time_limiter.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "simple-rop",
+   "writeup": "alpacahack-daily-2026-02/simple-rop.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "substance",
+   "writeup": "alpacahack-daily-2026-02/substance.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "the-world",
+   "writeup": "alpacahack-daily-2026-02/the-world.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "wages-of-sin",
+   "writeup": "alpacahack-daily-2026-02/wages-of-sin.md"
+  },
+  {
+   "ctf": "alpacahack-daily-2026-02",
+   "problem": "you-are-being-redirected",
+   "writeup": "alpacahack-daily-2026-02/you-are-being-redirected.md"
+  },
+  {
    "ctf": "alpacahack-daily-2026-08-metis-evaluation",
    "problem": "fermats-last-theorem-fermat-s-last-theorem",
    "writeup": "alpacahack-daily-2026-08-metis-evaluation/fermats-last-theorem-fermat-s-last-theorem.md"

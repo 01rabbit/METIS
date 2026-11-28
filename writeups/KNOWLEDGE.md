@@ -1,6 +1,6 @@
 # 手法ナレッジ（MUNIN）
 
-246 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
+273 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
 
 ## crypto
 
@@ -366,6 +366,54 @@ Z/nZ[i] で暗号化する RSA 変種では、素因数ごとに p≡3 mod 4 な
 同じ暗号文ブロックを IV=そのブロックで繰り返すと平文が繰り返しになり、出力が乗法的に関係するので gcd で隠された n が分かる。IV のビット反転で既知の差を持つ二平文を作れば、Franklin-Reiter（多項式 gcd）で平文が戻る。
 
 - 適用条件: IV と暗号文長を自由に選べる復号オラクルで、復号結果に公開指数の RSA がかかること。平文の先頭バイト（フラグ形式）が分かっていること。e=65537 なら half-gcd 実装が必要。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 同じ秘密に別の乱数を掛けた出力の gcd で秘密を取り出す（成功） — [出典](alpacahack-daily-2026-02/substance.md)
+<!-- munin:cfbd475e62c2fb10 -->
+
+m*r と m*s が分かれば gcd は m に小さな因数が付いた値になる。残りの小さな因数は総当たりで外せる。
+
+- 適用条件: 同じ平文に小さな乱数を掛けた値が複数出力される
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 小さな素数の剰余を CRT で結合して秘密を復元する（成功） — [出典](alpacahack-daily-2026-02/rre-time-limiter-rre_time_limiter.md)
+<!-- munin:702c3ddb4bb39c07 -->
+
+法の積が秘密より大きければ、余りの組から秘密が一意に決まる。
+
+- 適用条件: flag % p が多数の互いに素な p について与えられる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 乱数を使い回した Paillier 暗号文の比から平文の差を読む（成功） — [出典](alpacahack-daily-2026-02/alpaillier.md)
+<!-- munin:7d6f45da87024208 -->
+
+g=n+1 のとき (1+n)^d = 1+nd mod n^2 となる。同じ r^n なら暗号文の比から平文の差が分かる。
+
+- 適用条件: Paillier で r（r^n）がループの外で一度だけ作られている
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### p の上位ビットが分かる RSA を Coppersmith 法で解く（成功） — [出典](alpacahack-daily-2026-02/copper-copper-copper-coppercoppercopper.md)
+<!-- munin:3307720007ecce0e -->
+
+未知の下位ビットが N^(1/4) 未満なら f(x)=pbar+x の小さな根が求まり、p が分かる。
+
+- 適用条件: p の上位ビットが漏れており、未知部分が N の 1/4 乗より小さい
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### ECB の選択平文で全候補の暗号文の表を作る（成功） — [出典](alpacahack-daily-2026-02/aaaaaaaaeeeeeeeessssssss.md)
+<!-- munin:14dc9543c052787d -->
+
+ECB は同じ平文ブロックが同じ暗号文になる。候補ブロックをすべて暗号化させれば、対象ブロックを表引きで復号できる。
+
+- 適用条件: 同じ鍵で任意の平文を暗号化でき、秘密が少ない候補のブロックに分かれる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 1 バイトだけのパディングオラクルで各ブロックの最終バイトを復元する（成功） — [出典](alpacahack-daily-2026-02/one-byte-padding-oracle-attack.md)
+<!-- munin:1e41c07a2c55460f -->
+
+直前の暗号文ブロックの最終バイトを総当たりし、パディングが 0x01 として通る値から平文の最終バイトが分かる。
+
+- 適用条件: CBC の復号でパディングの正否が分かり、各ブロックの未知部分が 1 バイト
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
 ### Carry-free limb convolution to polynomial factorization（成功） — [出典](alpacahack-daily-b-side-remaining/complete-rsa.md)
@@ -1058,6 +1106,71 @@ Decrypt RSA after verifying the supplied factors and decode the padded integer a
 
 - 適用条件: The current evidence supports the indicated static decoding or analysis method.
 
+### カーソル移動エスケープで描かれた文字を端末エミュレーションで復元する（成功） — [出典](alpacahack-daily-2026-02/dancing-cursor.md)
+<!-- munin:f487d9e1fdeb79b6 -->
+
+書き込み位置を記録しながら再生すると、画面上の最終状態ではなく上書き前の文字も取り出せる。
+
+- 適用条件: 出力に ESC [ A/B/C/D などが多く、表示と実際の文字順が違う
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### bash の算術展開に渡る入力で配列添字のコマンド置換を使う（成功） — [出典](alpacahack-daily-2026-02/the-world.md)
+<!-- munin:2d0fd664bc557aac -->
+
+$(( x )) の中の a[$(cmd)] は cmd を実行する。set -u では既存の変数名を添字の土台に使う。
+
+- 適用条件: read した値を $(( )) で計算している
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 分割代入パターンから束縛値を指定どおりにする JSON を逆生成する（成功） — [出典](alpacahack-daily-2026-02/destructuring.md)
+<!-- munin:b44f46092437c249 -->
+
+パターンの構造（配列の穴、オブジェクトのキー、入れ子）をたどって値を配置すれば、束縛を自由に決められる。
+
+- 適用条件: 入力 JSON を分割代入し、束縛変数の値を検査している
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### pickle.loads への入力で __reduce__ によるコマンド実行を行う（成功） — [出典](alpacahack-daily-2026-02/pickle-loader.md)
+<!-- munin:ab8c0b2bc891c08c -->
+
+GLOBAL posix.system と REDUCE を含む pickle は loads の時点でコマンドを実行する。
+
+- 適用条件: 信頼できない入力をそのまま pickle.loads している
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Python と JavaScript の辞書キーの違いで分岐するポリグロット（成功） — [出典](alpacahack-daily-2026-02/pyjs.md)
+<!-- munin:ac8de98e46bc5064 -->
+
+Python は 1 == True でキーが衝突し、JavaScript はキーを文字列化する。eval で各言語の文を実行できる。
+
+- 適用条件: 1 行のコードを Python と Node の両方で実行して出力を検査する
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### zlib の圧縮サイズのオラクルで、複数の問い合わせの集計で同点を崩す（成功） — [出典](alpacahack-daily-2026-02/compressor.md)
+<!-- munin:f332bc149b87acdb -->
+
+1 回の比較では 1 バイト未満の差がハフマン符号に埋もれる。接尾辞や位置合わせを変えた複数の問い合わせのサイズを合計すると判別できる。
+
+- 適用条件: secret + 入力 の圧縮後の長さだけが分かる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### TCP の半閉じで改行なしの入力を readline に渡す（成功） — [出典](alpacahack-daily-2026-02/nc-magic.md)
+<!-- munin:fca46720bddf6dc4 -->
+
+送信側だけを閉じると相手の readline は改行なしで返る。応答は受信側で受け取れる。
+
+- 適用条件: readline の結果を改行なしの値と比較している
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 正規表現の照合時間をオラクルにする（ReDoS）（未確定） — [出典](alpacahack-daily-2026-02/hit-and-hit.md)
+<!-- munin:e6a419bedcb73dcf -->
+
+先読みで条件を付け、満たすときだけ入れ子の量指定子で照合を指数的に遅くすると、1 文字ずつ情報が漏れる。
+
+- 適用条件: 正規表現を送れて結果は返らないが、応答時間が観測できる
+- 失敗理由: ネットワークの揺らぎで判定が不安定
+- 根拠: no verified outcome in the source run
+
 ## pwn
 
 ### printf leak -> libc base -> environ for stack secrets（成功） — [出典](alpacahack-daily/what-is-my-p-what-is-my-pointer-2.md)
@@ -1202,6 +1315,38 @@ ret2win で movaps により SIGSEGV する場合、win+5 (endbr64+push rbp を�
 stdout の FILE 構造体を上書きできるとき、_flags に CURRENTLY_PUTTING|IS_APPENDING を立て、read_end=write_base=対象アドレス、write_ptr=対象+長さとすると、次の出力関数のフラッシュで対象範囲が出力される。
 
 - 適用条件: stdout の FILE 構造体の先頭（_flags から _IO_write_ptr まで）を書き換えられ、読みたいアドレスが分かっていること。無バッファの stdout では write_end が小さいため overflow に直行しやすい。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 符号なし加算の巻き戻りで長さ検査を回避する（成功） — [出典](alpacahack-daily-2026-02/alpaca-llama-ranch.md)
+<!-- munin:c595cb783694c428 -->
+
+a + b > limit の検査は a=0xffffffff, b=1 で和が 0 になり通過する。その後のループは a を上限に回る。
+
+- 適用条件: 長さの合計を符号なし整数で検査し、個々の値で別に書き込む
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 初期化されていないスタック変数を前の関数のバッファで仕込む（成功） — [出典](alpacahack-daily-2026-02/noob-programmer.md)
+<!-- munin:1463246d9b9e56d6 -->
+
+同じ深さで呼ばれる関数はスタック領域を共有する。前の関数の入力で、後の関数の未初期化ポインタを決められる。
+
+- 適用条件: 未初期化のポインタに scanf などで書き込み、Partial RELRO で GOT が書き込める
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### NDEBUG で消えた assert の範囲外書き込みで戻り先を書き換える（成功） — [出典](alpacahack-daily-2026-02/disappeared.md)
+<!-- munin:77e166b44cb2208c -->
+
+-DNDEBUG では assert が何もしない。添字の上限がなければ、配列からの距離を計算して戻り先だけを書き換えられる。
+
+- 適用条件: assert だけで添字を検査し、NDEBUG でビルドされている
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### リークした関数アドレスから PIE の基点を求めて ROP を組む（成功） — [出典](alpacahack-daily-2026-02/simple-rop.md)
+<!-- munin:f4095692958009cb -->
+
+表示された win のアドレスからオフセットを引けば基点が分かり、同じバイナリのガジェットの絶対アドレスが求まる。
+
+- 適用条件: PIE で関数アドレスが表示され、gets などで戻り先を書き換えられる
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
 ### 入力制御 comparator による std::sort 範囲外並べ替え（未確定） — [出典](alpacahack-daily-b-side-remaining/blind-sort.md)
@@ -1361,6 +1506,38 @@ inet_ntop で 16B ごとに文字列化された配列を ipaddress の packed �
 byte単位の可逆変換で、キーが位置に依存する場合、既知の先頭文字から最初の数バイトのキーを求めて規則(連番・累乗)を推定する。
 
 - 適用条件: 定数テーブルと比較するチェッカーで、フラグ形式が既知。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### スタックに即値で組み立てられた文字列を逆アセンブルから読む（成功） — [出典](alpacahack-daily-2026-02/read-a-binary.md)
+<!-- munin:c4afc072e3604c9a -->
+
+mov byte [rbp-X+i], imm の並びをそのまま連結すると比較対象の文字列になる。
+
+- 適用条件: strings に出ないが、比較ループの手前に 1 バイトずつの即値ストアが並ぶ
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 方向フラグ（DF）で逆向きになった文字列比較を読み解く（成功） — [出典](alpacahack-daily-2026-02/misdirection.md)
+<!-- munin:56a5344dd1a47037 -->
+
+std の後の rep cmpsb はアドレスの降順に比較する。比較対象を逆から読むと本当の入力が分かる。
+
+- 適用条件: 逆コンパイラが示すフラグが不正解で、比較の前の関数が std で終わる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 大きな APK はアプリのコードがある dex だけを jadx で逆コンパイルする（成功） — [出典](alpacahack-daily-2026-02/alpaca-quest.md)
+<!-- munin:72587e3387ce8576 -->
+
+APK 全体の逆コンパイルが重いときは、strings で目的のパッケージを含む dex を選んで処理する。
+
+- 適用条件: jadx が APK 全体でメモリや時間の上限に当たる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### GLIBC_TUNABLES で ifunc の実装選択を変えて数値結果を変える（成功） — [出典](alpacahack-daily-2026-02/wages-of-sin.md)
+<!-- munin:9584015268e23ee0 -->
+
+glibc は CPU 機能に応じて libm の実装を選ぶ。hwcaps で FMA や AVX2 を無効にすると別の実装になり、丸めが変わる。
+
+- 適用条件: 環境変数を 1 つ設定でき、数学関数の結果の一致を検査している
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
 ## web
@@ -1666,4 +1843,44 @@ GraphQL クエリを文字列連結で作る Go のプロキシでは、エイ�
 消毒済み HTML の中の textarea id がページ本来の入力欄より先に getElementById で見つかると、その value（実体参照が解けた文字列）が再度 innerHTML に入る。pageshow で描画するページなら、別ウィンドウで遷移させて history.back() で bfcache から戻し、二度目の描画を起こせる。
 
 - 適用条件: 消毒後の HTML を innerHTML に入れ、同じ id の要素を後で読み直す処理があること。読み直しが pageshow などで再発火できること。DOMPurify の SANITIZE_DOM が止めない id（input など）であること。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 名前ベースの仮想ホストに Host ヘッダを偽って接続する（成功） — [出典](alpacahack-daily-2026-02/magic-engine.md)
+<!-- munin:6f5fd95b629d07e6 -->
+
+server_name で振り分ける設定では、Host を合わせるだけで別のサイトの中身が返る。
+
+- 適用条件: nginx 設定に既定以外の server_name がある
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Flask のデバッグモードで例外を起こしてソースの秘密を読む（成功） — [出典](alpacahack-daily-2026-02/plz-login.md)
+<!-- munin:e149693238f3d28c -->
+
+debug=True の 500 ページはトレースバックに周辺のソース行を表示し、ハードコードされた秘密が見える。
+
+- 適用条件: app.run(debug=True) で、入力から例外を起こせる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### URL 解析がタブや改行を取り除くことを使って javascript: の禁止を回避する（成功） — [出典](alpacahack-daily-2026-02/you-are-being-redirected.md)
+<!-- munin:abffb5202c2a510d -->
+
+WHATWG URL はタブと改行を除去する。文字列で禁止語を検査してから URL に渡すと、java%09script: が javascript: になる。
+
+- 適用条件: 遷移先の禁止語を includes で検査し、その後 new URL で解析する
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### PHP のストリームラッパーでパスの先頭文字の検査を回避する（成功） — [出典](alpacahack-daily-2026-02/alpaca-rangers.md)
+<!-- munin:e4950dfa0775095e -->
+
+file:///flag.txt や php://filter は / で始まらず .. も含まないので、単純な文字列検査を通る。
+
+- 適用条件: file_get_contents にユーザー入力を渡し、先頭の / と .. だけを禁止している
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### サーバーに状態のない署名付き Cookie を再送して進行を巻き戻す（成功） — [出典](alpacahack-daily-2026-02/rock-paper-scissors-lizard-spock.md)
+<!-- munin:b463a3c19de1a748 -->
+
+署名は改ざんを防ぐが、古い正当な値の再送は防がない。進行状態を Cookie だけに持つと巻き戻せる。
+
+- 適用条件: 連勝数などの進行状態が署名付き Cookie にあり、サーバー側の記録がない
 - 根拠: official verdict: correct (verified solve recorded in the source run)
