@@ -17,7 +17,7 @@
 | foremost、photorec | サンドボックスの `foremost`、artifact tools の `carve` |
 | Volatility 2/3 | サンドボックスの `vol --offline -f FILE windows.pslist` など。シンボルはダウンロードできない |
 | exiftool | artifact tools の `image`、サンドボックスの `exiftool` |
-| zsteg、steghide、stegseek、stegsolve | サンドボックスの `zsteg -a`、`steghide`、`stegseek FILE /opt/metis-tools/john/run/password.lst`。ビットプレーンは artifact tools の `image_lsb` |
+| zsteg、steghide、stegseek、stegsolve | サンドボックスの `zsteg -a`、`steghide`、`stegseek FILE /opt/metis-tools/john/run/password.lst`。ビットプレーンは artifact tools の `image_lsb`。RGBA の画像は R、G、B だけを行順・上位ビット先に読む（アルファを混ぜると見落とす。2026-11-28 のリハーサルで実際に見落とした）。画像が複数あれば、全部から部品を集める |
 | pngcheck | サンドボックスの `pngcheck -v` |
 | Audacity、Sonic Visualiser（スペクトログラム） | サンドボックスの `sox in.wav -n spectrogram -o /work/s.png`。画像は人が目で確認する。ホストの GUI 版は人が使う |
 | DTMF やモールスのデコーダ | サンドボックスの `multimon-ng -a DTMF -t wav`（`MORSE_CW` も使える）、artifact tools の `wav` |
@@ -83,7 +83,7 @@
 | カードに出てくる道具 | METIS で使うもの |
 |---|---|
 | checksec | サンドボックスの `checksec --file=FILE`、artifact tools の `elf` |
-| ROPgadget、ropper | サンドボックスの `ROPgadget --binary`（x86/x86-64）。AArch64 は pwntools の `ROP` |
+| ROPgadget、ropper | サンドボックスの `ROPgadget --binary`、pwntools の `ROP` |
 | one_gadget、seccomp-tools | サンドボックスの `one_gadget LIBC`、`seccomp-tools dump FILE` |
 | pwndbg、GEF | サンドボックスの `pwndbg`、`gef`（gdb-multiarch） |
 | pwntools | サンドボックスの Python。リモートへの送信は `metis remote pipe RUN IDX -- python3 solver.py` |
@@ -94,5 +94,6 @@
 | カードに出てくる道具 | METIS で使うもの |
 |---|---|
 | Google Lens、Yandex 画像検索、ストリートビュー | 人が使う。会社のポリシーで、ローカルのファイルを外部へアップロードすることは禁止されているので、画像の検索は人が判断する |
+| 公開のフライト情報（FlightRadar など） | 空港、日時、行き先を画像と投稿文から絞り込んでから、Daybreak が文字だけで時刻表を検索する（画像は上げない）。2026-11-28 のリハーサルでは、投稿時刻から最終便に近い 1 便に絞れた |
 | Wayback Machine、crt.sh、whois | 許可されたドメインだけ `metis web request` で取る。Claude の allowedDomains に入っていなければ、人が調べる |
 | 難解プログラミング言語の処理系 | サンドボックスの Python で処理系を書く |

@@ -153,7 +153,7 @@ elif mode == "gdb":
 else:
     command = [header["interpreter"], "./.metis-script", *args]
 env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/work",
-       "LANG": "C.UTF-8", "TERM": "dumb", "PWNLIB_NOTERM": "1", "METIS_TARGET": target,
+       "LANG": "C.UTF-8", "TERM": "dumb", "PWNLIB_NOTERM": "1", "METIS_TARGET": "/work/" + header["target"],
        "METIS_STDIN": "/work/.stdin", "METIS_RUNNER": " ".join(prefix),
        "METIS_TARGET_ARCH": header.get("target_arch") or ""}
 def oom_kills():

@@ -1533,7 +1533,13 @@ def main() -> int:
             parser.exit(2, "Codex session command rejected: recovery blocked: sandbox worker teardown is "
                            "unknown; the container engine was unreachable — inside Claude Code's Bash sandbox, "
                            "re-run it outside the sandbox (check `metis sandbox status` engine_available)\n")
-        except (OSError, ValueError, sqlite3.Error):
+        except ValueError as error:
+            # `export` only raises METIS's own fixed messages about the destination and scope;
+            # show them so agents can fix the call instead of working around it.
+            if args.codex_command == "export":
+                parser.exit(2, "Codex session command rejected: " + (str(error).splitlines() or [""])[0][:300] + "\n")
+            parser.exit(2, "Codex session command rejected; check scope, state and input limits\n")
+        except (OSError, sqlite3.Error):
             parser.exit(2, "Codex session command rejected; check scope, state and input limits\n")
     if args.command == "generate-fixtures":
         try:

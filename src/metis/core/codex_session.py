@@ -433,11 +433,20 @@ class CodexSession:
         its ``work/`` directory, where agents keep their helper files.
         """
         operation_id = uuid4().hex
-        target_dir = Path(destination).expanduser().resolve(strict=True)
-        if not target_dir.is_dir():
-            raise ValueError("export destination must be an existing directory")
         state = self.database.parent.resolve()
         work = state / "work"
+        requested = Path(destination).expanduser()
+        # Agents keep helper files under work/; create a missing directory there instead of
+        # refusing (agents otherwise fell back to reading run snapshots directly).
+        absolute = requested if requested.is_absolute() else Path.cwd() / requested
+        if not absolute.exists() and work in Path(os.path.normpath(absolute)).parents:
+            Path(os.path.normpath(absolute)).mkdir(parents=True, exist_ok=True, mode=0o700)
+        if not requested.exists():
+            raise ValueError("export destination must be an existing directory (directories under "
+                             ".metis-state/work/ are created automatically)")
+        target_dir = requested.resolve(strict=True)
+        if not target_dir.is_dir():
+            raise ValueError("export destination must be an existing directory")
         if (target_dir == state or state in target_dir.parents) \
                 and not (target_dir == work or work in target_dir.parents):
             raise ValueError("export destination must be outside the METIS state directory "

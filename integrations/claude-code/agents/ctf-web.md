@@ -23,11 +23,14 @@ Start from supplied source and the captured problem page. Map routes, trust boun
   Write any helper scripts under `.metis-state/work/`. When your own static tools
   need the raw bytes, copy the file with `metis codex export RUN_ID NAME --to
   .metis-state/work/<dir>`; never read run snapshots (`.metis-state/.metis-artifacts-*`)
-  directly. Run every `metis` command
-  from the repository root (the default database path is relative). Run
-  `metis sandbox` bare (no pipes/redirects); if it reports the engine
-  unreachable or `sandbox cleanup could not be confirmed`, stop retrying and
-  tell Daybreak.
+  directly. Your shell already starts in the repository root (the default database path is
+  relative): run `.venv/bin/metis ...` there as a bare command. Never prefix it with
+  `cd` or chain it with `&&`, pipes or redirects: only the bare form of `metis sandbox`
+  and `metis remote udp|coap|snmp` is exempt from the Bash sandbox. In sandbox
+  scripts `$METIS_TARGET` is the absolute path `/work/<name>`. If `metis sandbox` still reports
+  the engine unreachable or `sandbox cleanup could not be confirmed`, stop retrying and
+  tell Daybreak; never disable the sandbox yourself, and never read run snapshots
+  instead of a failed `metis codex export`.
 - If your brief has an `attempt_id`, run METIS data/artifact tools through
   `metis agent intent RUN_ID ASSIGNMENT_ID --attempt ATT --file intent.json`
   (one intent = one turn) and finish with `metis agent complete ... --attempt ATT --file report.json`
