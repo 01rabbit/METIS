@@ -34,7 +34,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   let b;
   try { b=await puppeteer.launch({executablePath:'/usr/bin/chromium',headless:'new',pipe:true,args}); } catch(e){ console.log('launch fail single='+single, e.message.slice(0,200)); continue; }
   const p=await b.newPage();
-  await p.setCookie({name:'FLAG',value:'⟦answer:alpacahack-daily-b-side-2026-11/files/spinnin/run2.sh#1⟧',domain:'localhost',path:'/'});
+  await p.setCookie({name:'FLAG',value:'⟦answer:alpacahack-b-side/files/spinnin/run2.sh#1⟧',domain:'localhost',path:'/'});
   await p.goto('http://127.0.0.1:4000/p.html',{timeout:5000,waitUntil:'domcontentloaded'});
   await sleep(5000);
   for(const pg of await b.pages()) console.log('single='+single,'page',pg.url().slice(0,70));
