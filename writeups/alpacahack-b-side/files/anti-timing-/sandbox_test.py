@@ -53,13 +53,13 @@ with tarfile.open(archive, "r:gz") as tf:
 
 server = subprocess.Popen(
     ["python3", "/tmp/anti-timing-attack/chall.py"],
-    env={"FLAG": "⟦answer:alpacahack-daily-b-side-remaining/files/anti-timing-/sandbox_test.py#1⟧"},
+    env={"FLAG": "⟦answer:alpacahack-b-side/files/anti-timing-/sandbox_test.py#1⟧"},
 )
 try:
     time.sleep(0.2)
     flag = recover()
     print(flag.decode())
-    assert flag == "⟦answer:alpacahack-daily-b-side-remaining/files/anti-timing-/sandbox_test.py#1⟧".encode()
+    assert flag == "⟦answer:alpacahack-b-side/files/anti-timing-/sandbox_test.py#1⟧".encode()
 finally:
     server.terminate()
     server.wait(timeout=3)

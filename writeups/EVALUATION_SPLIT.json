@@ -3,13 +3,63 @@
  "practice": [
   {
    "ctf": "alpacahack-b-side",
+   "problem": "9",
+   "writeup": "alpacahack-b-side/9.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "anti-timing-attack",
+   "writeup": "alpacahack-b-side/anti-timing-attack.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "blind-sort",
+   "writeup": "alpacahack-b-side/blind-sort.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
    "problem": "broken-ares",
    "writeup": "alpacahack-b-side/broken-ares.md"
   },
   {
    "ctf": "alpacahack-b-side",
+   "problem": "bulk-note",
+   "writeup": "alpacahack-b-side/bulk-note.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "complete-rsa",
+   "writeup": "alpacahack-b-side/complete-rsa.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "crc-256",
+   "writeup": "alpacahack-b-side/crc-256.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
    "problem": "file-exploit-101",
    "writeup": "alpacahack-b-side/file-exploit-101.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "fsb-202",
+   "writeup": "alpacahack-b-side/fsb-202.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "git-note",
+   "writeup": "alpacahack-b-side/git-note.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "hennessy",
+   "writeup": "alpacahack-b-side/hennessy.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "iframe-sandbox",
+   "writeup": "alpacahack-b-side/iframe-sandbox.md"
   },
   {
    "ctf": "alpacahack-b-side",
@@ -985,56 +1035,6 @@
    "ctf": "alpacahack-daily-2026-08-metis-evaluation",
    "problem": "springing",
    "writeup": "alpacahack-daily-2026-08-metis-evaluation/springing.md"
-  },
-  {
-   "ctf": "alpacahack-daily-b-side-remaining",
-   "problem": "9",
-   "writeup": "alpacahack-daily-b-side-remaining/9.md"
-  },
-  {
-   "ctf": "alpacahack-daily-b-side-remaining",
-   "problem": "anti-timing-attack",
-   "writeup": "alpacahack-daily-b-side-remaining/anti-timing-attack.md"
-  },
-  {
-   "ctf": "alpacahack-daily-b-side-remaining",
-   "problem": "blind-sort",
-   "writeup": "alpacahack-daily-b-side-remaining/blind-sort.md"
-  },
-  {
-   "ctf": "alpacahack-daily-b-side-remaining",
-   "problem": "bulk-note",
-   "writeup": "alpacahack-daily-b-side-remaining/bulk-note.md"
-  },
-  {
-   "ctf": "alpacahack-daily-b-side-remaining",
-   "problem": "complete-rsa",
-   "writeup": "alpacahack-daily-b-side-remaining/complete-rsa.md"
-  },
-  {
-   "ctf": "alpacahack-daily-b-side-remaining",
-   "problem": "crc-256",
-   "writeup": "alpacahack-daily-b-side-remaining/crc-256.md"
-  },
-  {
-   "ctf": "alpacahack-daily-b-side-remaining",
-   "problem": "fsb-202",
-   "writeup": "alpacahack-daily-b-side-remaining/fsb-202.md"
-  },
-  {
-   "ctf": "alpacahack-daily-b-side-remaining",
-   "problem": "git-note",
-   "writeup": "alpacahack-daily-b-side-remaining/git-note.md"
-  },
-  {
-   "ctf": "alpacahack-daily-b-side-remaining",
-   "problem": "hennessy",
-   "writeup": "alpacahack-daily-b-side-remaining/hennessy.md"
-  },
-  {
-   "ctf": "alpacahack-daily-b-side-remaining",
-   "problem": "iframe-sandbox",
-   "writeup": "alpacahack-daily-b-side-remaining/iframe-sandbox.md"
   },
   {
    "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",

@@ -416,7 +416,7 @@ ECB は同じ平文ブロックが同じ暗号文になる。候補ブロック�
 - 適用条件: CBC の復号でパディングの正否が分かり、各ブロックの未知部分が 1 バイト
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
-### Carry-free limb convolution to polynomial factorization（成功） — [出典](alpacahack-daily-b-side-remaining/complete-rsa.md)
+### Carry-free limb convolution to polynomial factorization（成功） — [出典](alpacahack-b-side/complete-rsa.md)
 <!-- munin:78b7058da88ce395 -->
 
 疎な基数表現を持つ因数の積を、桁上がりのない係数畳み込みとして整数係数多項式へ持ち上げ、因数分解して元の整数因数を復元する。
@@ -1349,7 +1349,7 @@ a + b > limit の検査は a=0xffffffff, b=1 で和が 0 になり通過する�
 - 適用条件: PIE で関数アドレスが表示され、gets などで戻り先を書き換えられる
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
-### 入力制御 comparator による std::sort 範囲外並べ替え（未確定） — [出典](alpacahack-daily-b-side-remaining/blind-sort.md)
+### 入力制御 comparator による std::sort 範囲外並べ替え（未確定） — [出典](alpacahack-b-side/blind-sort.md)
 <!-- munin:b0112ebcc71ce0ba -->
 
 比較結果を入力で制御し、unguarded partition で処理範囲をスタック上へ拡張して heap sort のバイト移動を ROP 配置に使う。

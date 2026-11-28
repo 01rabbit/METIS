@@ -7,7 +7,7 @@
 | カテゴリ | Crypto |
 | 配点 | 1 |
 | 状態 | 解決済み（公式判定で正解: 2026-11-29 07:52 JST） |
-| Flag | `⟦answer:alpacahack-daily-b-side-remaining/complete-rsa.md#flag⟧` |
+| Flag | `⟦answer:alpacahack-b-side/complete-rsa.md#flag⟧` |
 | Flag照合 | 公式判定で正解した文字列と一致 |
 | タグ | crypto, rsa, sparse-prime, polynomial-factorization |
 | 問題URL | https://alpacahack.com/daily-bside/challenges/complete-rsa |
