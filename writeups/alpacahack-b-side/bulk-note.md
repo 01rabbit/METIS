@@ -7,7 +7,7 @@
 | カテゴリ | Web |
 | 配点 | 1 |
 | 状態 | 解決済み（公式判定で正解: 2026-11-29 07:49 JST） |
-| Flag | `⟦answer:alpacahack-daily-b-side-remaining/bulk-note.md#flag⟧` |
+| Flag | `⟦answer:alpacahack-b-side/bulk-note.md#flag⟧` |
 | Flag照合 | 公式判定で正解した文字列と一致 |
 | タグ | web, yaml, alias, shared-reference, mutation |
 | 問題URL | https://alpacahack.com/daily-bside/challenges/bulk-note |

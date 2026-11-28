@@ -18,7 +18,7 @@ subprocess.run(["git", "config", "user.email", "nobody@example.com"], cwd=repo, 
 subprocess.run(["git", "config", "user.name", "nobody"], cwd=repo, check=True)
 subprocess.run(["git", "commit", "--allow-empty", "-m", "Initial commit"], cwd=repo, check=True, stdout=subprocess.DEVNULL)
 flag = root / "flag-secret.txt"
-flag.write_text("⟦answer:alpacahack-daily-b-side-remaining/files/git-note/git-note-validate.py#1⟧\n")
+flag.write_text("⟦answer:alpacahack-b-side/files/git-note/git-note-validate.py#1⟧\n")
 
 (repo / ".git" / "config").write_text(
     "[user]\n\temail = nobody@example.com\n\tname = nobody\n"
