@@ -1,6 +1,6 @@
 # 手法ナレッジ（MUNIN）
 
-271 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
+273 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
 
 ## crypto
 
@@ -415,6 +415,14 @@ ECB は同じ平文ブロックが同じ暗号文になる。候補ブロック�
 
 - 適用条件: CBC の復号でパディングの正否が分かり、各ブロックの未知部分が 1 バイト
 - 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Carry-free limb convolution to polynomial factorization（成功） — [出典](alpacahack-daily-b-side-remaining/complete-rsa.md)
+<!-- munin:78b7058da88ce395 -->
+
+疎な基数表現を持つ因数の積を、桁上がりのない係数畳み込みとして整数係数多項式へ持ち上げ、因数分解して元の整数因数を復元する。
+
+- 適用条件: 各因数の limb 幅と個数から、すべての畳み込み係数が基数未満であり桁上がりしないと証明できること。
+- 根拠: 8個の192 bit limb の積和は387 bit未満で基数2^512未満。復元した2因数について積が公開 n と一致した。
 
 ## forensics
 
@@ -1340,6 +1348,14 @@ a + b > limit の検査は a=0xffffffff, b=1 で和が 0 になり通過する�
 
 - 適用条件: PIE で関数アドレスが表示され、gets などで戻り先を書き換えられる
 - 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 入力制御 comparator による std::sort 範囲外並べ替え（未確定） — [出典](alpacahack-daily-b-side-remaining/blind-sort.md)
+<!-- munin:b0112ebcc71ce0ba -->
+
+比較結果を入力で制御し、unguarded partition で処理範囲をスタック上へ拡張して heap sort のバイト移動を ROP 配置に使う。
+
+- 適用条件: libstdc++ の実装・最適化・配列長・フレーム配置が一致し、比較器が strict weak ordering を満たさない結果を外部入力で選べること。
+- 根拠: no verified outcome in the source run
 
 ## rev
 

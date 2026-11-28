@@ -9,5 +9,6 @@
 | [AlpacaHack Daily 2026-08 METIS evaluation](alpacahack-daily-2026-08-metis-evaluation/README.md) | jeopardy | 7 / 7 | 7 | 7 |
 | [AlpacaHack METIS official verification 2026-11](alpacahack-metis-official-verification-2026-11/README.md) | jeopardy | 3 / 5 | 3 | 3 |
 | [AlpacaHack Daily 2026-02](alpacahack-daily-2026-02/README.md) | jeopardy | 27 / 28 | 27 | 28 |
+| [AlpacaHack Daily B-SIDE remaining](alpacahack-daily-b-side-remaining/README.md) | jeopardy | 8 / 47 | 8 | 10 |
 
 大会をまたいだ手法の一覧は [KNOWLEDGE.md](KNOWLEDGE.md) を参照。
