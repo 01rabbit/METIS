@@ -438,9 +438,12 @@ class CodexSession:
         requested = Path(destination).expanduser()
         # Agents keep helper files under work/; create a missing directory there instead of
         # refusing (agents otherwise fell back to reading run snapshots directly).
+        # Resolve symlinks first: a lexical check would let work/link -> state create directories
+        # in the private state directory before the export is refused.
         absolute = requested if requested.is_absolute() else Path.cwd() / requested
-        if not absolute.exists() and work in Path(os.path.normpath(absolute)).parents:
-            Path(os.path.normpath(absolute)).mkdir(parents=True, exist_ok=True, mode=0o700)
+        resolved = absolute.resolve(strict=False)
+        if not resolved.exists() and work.resolve() in resolved.parents:
+            resolved.mkdir(parents=True, exist_ok=True, mode=0o700)
         if not requested.exists():
             raise ValueError("export destination must be an existing directory (directories under "
                              ".metis-state/work/ are created automatically)")

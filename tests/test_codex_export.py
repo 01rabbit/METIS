@@ -81,3 +81,14 @@ def test_cli_export_reports_why_it_refused(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         main()
     assert "created automatically" in capsys.readouterr().err
+
+
+def test_export_does_not_create_directories_through_a_symlink_out_of_work(tmp_path):
+    session, run_id, _ = _session(tmp_path)
+    name = session.context(run_id)["challenge"]["artifacts"][0]
+    work = tmp_path / "state" / "work"
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "link").symlink_to(tmp_path / "state", target_is_directory=True)
+    with pytest.raises(ValueError):
+        session.export(run_id, name, work / "link" / "new")
+    assert not (tmp_path / "state" / "new").exists()
