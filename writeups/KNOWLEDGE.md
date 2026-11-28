@@ -1,6 +1,6 @@
 # 手法ナレッジ（MUNIN）
 
-232 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
+244 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
 
 ## crypto
 
@@ -345,6 +345,29 @@ p-1 に小さい因数 r がある時、位数 r の元を公開値として送�
 - 適用条件: 鍵が加算(XOR)のみで混合され、拡散層がGF(2)線形かつ可逆。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
+### ROT13 decoding with explicit output formatting and JSON verdict checks（未確定）
+<!-- munin:78b005c5862f1fc1 -->
+
+Decode a thirteen-letter alphabet substitution, read the resulting instructions, and apply only the specified output formatting. Inspect the official submission JavaScript and require a strict boolean success response from its official endpoint. Static success dialogs in an HTML source are not verdicts. The external official response confirmed acceptance; native controller integration remains unassessed because the JSON protocol is unsupported.
+
+- 適用条件: Readable text results from ROT13 and specifies output formatting; a public official JavaScript client defines the JSON submission and verdict contract.
+
+### Z/nZ[i] 上の RSA で位数 p±1 を使った復号（成功） — [出典](alpacahack-daily-b-side-2026-11/rsangle.md)
+<!-- munin:7ebf5c748a615ab3 -->
+
+Z/nZ[i] で暗号化する RSA 変種では、素因数ごとに p≡3 mod 4 なら位数 p+1 系、p≡1 mod 4 なら p-1 系で e の逆元を取り、CRT で戻す。ノルム 1 の元ならそれぞれ p+1・p-1 の部分群に入る。
+
+- 適用条件: n を素因数分解できること（小さい n など）と、e が対応する群位数と互いに素であること。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### CBC 復号後に RSA をかけるオラクルでの n 復元と Franklin-Reiter（成功） — [出典](alpacahack-daily-b-side-2026-11/broken-ares.md)
+<!-- munin:3d7d1463bf99a0bb -->
+
+同じ暗号文ブロックを IV=そのブロックで繰り返すと平文が繰り返しになり、出力が乗法的に関係するので gcd で隠された n が分かる。IV のビット反転で既知の差を持つ二平文を作れば、Franklin-Reiter（多項式 gcd）で平文が戻る。
+
+- 適用条件: IV と暗号文長を自由に選べる復号オラクルで、復号結果に公開指数の RSA がかかること。平文の先頭バイト（フラグ形式）が分かっていること。e=65537 なら half-gcd 実装が必要。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
 ## forensics
 
 ### NTFS deleted-file ADS reassembly（成功） — [出典](ksnctf/18-usb-flash-drive.md)
@@ -419,6 +442,14 @@ document.xmlのdocPr descrに残る作成環境パスを調べる
 
 - 適用条件: 画像形式で CRC を持つチャンク構造を持つこと。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Recover a visual secret from a polyglot archive and image shares（成功）
+<!-- munin:a764c61d3ef963e1 -->
+
+Inspect the archive magic rather than trusting its extension, render the archive itself as an image, extract the listed image shares, normalize them to binary pixels, and combine all shares with XOR. Submit the exact rendered text without terminal line endings.
+
+- 適用条件: A challenge archive begins with valid image magic and contains additional visual-cryptography shares of matching dimensions.
+- 失敗理由: A PTY submission appended a newline to the visually recovered candidate and the official verifier rejected that byte sequence.
 
 ## misc
 
@@ -984,6 +1015,41 @@ _Decimal64 などの十進浮動小数点は正規化されないため、係数
 - 適用条件: 十進浮動小数点の値の等価とビット表現の差を両方要求するチェック。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
+### Read the explicitly provided test candidate and check the official verifier（成功）
+<!-- munin:ee0b2fc337f1b857 -->
+
+Read the explicitly provided test candidate and check the official verifier. Require an explicit official boolean verdict before marking the run solved.
+
+- 適用条件: The current evidence supports the indicated static decoding or analysis method.
+
+### Peel whitespace-tolerant Base64 layers then decode a uuencoded payload（成功）
+<!-- munin:5ae7e01b2c438527 -->
+
+Peel whitespace-tolerant Base64 layers then decode a uuencoded payload. Require an explicit official boolean verdict before marking the run solved.
+
+- 適用条件: The current evidence supports the indicated static decoding or analysis method.
+
+### Decode a Basic Authorization field recovered from an offline packet capture（成功）
+<!-- munin:f4a2749f4571e604 -->
+
+Decode a Basic Authorization field recovered from an offline packet capture. Require an explicit official boolean verdict before marking the run solved.
+
+- 適用条件: The current evidence supports the indicated static decoding or analysis method.
+
+### Identify the standard name for the script interpreter directive from its syntax（成功）
+<!-- munin:fb4c2482a4917d83 -->
+
+Identify the standard name for the script interpreter directive from its syntax. Require an explicit official boolean verdict before marking the run solved.
+
+- 適用条件: The current evidence supports the indicated static decoding or analysis method.
+
+### Decrypt RSA after verifying the supplied factors and decode the padded integer as bytes（成功）
+<!-- munin:2f8bdf44d03db2cd -->
+
+Decrypt RSA after verifying the supplied factors and decode the padded integer as bytes. Require an explicit official boolean verdict before marking the run solved.
+
+- 適用条件: The current evidence supports the indicated static decoding or analysis method.
+
 ## pwn
 
 ### printf leak -> libc base -> environ for stack secrets（成功） — [出典](alpacahack-daily/what-is-my-p-what-is-my-pointer-2.md)
@@ -1120,6 +1186,14 @@ printf(buf) で canary と saved rbp を %N$p でリークし、バッファオ�
 ret2win で movaps により SIGSEGV する場合、win+5 (endbr64+push rbp をスキップ) へ飛んでスタックを 16 バイト整列させる。
 
 - 適用条件: ret ガジェットが使いにくい、win の先頭が endbr64;push rbp。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### stdout の write_base/write_ptr を書き換えた任意読み出し（成功） — [出典](alpacahack-daily-b-side-2026-11/file-exploit-101.md)
+<!-- munin:d7df2f3f1e2b3fe0 -->
+
+stdout の FILE 構造体を上書きできるとき、_flags に CURRENTLY_PUTTING|IS_APPENDING を立て、read_end=write_base=対象アドレス、write_ptr=対象+長さとすると、次の出力関数のフラッシュで対象範囲が出力される。
+
+- 適用条件: stdout の FILE 構造体の先頭（_flags から _IO_write_ptr まで）を書き換えられ、読みたいアドレスが分かっていること。無バッファの stdout では write_end が小さいため overflow に直行しやすい。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
 ## rev
@@ -1560,4 +1634,20 @@ bot が自分のページの入力欄に秘密を type する設計では、ペ�
 先頭/末尾/bigram の存在集合から候補を列挙し、完全一致セレクタで検証して確定する。
 
 - 適用条件: secret が短く文字種が小さい
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Go json の大小無視キーとスライス再利用による応答フィールド偽装（成功） — [出典](alpacahack-daily-b-side-2026-11/mixtaskytterx-mixtaskytter𝕏.md)
+<!-- munin:2cc73c8da6ee71f0 -->
+
+GraphQL クエリを文字列連結で作る Go のプロキシでは、エイリアスで大文字小文字だけ違うキー（userTweeyos/usertweeyos）を追加し、二つ目の配列で既存要素の一部フィールドだけを上書きできる。アクセス制御がデコード後の値に依存していれば回避できる。
+
+- 適用条件: クエリ注入が可能で、プロキシが encoding/json で既存の構造体スライスにデコードし、そのフィールドで認可判定していること。注入位置が二段目なら保存データ経由の二次インジェクションを使う。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### DOM clobbering と bfcache 復元による二段階の XSS（成功） — [出典](alpacahack-daily-b-side-2026-11/spinnin.md)
+<!-- munin:dab90413c1a8ef23 -->
+
+消毒済み HTML の中の textarea id がページ本来の入力欄より先に getElementById で見つかると、その value（実体参照が解けた文字列）が再度 innerHTML に入る。pageshow で描画するページなら、別ウィンドウで遷移させて history.back() で bfcache から戻し、二度目の描画を起こせる。
+
+- 適用条件: 消毒後の HTML を innerHTML に入れ、同じ id の要素を後で読み直す処理があること。読み直しが pageshow などで再発火できること。DOMPurify の SANITIZE_DOM が止めない id（input など）であること。
 - 根拠: official verdict: correct (verified solve recorded in the source run)

@@ -817,6 +817,36 @@
    "writeup": "alpacahack-daily-2026-08-metis-evaluation/springing.md"
   },
   {
+   "ctf": "alpacahack-daily-b-side-2026-11",
+   "problem": "broken-ares",
+   "writeup": "alpacahack-daily-b-side-2026-11/broken-ares.md"
+  },
+  {
+   "ctf": "alpacahack-daily-b-side-2026-11",
+   "problem": "file-exploit-101",
+   "writeup": "alpacahack-daily-b-side-2026-11/file-exploit-101.md"
+  },
+  {
+   "ctf": "alpacahack-daily-b-side-2026-11",
+   "problem": "lost-ones-weeping-lost-one-s-weeping",
+   "writeup": "alpacahack-daily-b-side-2026-11/lost-ones-weeping-lost-one-s-weeping.md"
+  },
+  {
+   "ctf": "alpacahack-daily-b-side-2026-11",
+   "problem": "mixtaskytterx-mixtaskytter𝕏",
+   "writeup": "alpacahack-daily-b-side-2026-11/mixtaskytterx-mixtaskytter𝕏.md"
+  },
+  {
+   "ctf": "alpacahack-daily-b-side-2026-11",
+   "problem": "rsangle",
+   "writeup": "alpacahack-daily-b-side-2026-11/rsangle.md"
+  },
+  {
+   "ctf": "alpacahack-daily-b-side-2026-11",
+   "problem": "spinnin",
+   "writeup": "alpacahack-daily-b-side-2026-11/spinnin.md"
+  },
+  {
    "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
    "problem": "100",
    "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/100.md"
