@@ -43,8 +43,10 @@ def test_export_refuses_undeclared_names_and_state_directory(tmp_path):
         session.export(run_id, "../metis.sqlite", out)
     with pytest.raises(ValueError, match="outside the METIS state directory"):
         session.export(run_id, name, tmp_path / "state")
-    with pytest.raises(FileNotFoundError):
+    # A missing directory outside work/ is still refused, with a message that says how to fix it.
+    with pytest.raises(ValueError, match="created automatically"):
         session.export(run_id, name, tmp_path / "missing")
+    assert not (tmp_path / "missing").exists()
 
 
 def test_export_into_state_work_directory_is_allowed(tmp_path):
@@ -54,3 +56,39 @@ def test_export_into_state_work_directory_is_allowed(tmp_path):
     work.mkdir(parents=True)
     result = session.export(run_id, name, work)
     assert result["ok"] and (work / name).read_bytes() == data
+
+
+def test_export_creates_a_missing_directory_under_work(tmp_path):
+    session, run_id, data = _session(tmp_path)
+    name = session.context(run_id)["challenge"]["artifacts"][0]
+    target = tmp_path / "state" / "work" / "rev" / "nested"
+    result = session.export(run_id, name, target)
+    assert result["ok"] and (target / name).read_bytes() == data
+    # Lexical tricks do not reach outside work/: this resolves into the state directory itself.
+    with pytest.raises(ValueError):
+        session.export(run_id, name, tmp_path / "state" / "work" / ".." / "x")
+    assert not (tmp_path / "state" / "x").exists()
+
+
+def test_cli_export_reports_why_it_refused(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from metis.cli import main
+    session, run_id, _ = _session(tmp_path)
+    name = session.context(run_id)["challenge"]["artifacts"][0]
+    monkeypatch.setattr(sys, "argv", ["metis", "codex", "--database", str(session.database), "export", run_id, name,
+                                      "--to", str(tmp_path / "nowhere")])
+    with pytest.raises(SystemExit):
+        main()
+    assert "created automatically" in capsys.readouterr().err
+
+
+def test_export_does_not_create_directories_through_a_symlink_out_of_work(tmp_path):
+    session, run_id, _ = _session(tmp_path)
+    name = session.context(run_id)["challenge"]["artifacts"][0]
+    work = tmp_path / "state" / "work"
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "link").symlink_to(tmp_path / "state", target_is_directory=True)
+    with pytest.raises(ValueError):
+        session.export(run_id, name, work / "link" / "new")
+    assert not (tmp_path / "state" / "new").exists()

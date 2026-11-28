@@ -229,9 +229,7 @@ leads, but not when the user asked for an independent solve.
   disk/memory images and carving `fls icat mmls unsquashfs qemu-img vol foremost`;
   stego/media `steghide stegseek zsteg pngcheck binwalk exiftool zbarimg tesseract
   ffmpeg sox multimon-ng`; rev `upx jadx pycdc pycdas pyinstxtractor ilspycmd`;
-  pwn `one_gadget seccomp-tools ROPgadget checksec gdb-multiarch gef pwndbg`
-  (ROPgadget handles x86/x86-64 but not AArch64 with the bundled capstone 6
-  alpha; use pwntools `ROP` there); crypto/cracking `john` (jumbo, with
+  pwn `one_gadget seccomp-tools ROPgadget checksec gdb-multiarch gef pwndbg`; crypto/cracking `john` (jumbo, with
   `zip2john` and the other `*2john` helpers), `RsaCtfTool` (offline attacks
   only), `gp` (PARI/GP), Python `gmpy2 fpylll sympy z3 Crypto PIL requests`;
   logs and documents `hayabusa olevba yara tshark tcpdump`. Declare the input as

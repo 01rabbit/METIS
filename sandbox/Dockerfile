@@ -65,7 +65,7 @@ RUN apt-get update \
       upx-ucl default-jre-headless ruby ruby-dev \
       python3-gmpy2 pari-gp python3-fpylll \
       pngcheck zbar-tools tesseract-ocr ffmpeg sox multimon-ng yara \
-      foremost tcpdump unzip zip python3-pil \
+      foremost tcpdump unzip zip python3-pil python3-capstone \
  && for pkg in stegseek checksec \
                ltrace libc6-amd64-cross libc6-i386-cross libc6-arm64-cross libc6-armhf-cross \
                libstdc++6-amd64-cross libgcc-s1-amd64-cross libstdc++6-i386-cross libgcc-s1-i386-cross \
@@ -103,6 +103,15 @@ RUN gem install --local --no-document --ignore-dependencies /opt/metis-tools/gem
     done \
  && one_gadget --version && seccomp-tools --version && jadx --version && john --list=build-info | head -1 && RsaCtfTool --help >/dev/null \
  && python3 -c "import PIL, requests, tqdm"
+
+# Debian's python3-capstone (5.x, installed above) now satisfies pwntools, so pip no longer
+# pulls the capstone 6 alpha, whose renamed CS_ARCH_ARM64 broke binwalk and ROPgadget on
+# AArch64. The wrapper keeps binwalk on Debian's capstone even if pip changes its choice.
+RUN printf '#!/bin/sh\nPYTHONPATH=/usr/lib/python3/dist-packages exec python3 /usr/bin/binwalk "$@"\n' \
+      > /usr/local/bin/binwalk \
+ && chmod 0755 /usr/local/bin/binwalk \
+ && binwalk --help >/dev/null \
+ && python3 -c "import pwn, capstone; print('pwntools capstone', capstone.__version__)"
 
 # john, dotnet and other tools expect a writable home; /work is the only
 # writable place in a run. john reads the home from /etc/passwd rather

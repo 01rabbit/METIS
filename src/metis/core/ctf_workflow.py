@@ -228,10 +228,16 @@ if hashlib.sha256(workflow_bytes).hexdigest() != workflow_sha256:
 payload = json.loads(workflow_bytes.decode("utf-8"))
 if set(payload) != {"schema_version", "input_artifact", "steps"} or payload["schema_version"] != 1:
     raise SystemExit("unsupported workflow schema")
-target_path = pathlib.Path(os.environ["METIS_TARGET"])
+target_path = pathlib.PurePosixPath(os.environ["METIS_TARGET"])
 target = target_path.name
-if payload["input_artifact"] != target or target_path.is_absolute() or len(target_path.parts) != 1:
+# The sandbox passes /work/<name>; older runners passed ./<name>. Anything else is refused.
+if target_path.is_absolute():
+    in_place = target_path.parent == pathlib.PurePosixPath("/work")
+else:
+    in_place = len(target_path.parts) == 1
+if payload["input_artifact"] != target or not in_place:
     raise SystemExit("workflow input does not match the declared target")
+target_path = pathlib.Path("/work" if target_path.is_absolute() else ".", target)
 steps = payload["steps"]
 if not isinstance(steps, list) or not 1 <= len(steps) <= 4:
     raise SystemExit("workflow step count exceeds limits")
