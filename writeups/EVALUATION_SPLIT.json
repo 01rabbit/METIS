@@ -63,8 +63,38 @@
   },
   {
    "ctf": "alpacahack-b-side",
+   "problem": "is-this-twisted",
+   "writeup": "alpacahack-b-side/is-this-twisted.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "iwashi",
+   "writeup": "alpacahack-b-side/iwashi.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "lets-polypoly-let-s-polypoly",
+   "writeup": "alpacahack-b-side/lets-polypoly-let-s-polypoly.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "life-is-probably-full-of-bugs",
+   "writeup": "alpacahack-b-side/life-is-probably-full-of-bugs.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
    "problem": "lost-ones-weeping-lost-one-s-weeping",
    "writeup": "alpacahack-b-side/lost-ones-weeping-lost-one-s-weeping.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "memset-note",
+   "writeup": "alpacahack-b-side/memset-note.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "missing-piece",
+   "writeup": "alpacahack-b-side/missing-piece.md"
   },
   {
    "ctf": "alpacahack-b-side",
@@ -73,13 +103,63 @@
   },
   {
    "ctf": "alpacahack-b-side",
+   "problem": "new-directory",
+   "writeup": "alpacahack-b-side/new-directory.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "re-small-d",
+   "writeup": "alpacahack-b-side/re-small-d.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "re-small-e",
+   "writeup": "alpacahack-b-side/re-small-e.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "resume-maker",
+   "writeup": "alpacahack-b-side/resume-maker.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
    "problem": "rsangle",
    "writeup": "alpacahack-b-side/rsangle.md"
   },
   {
    "ctf": "alpacahack-b-side",
+   "problem": "simple-srop-simple-rop",
+   "writeup": "alpacahack-b-side/simple-srop-simple-rop.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
    "problem": "spinnin",
    "writeup": "alpacahack-b-side/spinnin.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "stealerusk",
+   "writeup": "alpacahack-b-side/stealerusk.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "the-past-or-the-future",
+   "writeup": "alpacahack-b-side/the-past-or-the-future.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "todo-list",
+   "writeup": "alpacahack-b-side/todo-list.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "uouo-fish-jail",
+   "writeup": "alpacahack-b-side/uouo-fish-jail.md"
+  },
+  {
+   "ctf": "alpacahack-b-side",
+   "problem": "vanished",
+   "writeup": "alpacahack-b-side/vanished.md"
   },
   {
    "ctf": "alpacahack-b-side",

