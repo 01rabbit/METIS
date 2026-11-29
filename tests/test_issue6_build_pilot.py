@@ -331,7 +331,7 @@ def _one_artifact_plan(plan):
     assignments[0]["max_turns"] = 1
     plan["assignments"] = assignments
     plan["decision"]["required_roles"] = ["artifact-triage"]
-    plan["daybreak_covers"] = []
+    plan["hugin_covers"] = []
     return plan
 
 

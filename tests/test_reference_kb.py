@@ -315,3 +315,39 @@ def test_exclusions_apply_before_ranking_and_dedupe(tmp_path, library_dir):
     knowledge.exclude_reference_sources(run_id, ["examples.md"])
     cards = knowledge.reference_for_run(run_id, title="二重の鍵", text="古典暗号", limit=3)
     assert cards and all(card["source"] == "cards.md" for card in cards)
+
+
+def test_ics_statement_terms_reach_ics_cards_under_the_network_category():
+    library = ReferenceLibrary(parse_cards(
+        "### [Network] PLC の独自プロトコルの checksum を crc として解く\n- 見分け方: SCADA の pcap。\n"
+        "### [Forensics] FTP の password を辞書攻撃の記録から探す\n- 見分け方: login の総当たり。\n",
+        source="cards.md"))
+    statement = "安全インターロックを外せ。センサの値を偽装する。通信ログのパスワードは共有されていない。"
+    top = library.rank(text=statement, categories=["network"], limit=1)
+    assert top[0]["title"].startswith("PLC")
+
+
+def test_brief_falls_back_to_board_category_and_skips_generated_artifacts(tmp_path, library_dir, monkeypatch):
+    knowledge = KnowledgeBase(tmp_path / "metis.sqlite")
+    run_id = knowledge.session.demo()[0]["run_id"]
+    assert knowledge._board_categories(run_id) == []  # no contest board yet
+    with sqlite3.connect(tmp_path / "metis.sqlite") as db:
+        db.execute("CREATE TABLE ctf_contest_challenges (run_id TEXT, category TEXT NOT NULL)")
+        db.execute("INSERT INTO ctf_contest_challenges VALUES (?, 'Network')", (run_id,))
+    assert knowledge._board_categories(run_id) == ["network"]
+
+    context = knowledge.session.context(run_id)
+    context["challenge"] = {**context["challenge"], "categories": [],
+                            "artifacts": ["00-problem.json", ".metis-added/plant.pcap",
+                                          ".metis-remote/0f5be339.recv", ".metis-web/ab12.bin"]}
+    monkeypatch.setattr(knowledge.session, "context", lambda _run: context)
+    seen = {}
+
+    def capture(_run, **kwargs):
+        seen.update(kwargs)
+        return []
+
+    monkeypatch.setattr(knowledge, "reference_for_run", capture)
+    knowledge.brief_for_run(run_id)  # "network" must not reach the verified-card category check
+    assert seen["categories"] == ["network"]
+    assert seen["artifacts"] == ["00-problem.json", ".metis-added/plant.pcap"]

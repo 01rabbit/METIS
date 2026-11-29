@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — orchestrator role renamed to HUGIN
+
+- The orchestrator role (the interactive session that owns the board, credentials and submission) is
+  now called HUGIN instead of Daybreak, so it is no longer confused with Codex's `cli_daybreak`
+  feature or the `daybreak_blue` / `daybreak_red` access programs, which keep their names. The role is
+  host-independent: Claude Code or Codex can be HUGIN.
+- Renamed identifiers: plan key `daybreak_covers` → `hugin_covers`; autopilot stop reasons
+  `*_for_daybreak` → `*_for_hugin`; column `agent_autopilot_runs.daybreak_handoffs` →
+  `hugin_handoffs` (migrated on the next autopilot run; rows written earlier keep their old stop
+  reasons). Past reports, studies, contest notes, write-ups and the ADR 0007 review log are unchanged.
+
 ## Unreleased — Issue #11 (specialist orchestration runtime)
 
 - Typed contracts (`agent_contracts.py`) and deterministic wave policy: `sequential` for simple

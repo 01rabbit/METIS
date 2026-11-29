@@ -85,13 +85,13 @@ def make_plan(ledger: AgentLedger, run_id: str, arm: str) -> dict[str, Any]:
             assignment["max_turns"] = BUDGET["turns"] // 2
             notes[assignment["assignment_id"]] = (
                 "Inspect only your assigned artifact. Use a bounded METIS intent to decode it, then privately "
-                "hand the exact decoded bytes to Daybreak as lowercase hex. Do not return plaintext, the other "
+                "hand the exact decoded bytes to HUGIN as lowercase hex. Do not return plaintext, the other "
                 "component, or a final digest; keep all report text free of decoded data.")
     else:
         raise ValueError(arm)
     plan["assignments"] = assignments
     plan["decision"]["required_roles"] = [item["role"] for item in assignments]
-    plan["daybreak_covers"] = []
+    plan["hugin_covers"] = []
     with sqlite3.connect(ledger.database) as db:
         db.execute("UPDATE ctf_agent_waves SET plan=? WHERE wave_id=?",
                    (json.dumps(plan, sort_keys=True), plan["wave_id"]))

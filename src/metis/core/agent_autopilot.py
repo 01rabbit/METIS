@@ -1,4 +1,4 @@
-"""Bounded Daybreak-side driver for scheduler waves.
+"""Bounded HUGIN-side driver for scheduler waves.
 
 Existing running attempts belong to an unknown driver after restart and are never
 started a second time. The operator must reconcile them before resuming.
@@ -67,15 +67,15 @@ def _record_metrics(scheduler: AgentScheduler, run_id: str, max_waves: int, star
             else:
                 reserved_turns = 0
     stop = result["stop"] or "unspecified"
-    handoff_stops = {"candidate_for_daybreak", "sequential_work_for_daybreak", "other_wave_needs_reconciliation",
+    handoff_stops = {"candidate_for_hugin", "sequential_work_for_hugin", "other_wave_needs_reconciliation",
                      "existing_attempt_needs_reconciliation", "slots_unavailable_or_spawn_failed",
-                     "failed_attempt_for_daybreak", "unresolved_attempts", "synthesis_for_daybreak",
-                     "continuation_for_daybreak", "invalid_or_repeated_continuation", "wave_limit",
+                     "failed_attempt_for_hugin", "unresolved_attempts", "synthesis_for_hugin",
+                     "continuation_for_hugin", "invalid_or_repeated_continuation", "wave_limit",
                      "host_model_turn_budget_unenforced", "specialist_driver_exception"}
     metrics = {"invocation_id": uuid.uuid4().hex,
                "elapsed_seconds": round(max(0.0, finished - started), 3), "max_waves": max_waves,
                "waves_inspected": len(result["waves"]), "stop_reason": stop,
-               "daybreak_handoffs": int(stop in handoff_stops), "operations": result.get("operations", {}),
+               "hugin_handoffs": int(stop in handoff_stops), "operations": result.get("operations", {}),
                "specialist_turns": (reserved_turns if reserved_turns is not None else
                                     sum(job["usage"].get("turns", job["turns_used"]) for job in jobs
                                         if isinstance(job["usage"].get("turns", job["turns_used"]), int))),
@@ -85,18 +85,20 @@ def _record_metrics(scheduler: AgentScheduler, run_id: str, max_waves: int, star
         db.execute("""CREATE TABLE IF NOT EXISTS agent_autopilot_runs (
             invocation_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, started REAL NOT NULL, finished REAL NOT NULL,
             elapsed_seconds REAL NOT NULL, max_waves INTEGER NOT NULL, waves_inspected INTEGER NOT NULL,
-            stop_reason TEXT NOT NULL, daybreak_handoffs INTEGER NOT NULL, operations TEXT NOT NULL,
+            stop_reason TEXT NOT NULL, hugin_handoffs INTEGER NOT NULL, operations TEXT NOT NULL,
             specialist_turns INTEGER NOT NULL, tokens TEXT NOT NULL, cost TEXT NOT NULL,
             specialist_outcomes TEXT)""")
         columns = {row[1] for row in db.execute("PRAGMA table_info(agent_autopilot_runs)")}
+        if "daybreak_handoffs" in columns:
+            db.execute("ALTER TABLE agent_autopilot_runs RENAME COLUMN daybreak_handoffs TO hugin_handoffs")
         if "specialist_outcomes" not in columns:
             db.execute("ALTER TABLE agent_autopilot_runs ADD COLUMN specialist_outcomes TEXT")
         db.execute("""INSERT INTO agent_autopilot_runs (
                     invocation_id, run_id, started, finished, elapsed_seconds, max_waves, waves_inspected,
-                    stop_reason, daybreak_handoffs, operations, specialist_turns, tokens, cost, specialist_outcomes
+                    stop_reason, hugin_handoffs, operations, specialist_turns, tokens, cost, specialist_outcomes
                     ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                    (metrics["invocation_id"], run_id, started, finished, metrics["elapsed_seconds"], max_waves,
-                    metrics["waves_inspected"], stop, metrics["daybreak_handoffs"],
+                    metrics["waves_inspected"], stop, metrics["hugin_handoffs"],
                     json.dumps(metrics["operations"], sort_keys=True), metrics["specialist_turns"],
                     json.dumps(tokens, sort_keys=True), metrics["cost"], json.dumps(specialist_outcomes, sort_keys=True)))
     return metrics
@@ -122,7 +124,7 @@ def _autopilot(scheduler: AgentScheduler, run_id: str, runner: CodexRunner, *, m
         result["stop"] = "already_solved"
         return result
     if any(c["state"] == "pending" for c in scheduler.candidates(run_id)):
-        result["stop"] = "candidate_for_daybreak"
+        result["stop"] = "candidate_for_hugin"
         return result
     with sqlite3.connect(scheduler.database) as db:
         row = db.execute("SELECT plan FROM ctf_agent_waves WHERE run_id=? ORDER BY created DESC LIMIT 1",
@@ -137,7 +139,7 @@ def _autopilot(scheduler: AgentScheduler, run_id: str, runner: CodexRunner, *, m
     for _ in range(max_waves):
         wave_id = plan["wave_id"]
         if plan.get("execution_mode") == "sequential" or not plan["assignments"]:
-            result["stop"] = "sequential_work_for_daybreak"
+            result["stop"] = "sequential_work_for_hugin"
             break
         if any(j["wave_id"] != wave_id and j["state"] in {"queued", "running", "unknown"}
                for j in scheduler.jobs(run_id)):
@@ -151,7 +153,7 @@ def _autopilot(scheduler: AgentScheduler, run_id: str, runner: CodexRunner, *, m
             break
         while True:
             if any(c["state"] == "pending" for c in scheduler.candidates(run_id)):
-                result["stop"] = "candidate_for_daybreak"
+                result["stop"] = "candidate_for_hugin"
                 break
             jobs = scheduler.jobs(run_id, wave_id)
             # Only a failure to start the host is automatically retryable. Other failures
@@ -208,19 +210,19 @@ def _autopilot(scheduler: AgentScheduler, run_id: str, runner: CodexRunner, *, m
         if result["stop"]:
             break
         if any(c["state"] == "pending" for c in scheduler.candidates(run_id)):
-            result["stop"] = "candidate_for_daybreak"
+            result["stop"] = "candidate_for_hugin"
         elif synthesis["decision"]["ended_without_report"]:
-            result["stop"] = "failed_attempt_for_daybreak"
+            result["stop"] = "failed_attempt_for_hugin"
         elif not synthesis["decision"]["ready_for_synthesis"]:
             result["stop"] = "unresolved_attempts"
         elif not synthesis["decision"]["new_wave"]["allowed"]:
-            result["stop"] = "synthesis_for_daybreak"
+            result["stop"] = "synthesis_for_hugin"
         elif len(result["waves"]) >= max_waves:
             result["stop"] = "wave_limit"
         else:
             choices = [c for c in continuations if c["wave_id"] == wave_id]
             if len(choices) != 1:
-                result["stop"] = "continuation_for_daybreak"
+                result["stop"] = "continuation_for_hugin"
                 break
             choice = choices[0]
             report = next((r for r in synthesis["reports"] if r["report_id"] == choice["report_id"]), None)

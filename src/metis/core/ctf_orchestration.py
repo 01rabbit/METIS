@@ -64,8 +64,8 @@ def plan_agent_wave(context: dict[str, Any], *, force_mode: ExecutionMode | None
     """Deterministic wave plan: sequential for simple problems, 2-4 distinct roles otherwise.
 
     Pure policy (no model calls, no database). ``assignments`` lists only the roles that
-    must report; in sequential mode it is empty and ``daybreak_covers`` names the roles
-    Daybreak handles itself, so nothing is left "missing".
+    must report; in sequential mode it is empty and ``hugin_covers`` names the roles
+    HUGIN handles itself, so nothing is left "missing".
     """
     decision = decide_wave(context, force_mode=force_mode)
     challenge = context.get("challenge", {})
@@ -102,12 +102,12 @@ def plan_agent_wave(context: dict[str, Any], *, force_mode: ExecutionMode | None
         "architecture": "planner-fresh-executors-compact-summaries",
         "execution_mode": decision.execution_mode,
         "decision": decision.model_dump(),
-        "daybreak_covers": decision.daybreak_covers,
+        "hugin_covers": decision.hugin_covers,
         "assignments": assignments,
         "synthesis_gate": {
             "required_fields": ["hypothesis", "evidence", "next_action"],
             "reject": ["duplicate_action", "unsupported_candidate", "scope_expansion", "stale_attempt"],
-            "official_submission_owner": "Daybreak",
+            "official_submission_owner": "HUGIN",
         },
         "next_wave_rule": "Start another wave only for unresolved, materially different hypotheses "
                           "with budget left, after this wave is ready for synthesis.",
@@ -429,7 +429,7 @@ class AgentLedger:
                 "open_hypotheses": open_hypotheses,
                 "new_wave": {"allowed": not new_wave_reasons, "blocked_by": new_wave_reasons,
                              "requires": "--reason naming a materially different hypothesis"},
-                "submission": {"route": "Daybreak re-derives the candidate privately and sends it with "
+                "submission": {"route": "HUGIN re-derives the candidate privately and sends it with "
                                         "`metis web submit --candidate-file` (or browser + attest)",
                                "synthesis_is_not_permission": True},
             },

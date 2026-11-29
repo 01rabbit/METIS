@@ -57,6 +57,9 @@ METIS_TO_CARD = {
     "rev": {"Rev": 1.0, "Pwn": 0.3},
     "forensics": {"Forensics": 1.0, "Network": 0.8},
     "misc": {"Misc": 1.0, "Programming": 0.9, "OSINT": 0.7},
+    "network": {"Network": 1.0, "Forensics": 0.6},
+    "osint": {"OSINT": 1.0},
+    "programming": {"Programming": 1.0, "Misc": 0.6},
 }
 EXTENSION_TO_CARD = {
     ".pcap": "Network", ".pcapng": "Network", ".cap": "Network",
@@ -138,6 +141,11 @@ SYNONYMS = {
     "フライト": "flight adsb flightradar24", "飛行機": "aircraft flight registration", "空港": "airport flight",
     "便名": "flight number iata", "船": "ship ais vessel", "位置": "geolocation coordinates", "場所": "geolocation",
     "投稿": "sns post", "絵画": "painting image steganography", "作品": "artwork image",
+    # OT/ICS vocabulary in MOD-style statements (2026-11-29: the #25 brief offered login cards instead).
+    "インターロック": "ics plc scada interlock", "制御系": "ics plc scada", "制御ネットワーク": "ics plc scada",
+    "センサ": "sensor ics plc modbus", "主装置": "plc ics", "弁": "valve ics plc", "ポンプ": "pump ics plc",
+    "独自プロトコル": "custom protocol checksum crc", "チャレンジ": "challenge response nonce",
+    "応答": "response", "検査値": "checksum crc", "チェックサム": "checksum crc",
 }
 
 

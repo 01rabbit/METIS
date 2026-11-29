@@ -14,7 +14,7 @@ def test_launcher_exposes_safe_interactive_start_prompt():
     assert "ローカル配布ファイル" in result.stdout
     assert "metis web auth" in result.stdout
     assert "認証値そのものを会話へ貼るよう求めず" in result.stdout
-    assert "Daybreakをオーケストレーター" in result.stdout
+    assert "HUGINをオーケストレーター" in result.stdout
     assert "通常2〜4担当" in result.stdout
 
 

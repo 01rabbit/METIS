@@ -41,6 +41,11 @@ def title_stem(title: str) -> str:
     return _SERIES_SUFFIX.sub("", words).strip()
 
 
+_GENERATED_ARTIFACT_PREFIXES = (".metis-remote/", ".metis-web/", ".metis-derived/")
+# Verified cards use the run categories; board categories such as "network" or "osint" only steer references.
+_VERIFIED_CATEGORIES = frozenset(item.value for item in ChallengeCategory)
+
+
 class TechniqueCard(Contract):
     schema_version: Literal[1] = 1
     title: str = Field(min_length=3, max_length=160)
@@ -411,6 +416,16 @@ class KnowledgeBase:
                        "created=excluded.created", (run_id, card_key, verdict, note, int(offered), time.time()))
         return {"run_id": run_id, "card_key": card_key, "verdict": verdict, "offered": offered}
 
+    def _board_categories(self, run_id: str) -> list[str]:
+        """Fall back to the contest board's category when the run was opened without one."""
+        try:
+            with sqlite3.connect(self.database) as db:
+                rows = db.execute("SELECT category FROM ctf_contest_challenges WHERE run_id=? AND category!=''",
+                                  (run_id,)).fetchall()
+        except sqlite3.OperationalError:  # no contest board in this database
+            return []
+        return sorted({str(row[0]).lower() for row in rows})
+
     def brief_for_run(self, run_id: str, *, contest: str | None = None, limit: int = 3,
                       source: str = "memory_brief") -> dict:
         """One MUNIN brief for a run: verified cards first, then reference cards, then CVE leads."""
@@ -418,10 +433,13 @@ class KnowledgeBase:
         challenge = context.get("challenge", {})
         title = str(challenge.get("title", ""))
         description = str(challenge.get("description", ""))
-        categories = [str(item) for item in challenge.get("categories", [])]
-        artifacts = [str(item) for item in challenge.get("artifacts", [])]
+        categories = [str(item) for item in challenge.get("categories", [])] or self._board_categories(run_id)
+        # METIS's own capture/download files carry random names and no topic; only distributed files do.
+        artifacts = [str(item) for item in challenge.get("artifacts", [])
+                     if not str(item).startswith(_GENERATED_ARTIFACT_PREFIXES)]
         verified = self.search_for_run(run_id, " ".join([title, *categories, description[:512]]),
-                                       category=categories[0] if categories else None, limit=limit, source=source)
+                                       category=next((item for item in categories if item in _VERIFIED_CATEGORIES), None),
+                                       limit=limit, source=source)
         reference = self.reference_for_run(run_id, title=title, text=description, categories=categories,
                                            artifacts=artifacts, contest=contest, limit=limit, source=source)
         leads = cve_leads(run_id, self, f"{title} {description}") if reference or verified or description else []

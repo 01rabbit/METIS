@@ -39,8 +39,8 @@ def completed_prefix(tmp_path: Path) -> tuple[Protocol, Path, dict]:
         db.execute("INSERT INTO agent_run_turn_budgets VALUES (?,?,?)", (run_id, 6, 1))
         db.execute("INSERT INTO agent_turn_reservations VALUES (?)", (run_id,))
         db.execute("INSERT INTO agent_autopilot_runs VALUES (?,?,?)",
-                   (run_id, "failed_attempt_for_daybreak", 1.0))
-    row = {**slot, "run_id": run_id, "phase": "finished", "stop": "failed_attempt_for_daybreak",
+                   (run_id, "failed_attempt_for_hugin", 1.0))
+    row = {**slot, "run_id": run_id, "phase": "finished", "stop": "failed_attempt_for_hugin",
            "candidate_proposed": False, "local_control_match": None, "model_calls": 1}
     return protocol, database, {"protocol_sha256": runner.EXPECTED_PROTOCOL, "slots": [row]}
 

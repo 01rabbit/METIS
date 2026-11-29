@@ -63,7 +63,7 @@ SplunkとElasticsearchで大小文字、型、keywordのmapping等が同じ意�
 Elasticsearchは1回のbounded searchに限定し、上限を超える母集団を全件取得したと扱いません。
 巨大な検索を細かい検索へ勝手に分割して、予算・lease制限を迂回しないでください。
 
-オーナー（METIS では Daybreak）が `metis lease task RUN TASK splunk=1` で枠を貸したtaskから呼び出します。
+オーナー（METIS では HUGIN）が `metis lease task RUN TASK splunk=1` で枠を貸したtaskから呼び出します。
 検索後は `metis lease finish RUN TASK` で枠を返します（停止を確認できない接続があると拒否されます）。
 
 ~~~bash

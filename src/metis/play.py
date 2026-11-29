@@ -26,7 +26,7 @@ from metis.core.ctf_contest_ops import contest_info_report
 from metis.core.ctf_platforms import PLATFORMS
 from metis.core.ctf_swarm import dashboard_window, session_name, swarm_windows, tmux_windows
 
-PROMPT_HEAD = """METIS の大会セッションを始めます。あなたは Daybreak（CLAUDE.md と .claude/skills/metis/SKILL.md に従う）です。
+PROMPT_HEAD = """METIS の大会セッションを始めます。あなたは HUGIN（CLAUDE.md と .claude/skills/metis/SKILL.md に従う）です。
 日本語で、短く報告しながら進めてください。
 
 大会: {name}

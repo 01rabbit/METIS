@@ -103,7 +103,7 @@ def _benchmark_wave(ledger: AgentLedger, run_id: str, arm: str) -> dict[str, Any
         raise ValueError("unknown benchmark arm")
     plan["assignments"] = assignments
     plan["decision"]["required_roles"] = [item["role"] for item in assignments]
-    plan["daybreak_covers"] = []
+    plan["hugin_covers"] = []
     with sqlite3.connect(ledger.database) as db:
         db.execute("UPDATE ctf_agent_waves SET plan=? WHERE wave_id=?",
                    (json.dumps(plan, sort_keys=True), plan["wave_id"]))

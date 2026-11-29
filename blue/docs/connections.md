@@ -62,7 +62,7 @@ Python workers can keep a desktop or tunnel alive while they use it:
 from metis.blue.connections import ConnectionSession
 from metis.blue.ledger import ConnectionLedger
 
-store = ConnectionLedger(Path('.metis-state/metis.sqlite'))  # Daybreak: metis lease task / metis permit issue
+store = ConnectionLedger(Path('.metis-state/metis.sqlite'))  # HUGIN: metis lease task / metis permit issue
 with ConnectionSession(store, run_id, task_id, vpn_profile, 'start', permit_id) as connection:
     connection.wait_for('Initialization Sequence Completed', timeout=30)
     # Use the approved evidence service through this network namespace.

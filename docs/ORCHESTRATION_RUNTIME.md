@@ -14,12 +14,12 @@ P1〜P5 を実装した結果と、使い方・互換性・残る制約をまと
 | 単一writer | `core/run_lock.py` | run ごとの短い状態ロックと、キャンセルを妨げないtool-operation lock。intent予約・状態遷移・event追記・公式提出を直列化する |
 | P5 大会 | `core/ctf_contest.py` | run と問題の同一性検査、dispatch の timebox 強制 |
 
-## 2. 1問題の流れ（Daybreak）
+## 2. 1問題の流れ（HUGIN）
 
 ```sh
 .venv/bin/metis plan RUN_ID                       # auto: 単純なら sequential、独立調査があれば delegated
 .venv/bin/metis agent dispatch RUN_ID WAVE_ID     # 必須担当を queued にし、slot の範囲で開始。brief を返す
-#  → Daybreak は brief をホストのサブエージェント（Codex/Claude）に渡す
+#  → HUGIN は brief をホストのサブエージェント（Codex/Claude）に渡す
 .venv/bin/metis agent intent RUN_ID ASSIGNMENT_ID --attempt ATT --file intent.json   # 担当のツール要求
 .venv/bin/metis agent complete RUN_ID ASSIGNMENT_ID --attempt ATT --file report.json # compact report
 .venv/bin/metis agent tick                        # deadline 超過・回収・lease 期限の処理
@@ -27,7 +27,7 @@ P1〜P5 を実装した結果と、使い方・互換性・残る制約をまと
 .venv/bin/metis plan RUN_ID --reason "異なる未解決仮説"   # 次 wave（条件を満たす場合のみ）
 ```
 
-- **sequential**: 必須担当は空。`daybreak_covers` の役割を Daybreak が兼任する。台帳に missing は残らない。
+- **sequential**: 必須担当は空。`hugin_covers` の役割を HUGIN が兼任する。台帳に missing は残らない。
 - **delegated**: 2カテゴリ以上、または宣言/推定カテゴリ＋配布物2件以上のとき。2〜4件の異なる role。
   カテゴリの出所（declared / triage / default）と理由を `decision` に記録する。triage 推定は「未検証」と明記。
 - `--mode sequential|delegated` で上書きできる（旧動作の再現は `--mode delegated`）。
@@ -50,7 +50,7 @@ P1〜P5 を実装した結果と、使い方・互換性・残る制約をまと
   実行中のCodexも同じrun状態を停止signalとして使い、取消後の出力・reportをcommitしない。
   取消前に予約したmodel turnは、provider未呼出や実行中取消の場合も消費したままにする。
   bounded autopilot はこの予約機構を明示するrunnerを必須にし、そうでなければdispatch前に停止する。
-  BridgeHost経由でDaybreakが手動で直接起動するsubagentには強制できず、その経路はbounded autopilotの
+  BridgeHost経由でHUGINが手動で直接起動するsubagentには強制できず、その経路はbounded autopilotの
   保証外として扱う。token/costは利用量報告が
   不確実なため上限予約できず、未知なら`unknown`のまま。実モデルの単独対delegated比較も未実施で、
   Issue #6の受入れゲートは未達。
@@ -63,7 +63,7 @@ P1〜P5 を実装した結果と、使い方・互換性・残る制約をまと
 ```
 
 - `kind` は `data` / `artifact` / `derive` のみ。`submit` `attest` `grant` `auth` `remote` `web` `sandbox`
-  `delegate` `extend` は「Daybreak 専用」として拒否し、ログに残す。
+  `delegate` `extend` は「HUGIN 専用」として拒否し、ログに残す。
 - 同じ run で同じ action identity の再実行は拒否する。identity は `core/intent_identity.py` で正準化する。
   具体的には、整数 option の型を揃え（`"0x10"` と `16` を同一視）、既定値を補い、byte 窓を artifact サイズで、
   PCAP のパケット数を実レコード数で打ち切り、構造化 data の JSON をキー順で正準化し、hex 入力の空白と
@@ -128,7 +128,7 @@ runの最初のwaveをqueueした時点で上限をsnapshotし、後からの設
     解放する。保持者が生きている、別ホスト、記録が無い（タスクに貸した lease）ものは `kept` として残し、
     時間の経過だけでは解放しない。他者の lease の解放（`metis resource release --reason ...`）は所有者の操作。
     プロセス ID の再利用に備え、lease を取ったプロセスの起動時刻の目印も記録し、一致しなければ別のプロセスとみなす。
-- 所有者鍵: `metis permit init` を Daybreak が一度だけ実行すると、`<状態ディレクトリ>/private/owner.key`
+- 所有者鍵: `metis permit init` を HUGIN が一度だけ実行すると、`<状態ディレクトリ>/private/owner.key`
   （0600、ディレクトリは 0700）を作り、データベースにはその SHA-256 だけを記録する。許可の発行、容量の変更、
   他者の lease の解放は、この鍵を示さないと拒否する（`--owner-key-file` または `METIS_OWNER_KEY`）。
   初期化は1トランザクションで直列化し、鍵ファイルは一時名で書いてから置く。途中で止まって鍵ファイルだけが
@@ -142,7 +142,7 @@ runの最初のwaveをqueueした時点で上限をsnapshotし、後からの設
   ワイルドカードは拒否する。消費（`ScopedPermits.consume`）は原子的で、最後の1回を二重に使えない。
 - 信頼境界: 所有者鍵が守れるのは、状態ディレクトリを読めない主体に対してである。Codex 専門家のターンは
   OS のサンドボックスでホームディレクトリ（チェックアウトと `.metis-state` を含む）への読み書きを拒否されるため、
-  鍵を読めず、データベースにも書けない。一方、Daybreak と同じ OS ユーザーで制限なく動くエージェント
+  鍵を読めず、データベースにも書けない。一方、HUGIN と同じ OS ユーザーで制限なく動くエージェント
   （Claude Code のサブエージェントなど）は、鍵ファイルを読むことも、データベースへ直接書くこともできる。
   そうしたエージェントに対しては、この仕組みは記録と誤操作防止にとどまり、強制には OS レベルの分離
   （別ユーザーやサンドボックス）が要る。
@@ -165,7 +165,7 @@ runの最初のwaveをqueueした時点で上限をsnapshotし、後からの設
 - 次 wave は前 wave が `ready_for_synthesis`、予算あり、`--reason` に異なる仮説、のときだけ作れる。
 - 報告は `CompactReport` で検証（未知 field 拒否、長さ、存在するイベント番号、登録済み artifact 参照、
   flag 形の文字列拒否、重複 action は新しい証拠がある場合のみ許可）。候補は報告に入らない。
-- 公式提出は従来どおり Daybreak が `metis web submit --candidate-file`（またはブラウザ＋`attest`）で行う。
+- 公式提出は従来どおり HUGIN が `metis web submit --candidate-file`（またはブラウザ＋`attest`）で行う。
   run lock により同じ run への並行提出は直列化され、送信途中で中断した `pending` は 120 秒後に `unknown`
   （送信済みの可能性あり）として残る。`pending` がある間は別候補を送らない。incorrect 後は
   `memory reason`（revised/rejected）なしに新候補を送れない（既存の gate）。
@@ -214,8 +214,8 @@ runの最初のwaveをqueueした時点で上限をsnapshotし、後からの設
 ## 6.1 Codex CLI 専門家ドライバ（Claude Code → Codex）
 
 `metis agent codex RUN_ID ASSIGNMENT_ID --attempt ATT`（`core/codex_specialist.py`）は、dispatch 済みの
-1 attempt を Codex CLI で実行する Daybreak 側のドライバ。`BridgeHost` の設計（METIS は brief を返し、
-起動は Daybreak が行う）はそのままで、Daybreak がホストのツール（Claude Code の Bash）からこの
+1 attempt を Codex CLI で実行する HUGIN 側のドライバ。`BridgeHost` の設計（METIS は brief を返し、
+起動は HUGIN が行う）はそのままで、HUGIN がホストのツール（Claude Code の Bash）からこの
 コマンドを起動する。
 
 - 各ターンは `codex exec --ignore-user-config --ignore-rules --sandbox read-only` で、空の作業
@@ -223,8 +223,8 @@ runの最初のwaveをqueueした時点で上限をsnapshotし、後からの設
   shell・multi_agent・apps・plugins・hooks・browser/computer use・code mode などの feature 無効で動く。
   `shell_tool` を無効化できない CLI では起動を拒否する（fail closed）。
 - Codex は出力スキーマに沿った JSON（intent / report / fail）を返すだけ。intent は
-  `AgentScheduler.intent` を通り、Daybreak 専用の種別は拒否・記録される。報告は `complete` の検証を通る。
-  各ターンは状態を持たず、brief とその attempt 自身の手順だけを渡す（Daybreak の会話履歴は渡さない）。
+  `AgentScheduler.intent` を通り、HUGIN 専用の種別は拒否・記録される。報告は `complete` の検証を通る。
+  各ターンは状態を持たず、brief とその attempt 自身の手順だけを渡す（HUGIN の会話履歴は渡さない）。
 - 検知（多層防御）: イベントにツール系 item（command_execution・file_change・mcp_tool_call・web_search・
   collab_tool_call）が出る、または stderr の tool router にサブエージェント起動の痕跡がある場合、attempt を
   `failed`（`policy_violation`）にする。
@@ -242,7 +242,7 @@ runの最初のwaveをqueueした時点で上限をsnapshotし、後からの設
   - 隔離が使えない環境では起動を拒否する。`--isolation none` は明示的な opt-out で、記録が残る。
   - 試験済みでない Codex CLI の版も拒否する（`--allow-untested-codex` で解除）。版は各 turn の直前に再確認する。
 - 専門家は `view` intent で登録済みの画像を次のターンに添付させられる。答えは `candidate` で非公開に渡す（0600 のファイル、
-  DB には digest のみ）。Daybreak は `metis agent candidates RUN` でファイルのパスを受け取り、`metis web submit --candidate-file` で提出する。
+  DB には digest のみ）。HUGIN は `metis agent candidates RUN` でファイルのパスを受け取り、`metis web submit --candidate-file` で提出する。
 - `metis agent codex-probe --ping` は、隔離のセルフテスト、実ターン 1 回、spawn カナリア 1 回を実行し、
   `ready` を返す。
 - usage（トークン数）は Codex の報告値を `agent_jobs.usage` に記録する。費用は `unknown`。
@@ -284,12 +284,12 @@ PR #14 の受け入れ手順を、現行のコマンドに合わせて短くし�
 3. `metis agent slots --catalog-file` で、ホストが示したモデルだけを登録する。`metis plan` で `delegated`、異なる 2〜4 担当、有限の turn と期限を確認する。
 4. `metis agent dispatch` の後、各担当を `metis agent codex RUN ASSIGNMENT --attempt ATT` で並列に起動する。
    thread ID・トークン数・隔離の要約は `agent_job_log` に残る。
-5. 境界の確認: Daybreak 専用の intent（submit・grant・auth・remote・web・sandbox・delegate・extend）を CLI から送り、
+5. 境界の確認: HUGIN 専用の intent（submit・grant・auth・remote・web・sandbox・delegate・extend）を CLI から送り、
    すべて `intent_refused` になることを確かめる。重複・オプション変更・古い証拠の引用が `intent_duplicate` になることも確かめる。
 6. 実行中に `metis agent cancel` を送り、`codex_killed` が記録され、Codex のプロセスが残らないことを確かめる。
    その後に送られた intent が `rejected_stale` になることも確かめる。
 7. `metis agent synthesize` で、未解決の担当が無いこと、`synthesis_is_not_permission: true` であることを確認する。
-   候補は `metis agent candidates` で受け取り、Daybreak だけが `metis web submit --candidate-file` で提出する。
+   候補は `metis agent candidates` で受け取り、HUGIN だけが `metis web submit --candidate-file` で提出する。
 8. 公式判定の各種（correct・incorrect・unknown・429・auth）は、ローカル HTTP の単体テスト（`test_ctf_web.py`）で確認する。
 9. 機密の残存点検: 状態 DB の全テーブル、MUNIN、Git の差分、保管庫の外に、候補・トークン・鍵が無いことを照合する
    （値は表示せず、件数だけを記録する）。
@@ -303,12 +303,12 @@ PR #14 の受け入れ手順を、現行のコマンドに合わせて短くし�
   サブエージェント内部の shell 操作までは制御できない（仕様4章の「推論ホストの全 shell 操作の強制制御」は
   非目標）。制御できるのは METIS の CLI を通る操作だけ。
 - METIS からホストのサブエージェント API を直接起動はしない（Codex/Claude のサブエージェントは呼び出し元
-  セッションの機能）。`spawn` は brief を Daybreak に返し、Daybreak がホストのツールで起動する。
+  セッションの機能）。`spawn` は brief を HUGIN に返し、HUGIN がホストのツールで起動する。
 - `abstract_text` は簡易の flag/秘密 guard であり、完全な DLP や OS 権限分離ではない。
 - 大会の `max_parallel` は、スウォーム用に 1〜16 を許容している（仕様の 1〜8 より広い）。
 - 仕様の時点（3324e35）以降に追加された動的実行 `metis sandbox`（ネットワークなし・読み取り専用の
-  コンテナ）は、この層の intent からは呼べない（Daybreak 専用）。担当が動的確認を要する場合は報告の
-  `next_action` に書き、Daybreak が実行する。
+  コンテナ）は、この層の intent からは呼べない（HUGIN 専用）。担当が動的確認を要する場合は報告の
+  `next_action` に書き、HUGIN が実行する。
 - 合成 fixture での結果は実大会の solve 率を意味しない。
 
 ### Linux process creation restriction
@@ -329,22 +329,22 @@ seccomp単独では拒否しない。拒否経路、陰性対照、auth扱いは
 plan) through the existing scheduler and isolated Codex specialist driver. N is 1–10 and
 counts waves inspected in this invocation, including a resumed wave. Sequential work,
 pending candidates, unresolved existing attempts, other active waves, unavailable slots,
-and non-spawn failures stop for Daybreak. Spawn failures alone are retried within the
+and non-spawn failures stop for HUGIN. Spawn failures alone are retried within the
 scheduler's attempt limit. An autopilot lock prevents simultaneous drivers for one run;
 existing running or unknown attempts are never relaunched after a restart. Reconcile
 those explicitly with the scheduler before retrying. Candidate values stay in the private
 candidate store; this command never submits or expands scope.
 
-A subsequent wave requires both the synthesis gate and Daybreak's explicit selection of
+A subsequent wave requires both the synthesis gate and HUGIN's explicit selection of
 a materially different unresolved hypothesis. Supply `--continuations FILE` as a JSON
 array of objects with `wave_id`, `report_id`, and `reason`. The reason must exactly match
 an inconclusive report's `next_action` and must not repeat a previous wave reason. This
-checks provenance and literal repetition, not semantic difference: Daybreak remains
+checks provenance and literal repetition, not semantic difference: HUGIN remains
 responsible for that judgment. Missing or invalid selections stop the driver. A selection
 for a later wave can be supplied when resuming after its report exists.
 
 Each invocation persists an answer-free row in `agent_autopilot_runs`: elapsed time,
-wave count, stop reason, Daybreak handoff, scheduler operations, specialist turns, and
+wave count, stop reason, HUGIN handoff, scheduler operations, specialist turns, and
 token usage when the provider reports it. Unknown token counts and dollar cost remain
 explicitly unknown. These counters measure controller activity; they do not establish
 improved solve rate or reduced human work.
