@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<equipment_list>
+  <equipment>
+    <name>迷彩服(3型)</name>
+    <quantity>120</quantity>
+    <category>被服</category>
+  </equipment>
+  <equipment>
+    <name>携帯無線機</name>
+    <quantity>45</quantity>
+    <category>通信機材</category>
+  </equipment>
+</equipment_list>

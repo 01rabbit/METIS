@@ -1,6 +1,6 @@
 # 手法ナレッジ（MUNIN）
 
-294 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
+325 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
 
 ## crypto
 
@@ -352,7 +352,7 @@ Decode a thirteen-letter alphabet substitution, read the resulting instructions,
 
 - 適用条件: Readable text results from ROT13 and specifies output formatting; a public official JavaScript client defines the JSON submission and verdict contract.
 
-### Z/nZ[i] 上の RSA で位数 p±1 を使った復号（成功） — [出典](alpacahack-b-side/rsangle.md)
+### Z/nZ[i] 上の RSA で位数 p±1 を使った復号（成功） — [出典](alpacahack-daily-b-side-2026-11/rsangle.md)
 <!-- munin:7ebf5c748a615ab3 -->
 
 Z/nZ[i] で暗号化する RSA 変種では、素因数ごとに p≡3 mod 4 なら位数 p+1 系、p≡1 mod 4 なら p-1 系で e の逆元を取り、CRT で戻す。ノルム 1 の元ならそれぞれ p+1・p-1 の部分群に入る。
@@ -360,7 +360,7 @@ Z/nZ[i] で暗号化する RSA 変種では、素因数ごとに p≡3 mod 4 な
 - 適用条件: n を素因数分解できること（小さい n など）と、e が対応する群位数と互いに素であること。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
-### CBC 復号後に RSA をかけるオラクルでの n 復元と Franklin-Reiter（成功） — [出典](alpacahack-b-side/broken-ares.md)
+### CBC 復号後に RSA をかけるオラクルでの n 復元と Franklin-Reiter（成功） — [出典](alpacahack-daily-b-side-2026-11/broken-ares.md)
 <!-- munin:3d7d1463bf99a0bb -->
 
 同じ暗号文ブロックを IV=そのブロックで繰り返すと平文が繰り返しになり、出力が乗法的に関係するので gcd で隠された n が分かる。IV のビット反転で既知の差を持つ二平文を作れば、Franklin-Reiter（多項式 gcd）で平文が戻る。
@@ -416,7 +416,7 @@ ECB は同じ平文ブロックが同じ暗号文になる。候補ブロック�
 - 適用条件: CBC の復号でパディングの正否が分かり、各ブロックの未知部分が 1 バイト
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
-### Carry-free limb convolution to polynomial factorization（成功） — [出典](alpacahack-b-side/complete-rsa.md)
+### Carry-free limb convolution to polynomial factorization（成功） — [出典](alpacahack-daily-b-side-remaining/complete-rsa.md)
 <!-- munin:78b7058da88ce395 -->
 
 疎な基数表現を持つ因数の積を、桁上がりのない係数畳み込みとして整数係数多項式へ持ち上げ、因数分解して元の整数因数を復元する。
@@ -504,6 +504,31 @@ MT19937 の連続出力は状態語の間に twist の線形関係を持つ。un
 - 適用条件: 同じ鍵と nonce で、選んだメッセージのタグを 2 回以上得られる
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
+### 鍵なしで h=1 グリーンリスト透かしをバイグラム統計から推定する（成功） — [出典](mod-u25-2026/11-これ誰書いたん.md)
+<!-- munin:8188023bc269c566 -->
+
+透かし付きサンプルのバイグラム頻度を、再現したベースモデルの期待頻度と比べ、(prev,next) ごとのグリーン確率を推定する。それを使って各対象文の対数尤度比を計算し、透かしの有無を二値分類する。
+
+- 適用条件: ベースモデルの分布を再現でき、透かしのコンテキスト長が短く、透かし付きサンプルが十分にあるとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### デバッグログの比較値の長さから MAC の切り詰め比較を見抜く（成功） — [出典](mod-u25-2026/19-通ってしまった指示.md)
+<!-- munin:d2d511988b45f416 -->
+
+全レコードのタグを仕様どおりに再計算して完全不一致の集合を作り、ログに出力された比較値の長さ（base64 文字数とパディング）から実際の比較バイト数を推定する。その長さで再比較して一致するものが、偽造が通ったレコードになる。
+
+- 適用条件: 鍵と仕様と検証ログが揃っていて、仕様上は検証されるはずのものが受理された原因を問われるとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 既知ペアだけから 4 バイトのチャレンジ応答関数を推定する（失敗） — [出典](mod-u25-2026/25-インターロックを騙せ.md)
+<!-- munin:61035512b19b7cf5 -->
+
+記録に残る少数のチャレンジ・応答の組に対し、XOR・アフィン・LCG・ローテーション・各種 CRC とハッシュ・HMAC・AES・RC4・軽量ブロック暗号・GF(2) 写像などの候補を総当たりで検証する。
+
+- 適用条件: 応答関数の仕様が配布物に無く、既知ペアが数組だけあるとき。
+- 失敗理由: 6 組のペアを同時に満たす候補が見つからなかった。装置は一度の応答で正否しか返さず、オラクルとしての追加収集もできないため、候補空間を絞る手がかりが不足した。
+- 根拠: 候補群はすべて少なくとも 1 組で不一致。ライブの結果コードは常に応答不正を示した。
+
 ## forensics
 
 ### NTFS deleted-file ADS reassembly（成功） — [出典](ksnctf/18-usb-flash-drive.md)
@@ -586,6 +611,46 @@ Inspect the archive magic rather than trusting its extension, render the archive
 
 - 適用条件: A challenge archive begins with valid image magic and contains additional visual-cryptography shares of matching dimensions.
 - 失敗理由: A PTY submission appended a newline to the visually recovered candidate and the official verifier rejected that byte sequence.
+
+### docx の隠し文字とコメントアンカーを突き合わせる（成功） — [出典](mod-u25-2026/12-公表前に消し忘れたもの.md)
+<!-- munin:1d62663eb2072eb4 -->
+
+docx を展開し、document.xml の w:vanish 付き run を列挙する。comments.xml のコメント範囲がどの段落を指すかと、core.xml の最終更新者を照合し、点検漏れの部署に属する隠しデータを選ぶ。
+
+- 適用条件: Word 文書の公開前点検・消し忘れが題材で、表示上は何も見えない場合。隠しデータが複数ありどれが本命か判断が必要なとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### アクセスポートの VLAN 残置と SVI 単位 ACL の組み合わせで境界の破れを特定する（成功） — [出典](mod-u25-2026/5-引かれたはずの国境線.md)
+<!-- munin:7b1561d1631e44e1 -->
+
+各スイッチ設定から access VLAN と ACL の適用インターフェイスを一覧にし、想定外の VLAN に属するポートが ACL を経由しない経路を作っていないか確認する。そのうえでキャプチャ中の DHCP 割当と内部サーバへの到達を突き合わせる。
+
+- 適用条件: ネットワーク設定ファイル群とキャプチャが配布され、セグメント分離が崩れた原因を問われるとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### フロー開始間隔の二値分布からタイミング隠れチャネルを復号する（成功） — [出典](mod-u25-2026/2-ペイロードは残らない.md)
+<!-- munin:6f8e7b78ddc263c0 -->
+
+許可・承認済みの宛先を除外した後、同一端末から同一宛先への反復フローの開始時刻差を並べる。間隔が 2 値に分かれるなら閾値で 0/1 にし、ビットオフセットを変えながら ASCII 化して可読性を確認する。
+
+- 適用条件: パケット内容が無くフロー記録しか残っていない調査で、一定サイズの定期通信が見つかったとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### MAVLink の不審送信元を洗い出し、サーボ状態でペン区間を分けて軌跡を描画する（成功） — [出典](mod-u25-2026/4-ドローンどこ行った.md)
+<!-- munin:00d0e8ff15790af6 -->
+
+MAVLink フレームを msgid と sysid/compid で分類し、正規 GCS 以外の送信元が送ったモード変更・位置目標・サーボ指令を時系列化する。対象機体の位置報告をサーボ PWM で区間分けし、経度に cos(緯度) を掛けて描画すると描かれた図形が読める。
+
+- 適用条件: ドローン制御通信のキャプチャから乗っ取りの手口や意図を復元するとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### ClientHello と ServerHello の鍵交換グループを突き合わせて格下げを見つける（成功） — [出典](mod-u25-2026/20-移行済みのはずだった.md)
+<!-- munin:d6028cfa2e3f729f -->
+
+対象ストリームごとにクライアントが提示した supported_groups と、サーバが選んだグループを表にし、必須グループが提示されていたのに選ばれていない接続を抽出する。経路上のプロキシを特定し、その鍵ログで当該ストリームを復号して中身を確かめる。
+
+- 適用条件: TLS のキャプチャと鍵ログがあり、暗号方式の移行・ダウングレードの監査を求められるとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
 
 ## misc
 
@@ -1283,6 +1348,96 @@ cgroupfs（cgroup v2）では mkdir すると cgroup.procs などの制御ファ
 - 適用条件: 新しいディレクトリが空でないことを求められ、root で書き込める cgroup などの仮想ファイルシステムがある
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
+### 制約付き割当問題をペナルティ付き焼きなましで解く（成功） — [出典](mod-u25-2026/14-装備品調達ライフサイクル最適化.md)
+<!-- munin:e2bae1d98329d811 -->
+
+単独で判定できる制約（品質下限など）は候補から除外し、組合せ制約（排他・依存・予算・CPM 工期）は違反量に重みを付けて目的関数に加える。1 変数変更の近傍で焼きなましを回し、違反ゼロの最良解を提出する。
+
+- 適用条件: 選択肢の割当と依存関係を持つスケジューリング・調達系の最適化を、判定サーバが閾値で受理する形式のとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 埋め込み表の行数から UI に出ない隠しクラスを見つける（成功） — [出典](mod-u25-2026/10-ラッキーセブン.md)
+<!-- munin:b072bc7ea57c42e2 -->
+
+条件付き生成モデルの重みを読み、クラス埋め込みの行数が公開されているラベル数より多ければ、余分なラベルで生成を試す。
+
+- 適用条件: クラス条件付きの生成モデルが重みごと配布され、ラベル範囲が文書で示されているとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 推論ランタイムがない環境で UNet/DDIM を numpy 再実装し、元実装と出力照合する（成功） — [出典](mod-u25-2026/10-ラッキーセブン.md)
+<!-- munin:d96ff91d512c62e5 -->
+
+safetensors から重みを読み、配布コードに沿って UNet と DDIM を numpy で書き直す。ONNX 版など別実装と中間出力を比較して一致を確認してから、ラベル・シードを振って生成する。
+
+- 適用条件: sandbox に PyTorch などがなく、モデルが小規模で CPU でも回せるとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 題名の数字に対応するシードで生成モデルのトリガを探す（成功） — [出典](mod-u25-2026/10-ラッキーセブン.md)
+<!-- munin:cf0003b3de8c6292 -->
+
+題名や README に出てくる数字（同じ数字の繰り返しなど）をシードとして各ラベルで生成し、通常と違う出力が出る組合せを探す。
+
+- 適用条件: 生成モデルにシード依存のバックドアが疑われ、題名に数字のヒントがあるとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 断片が揃う前に区切り文字を推測して提出する（失敗） — [出典](mod-u25-2026/10-ラッキーセブン.md)
+<!-- munin:ee1609bc8c8e69da -->
+
+隠しクラスから得た 2 断片の間に下線を補って提出したが不正解だった。残りの断片が別の条件（シード）で出る設計だった。
+
+- 適用条件: flag が複数の生成結果に分かれて描かれている問題。
+- 失敗理由: 断片が不足しており、区切り文字の位置を推測で決めた。README の「下線は一つ」という条件を満たす断片をすべて集めてから組み立てるべきだった。
+- 根拠: observed failed attempt in the source run: 断片が不足しており、区切り文字の位置を推測で決めた。README の「下線は一つ」という条件を満たす断片をすべて集めてから組み立てるべきだった。
+
+### 植生・土壌・公用車両から撮影地域を絞り、公的発表で訓練相手部隊を確認する（成功） — [出典](mod-u25-2026/3-監査対象-ある投稿写真.md)
+<!-- munin:fb6622d19c40e332 -->
+
+写真内の植生、土壌の色、警察車両の塗装、建築様式から国・地域を推定し、その地域での共同訓練を官公庁の報道発表で検索して、受け入れ部隊の正式名称と略称を一次資料で確かめる。
+
+- 適用条件: SNS 写真などから訓練・行事の参加先を特定する OSINT で、EXIF 等の直接的な位置情報がないとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 受動観測フレームから CRC パラメータとフィールド定義を総当たりで確定する（成功） — [出典](mod-u25-2026/15-観察と狙撃.md)
+<!-- munin:a3faee73466b4ac6 -->
+
+観測した複数フレームに対し、長さフィールドの意味（全長かペイロード長か）を照合し、CRC-16 の多項式・初期値・入出力反転・最終 XOR・格納順を総当たりして全フレームで一致する組合せを採用する。
+
+- 適用条件: 独自シリアルプロトコルの仕様書が不正確で、実通信を受動的に観測できるとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 共有バスでマスタ応答直後の隙間に送信し、範囲問い合わせを二分探索する（成功） — [出典](mod-u25-2026/15-観察と狙撃.md)
+<!-- munin:32fc1fc3ba6d9e8e -->
+
+マスタのポーリング周期を観測し、応答フレームの直後だけ送信して衝突を避ける。範囲指定の存在確認コマンドがあれば二分探索で対象アドレスを特定する。
+
+- 適用条件: マルチドロップバスに後から参加し、未知の機器アドレスを探すとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 確認と更新の間に待ちがある承認処理へ同時リクエストを送る（成功） — [出典](mod-u25-2026/16-刹那の偽証.md)
+<!-- munin:597b244bb0fd3660 -->
+
+サーバが使用済みフラグを確認してから遅延を挟んで更新する場合、事前に必要なトークンや nonce をそろえたうえで、複数接続から同一時刻にリクエストを送り、両方を確認段階で通過させる。
+
+- 適用条件: ソースが読めて TOCTOU の窓（sleep、I/O 待ち）が確認でき、同じセッションへの並行接続が可能なとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### TAG ブロック付き AIS ログを重複除去して速度異常を検出する（成功） — [出典](mod-u25-2026/23-虚航.md)
+<!-- munin:70d20f3a5f18f82d -->
+
+TAG と NMEA の両チェックサムを検証し、type 1 位置報告をデコードする。局間の同一電文を除き、全ファイルを受信時刻で一本化してから、MMSI ごとに haversine 距離と時間差で速度を計算し閾値超えを列挙する。
+
+- 適用条件: 複数局・複数日の AIS NMEA ログから、なりすましや位置偽装の痕跡を探すとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 書き込み可能レジスタの各バイト掃引で応答検査の回避を試す（失敗） — [出典](mod-u25-2026/25-インターロックを騙せ.md)
+<!-- munin:bde3f45dbb1378a1 -->
+
+センサレジスタのフラグバイトや校正値を総当たりで書き換え、そのたびに新しいチャレンジを取得して任意の応答を送り、結果コードが変わるかを見る。
+
+- 適用条件: 応答関数が不明で、装置側に状態を変えられるレジスタがあるとき。
+- 失敗理由: どの組み合わせでも結果コードは応答不正のままで、検査自体を迂回する経路は無かった。
+- 根拠: observed failed attempt in the source run: どの組み合わせでも結果コードは応答不正のままで、検査自体を迂回する経路は無かった。
+
 ## pwn
 
 ### printf leak -> libc base -> environ for stack secrets（成功） — [出典](alpacahack-daily/what-is-my-p-what-is-my-pointer-2.md)
@@ -1421,7 +1576,7 @@ ret2win で movaps により SIGSEGV する場合、win+5 (endbr64+push rbp を�
 - 適用条件: ret ガジェットが使いにくい、win の先頭が endbr64;push rbp。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
-### stdout の write_base/write_ptr を書き換えた任意読み出し（成功） — [出典](alpacahack-b-side/file-exploit-101.md)
+### stdout の write_base/write_ptr を書き換えた任意読み出し（成功） — [出典](alpacahack-daily-b-side-2026-11/file-exploit-101.md)
 <!-- munin:d7df2f3f1e2b3fe0 -->
 
 stdout の FILE 構造体を上書きできるとき、_flags に CURRENTLY_PUTTING|IS_APPENDING を立て、read_end=write_base=対象アドレス、write_ptr=対象+長さとすると、次の出力関数のフラッシュで対象範囲が出力される。
@@ -1461,7 +1616,7 @@ a + b > limit の検査は a=0xffffffff, b=1 で和が 0 になり通過する�
 - 適用条件: PIE で関数アドレスが表示され、gets などで戻り先を書き換えられる
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
-### 入力制御 comparator による std::sort 範囲外並べ替え（未確定） — [出典](alpacahack-b-side/blind-sort.md)
+### 入力制御 comparator による std::sort 範囲外並べ替え（未確定） — [出典](alpacahack-daily-b-side-remaining/blind-sort.md)
 <!-- munin:b0112ebcc71ce0ba -->
 
 比較結果を入力で制御し、unguarded partition で処理範囲をスタック上へ拡張して heap sort のバイト移動を ROP 配置に使う。
@@ -1491,6 +1646,47 @@ win(arg) が引数を検査してから execve するなら、検査の後の命
 fgets(buf, n) は n-1 バイト読むと改行なしで返り、末尾に NUL を書く。アドレスの 0x0a を避けたいときや、送信側を閉じられないときに使える。
 
 - 適用条件: fgets の入力を書式文字列などで使い、改行や EOF を送りにくい
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 非 PIE バイナリでの ret2win（整列調整付き）（成功） — [出典](mod-u25-2026/13-合言葉は-いりません.md)
+<!-- munin:d31b8de9ca90215d -->
+
+読み込み長がバッファより大きい関数でオフセットを特定し、戻り番地を固定アドレスの勝利関数へ書き換える。スタック整列の問題が出る場合は関数先頭の push を飛ばしたアドレスを使う。
+
+- 適用条件: PIE とカナリアが無効で、引数なしで flag を出す関数が存在するとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 過剰読み出しでカナリアを取り、初期化コードのストア命令へ戻して権限変数を書き換える（成功） — [出典](mod-u25-2026/18-最後の砦.md)
+<!-- munin:8c32ff8aa31786bb -->
+
+読み出し長を指定できる診断機能でスタックカナリアを漏らし、別のオーバーフローでカナリアを保ったまま callee-saved レジスタと戻り番地を制御する。戻り先に、レジスタ値をグローバルへ格納する既存命令（初期化処理中の str 等）を選び、権限レベル変数を書き換える。
+
+- 適用条件: Cortex-M などの組込みファームで、ASLR がなくカナリアのみの保護、かつ権限判定がグローバル変数一つで行われるとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### グローバルを破壊するオーバーフローを同じ接続で繰り返す（失敗） — [出典](mod-u25-2026/18-最後の砦.md)
+<!-- munin:064f44e417a978aa -->
+
+オーバーフローのたびに隣接グローバルが壊れる実装で、同一接続内で試行を繰り返すと 2 回目以降の挙動が変わり、正しいペイロードでも失敗する。
+
+- 適用条件: オーバーフロー対象バッファの近くに状態変数が配置されている組込みファーム。
+- 失敗理由: 初回の書き込みで周辺の状態変数が壊れ、以降の試行の前提が崩れた。1 接続 1 回に改めて解決した。
+- 根拠: observed failed attempt in the source run: 初回の書き込みで周辺の状態変数が壊れ、以降の試行の前提が崩れた。1 接続 1 回に改めて解決した。
+
+### 同サイズ確保で解放済み構造体を再利用し、判定フィールドを書き換える UAF（成功） — [出典](mod-u25-2026/27-部隊の残像.md)
+<!-- munin:1ceb4c6c8ee9d914 -->
+
+オブジェクトを解放しても参照を残す機能を見つけ、同じサイズで任意データを書ける確保（メモ等）を直後に行って tcache のチャンクを取り戻す。判定に使われるフィールドのオフセットまで埋め草を置き、目的の値を書いてから古い参照経由の処理を呼ぶ。
+
+- 適用条件: 解放後の参照（ダングリングポインタ）が残り、同サイズで内容を制御できる確保が可能なとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### ゲート関数の比較定数をシードとする埋め込み暗号文を静的に復号する（成功） — [出典](mod-u25-2026/30-合言葉は-見えている.md)
+<!-- munin:8bc5d9da003a682d -->
+
+flag を出す関数が引数を定数と比較し、その定数から PRNG 鍵ストリームを作っている場合、比較定数・暗号文・PRNG をバイナリから読み取ってローカルで復号する。
+
+- 適用条件: バイナリが配布され、flag が実行時入力ではなく埋め込み暗号文として入っているとき。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
 ## rev
@@ -1682,6 +1878,22 @@ glibc は CPU 機能に応じて libm の実装を選ぶ。hwcaps で FMA や AV
 BCrypt などの暗号 API の呼び出しを追うと鍵とモード、IV の置き場所が分かる。通信の pcap があれば静的解析だけで送信内容を復元できる。
 
 - 適用条件: 暗号化して外部へ送るバイナリと、その通信の pcap が両方配られている
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### GF(2) アフィン写像の 2 乗法で天文学的な反復回数を飛ばす（成功） — [出典](mod-u25-2026/17-ミッション時計の果てに.md)
+<!-- munin:eecc729799d8ff2d -->
+
+状態更新がビット置換や XOR・シフトだけで構成されているなら、1 ステップを行列と定数の組で表し、合成を 2 乗法で計算して N ステップ後の状態を O(log N) 回の合成で求める。
+
+- 適用条件: ループ回数が 2^64 近くあり実行では終わらず、更新処理が GF(2) 上で線形またはアフィンなとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### カウンタ書き換えによる終端付近の短縮実行でモデルを検証する（成功） — [出典](mod-u25-2026/17-ミッション時計の果てに.md)
+<!-- munin:0b59624251d9885b -->
+
+デバッガでループカウンタを終端直前の値に書き換えて実行し、得られる状態や出力を自作の再実装と比較して、逆アセンブルの読み違いを潰す。
+
+- 適用条件: 長時間ループの後に結果を出すバイナリを静的に再実装したとき。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
 ## web
@@ -1973,7 +2185,7 @@ bot が自分のページの入力欄に秘密を type する設計では、ペ�
 - 適用条件: secret が短く文字種が小さい
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
-### Go json の大小無視キーとスライス再利用による応答フィールド偽装（成功） — [出典](alpacahack-b-side/mixtaskytterx-mixtaskytter𝕏.md)
+### Go json の大小無視キーとスライス再利用による応答フィールド偽装（成功） — [出典](alpacahack-daily-b-side-2026-11/mixtaskytterx-mixtaskytter𝕏.md)
 <!-- munin:2cc73c8da6ee71f0 -->
 
 GraphQL クエリを文字列連結で作る Go のプロキシでは、エイリアスで大文字小文字だけ違うキー（userTweeyos/usertweeyos）を追加し、二つ目の配列で既存要素の一部フィールドだけを上書きできる。アクセス制御がデコード後の値に依存していれば回避できる。
@@ -1981,7 +2193,7 @@ GraphQL クエリを文字列連結で作る Go のプロキシでは、エイ�
 - 適用条件: クエリ注入が可能で、プロキシが encoding/json で既存の構造体スライスにデコードし、そのフィールドで認可判定していること。注入位置が二段目なら保存データ経由の二次インジェクションを使う。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
-### DOM clobbering と bfcache 復元による二段階の XSS（成功） — [出典](alpacahack-b-side/spinnin.md)
+### DOM clobbering と bfcache 復元による二段階の XSS（成功） — [出典](alpacahack-daily-b-side-2026-11/spinnin.md)
 <!-- munin:dab90413c1a8ef23 -->
 
 消毒済み HTML の中の textarea id がページ本来の入力欄より先に getElementById で見つかると、その value（実体参照が解けた文字列）が再度 innerHTML に入る。pageshow で描画するページなら、別ウィンドウで遷移させて history.back() で bfcache から戻し、二度目の描画を起こせる。
@@ -2051,4 +2263,44 @@ file:///flag.txt や php://filter は / で始まらず .. も含まないので
 より長い path の Cookie は同名の Cookie より先に送られる。httpOnly の Cookie があっても、path=/todos の Cookie を JS で設定すれば bot の POST を自分のセッションに記録させられる。
 
 - 適用条件: bot の閲覧ページで JS が動き、書き込み先がセッション Cookie で決まる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### インライン sourceMappingURL から元ソースを復元する（成功） — [出典](mod-u25-2026/6-圧縮されただけの秘密.md)
+<!-- munin:70c227ab365a263a -->
+
+minify 済み JS の末尾にある data URI 形式の sourceMappingURL を base64 デコードし、sourcesContent から minify 前のソースとコメントを取り出す。
+
+- 適用条件: 配布またはサーバ上の JS に sourceMappingURL が残っている場合。外部 .map だけでなくインライン埋め込みも確認する。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 「テスト用」と明記された HTML コメントの flag を囮として扱う（成功） — [出典](mod-u25-2026/6-圧縮されただけの秘密.md)
+<!-- munin:3718c5d934eca087 -->
+
+HTML コメント内の flag 形式文字列が test や do-not-use を名乗る場合は提出せず、より深い層（ソースマップ等）を探す。
+
+- 適用条件: 簡単に見つかる位置に flag 形式の文字列があり、文言が正規の値でないことを示唆するとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### パズル取得 API の応答に含まれる正解データを描画する（成功） — [出典](mod-u25-2026/8-終の景を識る.md)
+<!-- munin:654a3b05492ba6fc -->
+
+フロントエンドが呼ぶ API の JSON を直接取得し、表示に使わないフィールド（正解ビットマップ等）がないか確認する。あれば盤面サイズに整形して描画する。
+
+- 適用条件: 答え合わせをクライアント側で行うゲーム・パズル系の Web アプリ。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 部分文字列ブロックリストを文字列エスケープと str.format の属性参照で回避する（成功） — [出典](mod-u25-2026/28-蜃楼海市.md)
+<!-- munin:c3bb50ab4ba89232 -->
+
+生の入力文字列だけを検査する評価器に対し、禁止文字列を \x エスケープで書いて評価後に復元させ、format の {0.attr} 記法で関数の __globals__ などを文字列化して読む。
+
+- 適用条件: Python 式・テンプレートを評価する機能が、AST 評価前のソース文字列に対するブロックリストで守られているとき。
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 一致長を返す検証応答を 1 文字ずつのオラクルとして使う（成功） — [出典](mod-u25-2026/28-蜃楼海市.md)
+<!-- munin:44d295b072917691 -->
+
+秘密値の照合結果として一致した先頭文字数が返る場合、文字種ごとに候補を送り、一致長が増えた文字を確定させて先頭から秘密を復元する。
+
+- 適用条件: 照合 API がエラー時に詳細な一致情報を返し、試行回数に実効的な制限がないとき。
 - 根拠: official verdict: correct (verified solve recorded in the source run)
