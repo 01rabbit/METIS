@@ -192,7 +192,7 @@ def _one_assignment(plan: dict[str, Any], artifact_ref: str | None = None) -> di
         assignments[0]["inputs"] = {"artifacts": [artifact_ref]}
     plan["assignments"] = assignments
     plan["decision"]["required_roles"] = ["artifact-triage"]
-    plan["daybreak_covers"] = []
+    plan["hugin_covers"] = []
     return plan
 
 

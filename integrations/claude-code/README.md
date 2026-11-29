@@ -15,7 +15,7 @@ subagents. Re-run the copy after updating METIS. Then start with
 `./start --agent claude`.
 
 `python3 scripts/setup.py` also installs Ghidra 12.1.4 (SHA-256 pinned) and registers
-`pyghidra-mcp@0.3.0` in local scope for this checkout. Daybreak and the `ctf-rev` / `ctf-pwn`
+`pyghidra-mcp@0.3.0` in local scope for this checkout. HUGIN and the `ctf-rev` / `ctf-pwn`
 subagents can then decompile with the `mcp__pyghidra-mcp__*` tools (subagents get the read-only
 subset only: no rename, annotate, save or delete). An existing `pyghidra-mcp` registration in any scope is kept.
 Pass `--no-ghidra` to skip; `metis doctor` reports the result under `ghidra`.
@@ -57,7 +57,7 @@ ships such a file (for example an RSA public key):
 
 - Subagents stop and report the artifact name. They do not retry with the
   sandbox disabled on their own.
-- Daybreak (the operator) decides. Daybreak reads that one artifact outside the
+- HUGIN (the operator) decides. HUGIN reads that one artifact outside the
   sandbox for that single command, or asks the user to confirm its contents.
   Then it passes the needed values (such as the modulus and exponent) to the
   subagent as text.

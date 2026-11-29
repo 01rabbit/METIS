@@ -202,7 +202,7 @@ def test_specialist_gets_moduli_and_shared_factor_through_intents_only(tmp_path,
             "hypothesis": "The two server certificates share one RSA prime factor.",
             "evidence": "tls_certificates returned both moduli and gcd of them is a nontrivial factor.",
             "falsifier": "A gcd equal to one would reject the shared-prime hypothesis.",
-            "next_action": "Daybreak derives both private keys from the recorded gcd and decrypts the key exchange.",
+            "next_action": "HUGIN derives both private keys from the recorded gcd and decrypts the key exchange.",
             "event_sequences": [steps[0]["result"]["event_sequence"], steps[1]["result"]["event_sequence"]],
             "status": "supported", "artifact_refs": [name]}}
 

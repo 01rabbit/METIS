@@ -41,7 +41,7 @@ def register(sub: Any) -> None:
     permit.add_argument("--database", type=Path, default=DEFAULT_DATABASE)
     permit_commands = permit.add_subparsers(dest="permit_command", required=True)
     permit_commands.add_parser("init", help="owner: create the owner key once (0600; only its digest is stored)")
-    issue = permit_commands.add_parser("issue", help="Daybreak/owner only: authorize one exact action")
+    issue = permit_commands.add_parser("issue", help="HUGIN/owner only: authorize one exact action")
     issue.add_argument("run_id")
     issue.add_argument("task")
     issue.add_argument("resource")
@@ -68,7 +68,7 @@ def register(sub: Any) -> None:
     siem_parser = sub.add_parser("siem", help="bounded Splunk/Elastic read searches inside a task lease")
     siem.add_arguments(siem_parser)
 
-    lease = sub.add_parser("lease", help="Daybreak only: lease resources to a task, or finish it")
+    lease = sub.add_parser("lease", help="HUGIN only: lease resources to a task, or finish it")
     lease.add_argument("--database", type=Path, default=DEFAULT_DATABASE)
     lease_commands = lease.add_subparsers(dest="lease_command", required=True)
     grant_lease = lease_commands.add_parser("task", help="lease NAME=UNITS resources to RUN/TASK")

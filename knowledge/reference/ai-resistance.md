@@ -4,7 +4,7 @@
 大会は AI の利用を許可している。METIS は CAPTCHA の突破や不正な回避をしない。人が担当する部分は参加者本人が行う。
 
 役割の略記:
-- **D** = Daybreak（司令役。grant、認証情報、提出、Web 検索、Chrome を担当）
+- **D** = HUGIN（司令役。grant、認証情報、提出、Web 検索、Chrome を担当）
 - **S** = 分野別 solver（ctf-web、ctf-crypto など）
 - **C** = ctf-critic
 - **X** = Codex

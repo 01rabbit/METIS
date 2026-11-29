@@ -1,4 +1,4 @@
-"""Typed contracts and pure policy for Daybreak specialist orchestration (Issue #11, P1).
+"""Typed contracts and pure policy for HUGIN specialist orchestration (Issue #11, P1).
 
 Everything here is deterministic and side-effect free: no model calls, no database.
 See docs/CTF_ENVIRONMENT_AND_ORCHESTRATION.md sections 4-6 and 9.
@@ -133,7 +133,7 @@ class WaveDecision(Contract):
     schema_version: int = SCHEMA_VERSION
     execution_mode: ExecutionMode
     required_roles: list[str] = Field(default_factory=list, max_length=4)
-    daybreak_covers: list[str] = Field(default_factory=list, max_length=8)
+    hugin_covers: list[str] = Field(default_factory=list, max_length=8)
     categories: list[str] = Field(default_factory=list, max_length=2)
     category_source: Literal["declared", "triage", "default"]
     category_reason: str = Field(max_length=300)
@@ -203,7 +203,7 @@ def decide_wave(context: dict[str, Any], *, force_mode: ExecutionMode | None = N
 
     Delegated when two categories are in play, or when there are several artifacts to
     classify alongside a category. A single category with at most one artifact is a
-    "simple" problem: Daybreak covers the roles itself and nothing is spawned.
+    "simple" problem: HUGIN covers the roles itself and nothing is spawned.
     """
     categories, source, why = _categories(context)
     artifacts = [str(item) for item in context.get("challenge", {}).get("artifacts", [])]
@@ -217,11 +217,11 @@ def decide_wave(context: dict[str, Any], *, force_mode: ExecutionMode | None = N
     roles = list(dict.fromkeys(roles))[:4]
     if mode == "sequential":
         reason = "forced sequential" if force_mode else "simple problem: one category, at most one artifact"
-        return WaveDecision(execution_mode=mode, required_roles=[], daybreak_covers=roles, categories=categories,
+        return WaveDecision(execution_mode=mode, required_roles=[], hugin_covers=roles, categories=categories,
                             category_source=source, category_reason=why, reason=reason)
     reason = "forced delegated" if force_mode else (
         "two categories in play" if len(categories) >= 2 else "several artifacts plus a category")
-    return WaveDecision(execution_mode=mode, required_roles=roles, daybreak_covers=[], categories=categories,
+    return WaveDecision(execution_mode=mode, required_roles=roles, hugin_covers=[], categories=categories,
                         category_source=source, category_reason=why, reason=reason)
 
 

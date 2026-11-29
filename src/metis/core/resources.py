@@ -165,7 +165,7 @@ def read_owner_key(database: Path, path: Path | None = None) -> str:
         return value.strip()
     key = _read_key_file(path or owner_key_path(database))
     if key is None:
-        raise PermissionError("owner key unavailable; Daybreak runs `metis permit init` once")
+        raise PermissionError("owner key unavailable; HUGIN runs `metis permit init` once")
     return key
 
 
@@ -174,7 +174,7 @@ def require_owner(database: Path, key: str | None) -> None:
         _owner_table(db)
         row = db.execute("SELECT key_sha256 FROM metis_owner WHERE id=1").fetchone()
     if row is None:
-        raise PermissionError("no owner key is registered; Daybreak runs `metis permit init` once")
+        raise PermissionError("no owner key is registered; HUGIN runs `metis permit init` once")
     presented = hashlib.sha256((key or "").encode()).hexdigest()
     if not key or not hmac.compare_digest(presented, row[0]):
         raise PermissionError("owner key required for this operation")

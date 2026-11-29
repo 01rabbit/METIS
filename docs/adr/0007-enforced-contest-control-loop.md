@@ -32,8 +32,8 @@ false positive. This ADR ships a **core** that makes the right path *shorter* th
 a block cannot be a false positive, records the bypass where it can, and defers everything else until a rehearsal
 measures the need.
 
-**Residual risk, stated plainly.** METIS cannot see the host's Agent tool or Daybreak's reasoning. Work that never
-touches METIS — a general-purpose agent reading files Daybreak already exported, or Daybreak thinking — stays
+**Residual risk, stated plainly.** METIS cannot see the host's Agent tool or HUGIN's reasoning. Work that never
+touches METIS — a general-purpose agent reading files HUGIN already exported, or HUGIN thinking — stays
 invisible until the deferred hook. The core narrows this with the first-touch block (C3), self-assignment (C2) and
 the "solved without an assigned job" metric.
 
@@ -174,7 +174,7 @@ the "solved without an assigned job" metric.
 ### C2. Brief by assignment (fixes "knowledge unused")
 
 - **`metis agent assign (RUN | --challenge CID|--index N) --role ROLE --angle TEXT
-  [--label claude|codex|daybreak|helper|blue|swarm]`** (Daybreak and subagents; `--challenge`/`--index` resolve the linked
+  [--label claude|codex|hugin|helper|blue|swarm]`** (HUGIN and subagents; `--challenge`/`--index` resolve the linked
   run from the board):
   - Creates a single-role wave whose plan JSON carries `"kind": "assign"`, inserted directly — none of
     `create_wave`'s checks apply (previous wave resolved, `WaveBudgetExhausted`, distinct `--reason`,
@@ -187,10 +187,10 @@ the "solved without an assigned job" metric.
     (they would bypass the cap and break the marker). `agent autopilot` (`agent_autopilot.py:128`) and `synthesize`
     (`ctf_orchestration.py:337`) skip `assign` waves.
   - **Claim before create (self-assignment only):** with `--self` (used only by the `ctf-*` self-assignment rule),
-    `assign` claims a running job only if it has the same role, was created by Daybreak's own `assign` (not by
+    `assign` claims a running job only if it has the same role, was created by HUGIN's own `assign` (not by
     `--self`) in the last 10 minutes, has had no contact, and has not been claimed; it sets a new `agent_jobs.claimed_at` column (the job state stays `running`, so the
     `state='running'` checks at `agent_scheduler.py:273, 653, 1001` keep working) and prints its prompt. A job whose subagent kept the marker always has contact, so only the lost-marker case matches;
-    two parallel self-assigning subagents each get their own job (or a cap refusal), never a shared one. Daybreak's own `assign` never claims, so two deliberate jobs with the
+    two parallel self-assigning subagents each get their own job (or a cap refusal), never a shared one. HUGIN's own `assign` never claims, so two deliberate jobs with the
     same role and different angles stay two jobs.
       - Runs the same platform pre-check as `web submit` (when the board's last refresh is older than 2 minutes, 5 s
     timeout) and refuses on a challenge the platform shows solved, so a peer's solve stops new work at once.
@@ -229,7 +229,7 @@ the "solved without an assigned job" metric.
   `web open` marks a live contest problem without a write-up `unlisted` (`ctf_web.py:980`). Linking a run to a board
   (`web open`/`codex intake --contest --challenge`, URL linking, or `assign`) sets an `unlisted` run to `competition`
   (`set_split`), so every board-linked run receives cards; held-out runs are never changed.
-- **Roles.** `PROFILES` gains `helper` (connection or capture only, no candidate) and `daybreak` (any tool, same
+- **Roles.** `PROFILES` gains `helper` (connection or capture only, no candidate) and `hugin` (any tool, same
   report schema). Agent definitions map to roles: `ctf-triage → artifact-triage`, `ctf-crypto → crypto-specialist`,
   `ctf-web → web-specialist`, `ctf-rev → rev-specialist`, `ctf-pwn → pwn-specialist`,
   `ctf-forensics → forensics-specialist`, `ctf-blue → forensics-specialist` (label `blue`),
@@ -237,11 +237,11 @@ the "solved without an assigned job" metric.
 - **Self-assignment.** Each `ctf-*` definition says: *if your prompt has a `METIS-ATTEMPT:` line, never run
   `metis agent assign` — you already hold that attempt. If your prompt has no `METIS-ATTEMPT:` line, your first
   command is `metis agent assign RUN --self --role <your role> --angle "<your task in one line>"` (use `--challenge` with
-  the challenge ID or title if you have no run ID; if you have neither, report that to Daybreak and stop); work
-  from its output. If it fails, report the refusal to Daybreak and stop.* Subagents never use `quick` or `--replace`.
+  the challenge ID or title if you have no run ID; if you have neither, report that to HUGIN and stop); work
+  from its output. If it fails, report the refusal to HUGIN and stop.* Subagents never use `quick` or `--replace`.
 - **SKILL.md rule.** An Agent prompt for a board-linked challenge is the pasted `assign` output and nothing else;
   any agent type other than `ctf-*` gets its prompt only from `assign`.
-- **Replacing a job.** `assign … --replace ATT` (Daybreak) and `agent fail RUN ASSIGNMENT --attempt ATT` end a job
+- **Replacing a job.** `assign … --replace ATT` (HUGIN) and `agent fail RUN ASSIGNMENT --attempt ATT` end a job
   immediately and free its slot. After a safety-classifier stop, the replacement uses a new `--angle` (and, per the
   runbook, another model or framing), since re-issuing the same prompt tends to be stopped again.
 - **Swarm workers.** `ctf_swarm.py:256-300` claims a board row and starts a headless agent. The worker first runs
@@ -258,7 +258,7 @@ the "solved without an assigned job" metric.
   `settle` (`ctf_swarm.py:292-306`) ends it whatever the outcome (`handoff`, `blocked`, `queued`), and when `assign`
   is refused the worker releases the row as `queued` without starting an agent.
 - **`assign --challenge` without a linked run** fails and prints the `web open --contest ID --challenge CID` command.
-- **Cumulative budget per challenge.** The agent-minutes of all jobs on a challenge (every role, `daybreak` included)
+- **Cumulative budget per challenge.** The agent-minutes of all jobs on a challenge (every role, `hugin` included)
   are summed. Past 2× the estimate, `assign` requires `--reason` and an angle whose normalised text differs from every
   failed angle on the challenge, and it no longer resets `timebox_until`; the overrun is shown in `next`. `next` ranks
   assignments by `points / max(estimate − minutes spent, 10)`, halved once spent time exceeds the estimate, so a sink
@@ -266,7 +266,7 @@ the "solved without an assigned job" metric.
 - **Total live agents.** Besides the cap of 2, a challenge never has more than 5 live jobs of any role (capped jobs,
   probes, helpers, critic together); an `assign` past 5 fails like a cap refusal.
 - **What the cap counts.** All running jobs on the challenge's linked set count toward the limit of 2 — specialist,
-  `daybreak`/`quick` and `swarm` jobs alike; `helper` and `probe` jobs do not, nor does one live
+  `hugin`/`quick` and `swarm` jobs alike; `helper` and `probe` jobs do not, nor does one live
   `independent-critic` job per challenge (a critic is most useful exactly when the cap is full; a second critic
   counts). In a two-operator contest, a peer claim on the
   challenge with `since` within the last 45 minutes counts as one more job, so the two operators together stay near
@@ -278,32 +278,32 @@ the "solved without an assigned job" metric.
   `codex intake … --helper-of RUN`), which records `run_links(kind='helper')` at creation and is exempt from the
   active-contest refusal and the unlinked count. `assign HELPER_RUN --role helper --parent-run RUN` records `run_links(run_id, parent_run_id, kind)`;
   helpers are outside the cap, at most 2 per parent, shown in `next`.
-- **Quick path.** `metis contest quick RUN` = `assign RUN --role daybreak --label daybreak --angle quick`, so it
+- **Quick path.** `metis contest quick RUN` = `assign RUN --role hugin --label hugin --angle quick`, so it
   prints the same brief with cards; its deadline is 15 minutes; each attributed gate event moves it to 15 minutes after
   that event, never beyond 30 minutes from the job's start, so only silence or the cap ends it; then the job times out and `next` shows "delegate" for
   that challenge as a top action; ended by `tick()` when the run reaches `SOLVED_ANY` (C1). **At most one
-  `daybreak` job runs per operator at a time**: a second `quick` or `--role daybreak` fails and names the running
+  `hugin` job runs per operator at a time**: a second `quick` or `--role hugin` fails and names the running
   one, so `quick` cannot be sprayed over every challenge. After a `quick` job on a challenge has timed out, a second
-  `quick` there is refused until a non-`daybreak` job with contact or a report has run on it (or `--reason`, recorded), so `quick` cannot be
-  chained into orchestrator self-solving; `quick RUN --replace ATT` ends the running `daybreak`
-  job and starts the new one (recorded). A `correct` or `already_solved` submit on the run ends its `daybreak` job
+  `quick` there is refused until a non-`hugin` job with contact or a report has run on it (or `--reason`, recorded), so `quick` cannot be
+  chained into orchestrator self-solving; `quick RUN --replace ATT` ends the running `hugin`
+  job and starts the new one (recorded). A `correct` or `already_solved` submit on the run ends its `hugin` job
   immediately (submit calls `tick()` for that run), so the slot is free for the next easy problem.
-- **Daybreak time.** Per challenge, `next` adds the minutes of `daybreak` jobs, of unattributed gate-miss
+- **HUGIN time.** Per challenge, `next` adds the minutes of `hugin` jobs, of unattributed gate-miss
   streaks (consecutive misses on the run less than 15 minutes apart), and of **silent specialist attempts** — a
-  non-`daybreak` attempt with attributed material events but no `inbox` read, no finding and no report when it ends.
-  That is the observable trace of Daybreak borrowing a specialist attempt for its own work (it cannot be detected
+  non-`hugin` attempt with attributed material events but no `inbox` read, no finding and no report when it ends.
+  That is the observable trace of HUGIN borrowing a specialist attempt for its own work (it cannot be detected
   from the caller, since METIS cannot authenticate callers). **Handoff hook (phase 2, user-approved install):** a minimal Claude Code `PreToolUse` hook on the Agent tool
   (`Agent`/`Task`) extracts only the `METIS-ATTEMPT:` value from the prompt and records `(attempt, handed_at)` in
   `attempt_handoffs`; it stores no prompt text, never blocks, and fails open. An attempt with attributed material
-  events that was **never handed to an agent** (and is not `daybreak`, `helper`, `probe` or `swarm`) is counted as
-  Daybreak time and shown in `next` — this closes the "borrowed specialist attempt" path that the completion ritual
+  events that was **never handed to an agent** (and is not `hugin`, `helper`, `probe` or `swarm`) is counted as
+  HUGIN time and shown in `next` — this closes the "borrowed specialist attempt" path that the completion ritual
   would otherwise hide. **What the hook can and cannot prove.** A
   prompt containing the marker proves only that the attempt was *given* to an agent, not that the agent did the work
-  (Daybreak could hand the marker to a no-op agent and keep using the attempt). Proof needs the host to say *who*
+  (HUGIN could hand the marker to a no-op agent and keep using the attempt). Proof needs the host to say *who*
   runs each command. Where Claude Code passes the calling agent's identity to hooks, a second `PreToolUse` hook on
   Bash records it for `metis` commands carrying `--attempt`: the attempt is bound to the first agent identity that uses
   it, and a later use from another identity (including the main session) is recorded as `attempt_shared` and counted
-  as Daybreak time. `contest preflight` checks which of the two capabilities the host offers. `active: true` is
+  as HUGIN time. `contest preflight` checks which of the two capabilities the host offers. `active: true` is
   refused unless the handoff hook is installed or a waiver reason is recorded; without caller identity, `results` and
   the hygiene line state "delegation not provable on this host" — a declared limit of METIS, not a solved problem. As a best-effort extra signal, METIS records the parent
   process ID and a hash of any agent-identifying environment variables (never their values) at an attempt's first
@@ -325,9 +325,9 @@ the "solved without an assigned job" metric.
   window.
 - **Record.** Each check writes `gate_events(run_id, verb, attempt_id, outcome, created)`, `outcome` =
   `attributed | miss | blocked | bypass`; an attributed event also updates `agent_jobs.last_contact`.
-- **Block outside an assignment window.** If no non-`daybreak` job **with contact** (`last_contact` set, or a report)
-  on the run (for a helper run: on its parent run) is running or ended in the last 30 minutes, a material verb without `--attempt` is refused with the exact `assign`/`quick` command. A `daybreak`
-  (`quick`) job never opens the window: Daybreak's own material work must carry its own `--attempt`. So a throwaway
+- **Block outside an assignment window.** If no non-`hugin` job **with contact** (`last_contact` set, or a report)
+  on the run (for a helper run: on its parent run) is running or ended in the last 30 minutes, a material verb without `--attempt` is refused with the exact `assign`/`quick` command. A `hugin`
+  (`quick`) job never opens the window: HUGIN's own material work must carry its own `--attempt`. So a throwaway
   `quick` opens nothing, and a specialist `assign` that no agent ever uses (no contact) opens nothing either; a used
   specialist job lifts the block only for that job's deadline plus 30
   minutes.
@@ -345,7 +345,7 @@ the "solved without an assigned job" metric.
 - **Storage.** `contest_findings` (`id INTEGER PRIMARY KEY AUTOINCREMENT`, contest, challenge, run, attempt
   (nullable), operator, origin `local|external`, kind, text, quote_ref, quote_digest, quoted, late, created).
 - **`metis finding add RUN [--attempt ATT] --kind structure|negative|decoy|environment --text TEXT
-  [--quote PATH:LINE]`.** Without `--attempt` the finding is an operator-level finding labelled `daybreak`. Text is
+  [--quote PATH:LINE]`.** Without `--attempt` the finding is an operator-level finding labelled `hugin`. Text is
   **redacted** narrowly, so structure survives: tokens `PREFIX{…}` (at most 64 characters inside the braces, closing
   brace optional) are replaced by `⟦redacted⟧` when `PREFIX` is the contest rule key `flag_format` (new in
   `RULE_KEYS`, set from the statement's stated format), a prefix of a flag already solved in the contest, or one of
@@ -360,7 +360,7 @@ the "solved without an assigned job" metric.
   framing below. A peer's quote cannot be resolved on this machine, so imported findings are labelled
   `peer-quoted (not checked here)` and their quote text is not shown. Candidates stay in the answer vault, never in findings.
 - **Delivery.** `assign` prints the snapshot. `metis agent inbox RUN --attempt ATT` prints findings newer than the
-  attempt's cursor and records `(attempt, cursor, read_at)`; without `--attempt` Daybreak sees all. Output is a quoted
+  attempt's cursor and records `(attempt, cursor, read_at)`; without `--attempt` HUGIN sees all. Output is a quoted
   data block with author, origin and `derived_from: challenge`, quoted first.
 - **Untrusted framing.** Every stored free text that METIS prints — findings, angles (running, failed, refused and
   peer), claims, reasons, report summaries in handoffs — is printed inside a quoted block with control characters
@@ -410,7 +410,7 @@ findings (C4); "contest not active — enforcement off" when the board has rows 
 action until it is set or the operator confirms practice use with `{"active": false}` explicitly); in a contest that
 declares two operators, sharing not configured or a peer file older than 10
 minutes; stop
-suggestions (team solves, deadlines passed, Daybreak over 2× estimate, jobs with no contact for 25 minutes); runs with 5 new gate misses or a first-touch
+suggestions (team solves, deadlines passed, HUGIN over 2× estimate, jobs with no contact for 25 minutes); runs with 5 new gate misses or a first-touch
 block; attempts with a `pending` `agent_candidates` row (`agent_scheduler.py:1098`; reports never carry candidates) that has not
 been submitted; assignments by expected points per minute (one slot reserved when capacity is idle); escalations.
 Commands contain only tokens matching `^[A-Za-z0-9_:.-]+$`; a challenge ID that does not match is replaced by its
@@ -477,7 +477,7 @@ appear from phase 2, findings from phase 3.
   discriminating check** ("if X is not true, this is not the same problem"), taken from the card's `見分け方` or the
   write-up's `適用条件`; when the source has none, the probe's first step is to write one itself before running
   anything (so the check never comes from the model that proposed the match). They go to probes (below) and to
-  Daybreak's `next`; a main solver's brief carries only probe results, not unprobed matches.
+  HUGIN's `next`; a main solver's brief carries only probe results, not unprobed matches.
 - **Storage.** `similarity_matches(run_id, ref, source_kind, score, matched_features, created)` and
   `probe_results(attempt_id, ref, outcome, finding_id, created)`; `PROFILES` gains `probe`, and C2's cap rule lists
   probes with helpers as outside the cap.
@@ -488,7 +488,7 @@ appear from phase 2, findings from phase 3.
   - Bounds: at most 3 live probes per challenge, outside the 2-job cap (they are bounded hypotheses, not open-ended
     solvers); 10-minute non-extendable deadline; one match per probe; probes of the same match are refused.
   - Output: a `structure` or `negative` finding (`"match ref:<key> confirmed/refuted: <check result>"`) and, if the
-    adapted script produced a flag-shaped value, a candidate for Daybreak to verify as usual. The probe's verdict on
+    adapted script produced a flag-shaped value, a candidate for HUGIN to verify as usual. The probe's verdict on
     its match is recorded (C5), which also calibrates C8.
   - Main solvers see only the probe results in `inbox` and their brief, never the raw similarity suggestion, so a
     wrong match costs one bounded probe instead of steering the main line.
@@ -513,7 +513,7 @@ appear from phase 2, findings from phase 3.
   inferring.
 - **`metis contest retro ID [--checkpoint]`** builds `retro.json` and a Markdown report from core data only: the
   metrics table against targets; knowledge use (cards offered, verdicts, `none matched`, C8 matches and their
-  verdicts); delegation (jobs per challenge, Daybreak time, silent specialist attempts, reaps, refused angles,
+  verdicts); delegation (jobs per challenge, HUGIN time, silent specialist attempts, reaps, refused angles,
   unassigned solves); board truth (team solves, `already_solved`, drift repairs); findings (written, read by others,
   delivery times, peer import); gate events and bypasses; and an evaluation of every Deferred trigger. Text fields are
   rendered under the framing rule; flags and credentials never appear.
@@ -563,7 +563,7 @@ curation ride with C9.
 |---|---|---|
 | 1 | C1 + C6 (board level) + the `active`, `operators` and `ends` configure keys (in phase 1, `active` has no hook precondition; the
   precondition starts with phase 2), `contest new --ends`, and the `last_next_at` column | Catalog rows get formula estimates (`auto`) capped by `budget_share`, hidden solve counts set `solves_known = 0` and use factor 1.0, an operator estimate survives refresh; `null` and missing solve counts are unknown; `unsolve` is not undone by the next `sync`/refresh; a row marked `team` moves to `self` when `sync` repairs an own `SOLVED` run; `sync` never links a helper or superseded run (the fixture inserts `run_links` rows directly); during an active contest an unlinked `web open` is refused without `--unlinked --reason`; `active: true` without `operators` or `ends` is refused; `{"active": false}` after a `web submit`, and `operators: 1` with a multi-member platform team, become a recorded top action; `solved_source` is set for own, `already_solved` and imported solves; a legacy solved row without verification migrates to `solved_by = unknown`; the "contest not active" banner persists after an acknowledgement while `active` is `false`; a candidate becomes `submitted_correct`/`submitted_incorrect`/`submitted_elsewhere` from the matching submit digest; `contest new --ends` sets `ctf_contests.ends` and `budget_share` applies; with board rows and `active` unset, `next`'s first action is "contest not active"; a skipped-POST submit returns `already_solved`, `posted: false`, exit 0;  a pre-check on a budget-`EXHAUSTED` run writes only the board row; own `correct`; `already_solved` (`VERIFYING → SOLVED_ELSEWHERE`); pre-check skip (`PLANNING → SOLVED_ELSEWHERE`, no POST); CTFd fixture with `solved_by_me` and rCTF `users/me` fixture; an SQLite writer lock held for 8 s during submit (submit waits and succeeds; fails today with the 5 s default); a simulated failure of the second commit after POST repaired by `sync` for each verdict (`correct` → `SOLVED`/board `self`; `already_solved` → `SOLVED_ELSEWHERE`/`team`; each of `incorrect`, `unknown`, `ratelimited`, `partial`, `paused`, `authentication_required`, `not_sent` → `PLANNING`, so a later submit can reserve); a submit on a board row already `solved` is refused without a POST; `test_derived_retention.py` unchanged; `release`, claim-lease expiry, swarm release and `enforce_timebox` leave a solved row solved; `next` output matches the token grammar |
-| 2 | C2 + C5 + C3 (and C1's `assign` rules: state moves, timebox reset, `extend`) + handoff hook | `assign` on a `solved` row is refused and on a `blocked` row moves it to `investigating`; the handoff hook records only the attempt ID from an Agent prompt; an attributed specialist attempt never handed off counts as Daybreak time; `active: true` without the hook or a waiver is refused; a sixth live job of any role on a challenge is refused; past 2× the estimate in cumulative agent-minutes, `assign` needs `--reason` and a new angle and does not reset the timebox, and `next` lowers the challenge's rank; `assign` refuses a challenge the platform pre-check shows solved; `assign` output starts with the marker and contains cards (the fixture opens an `unlisted` run through `web open --contest --challenge` and checks it becomes `competition`); `assign --self` claims only a Daybreak-created, contact-free, unclaimed same-role job and otherwise creates its own; an ended or other-run `--attempt` is `blocked`; a swarm worker's prompt carries the marker and keeps the swarm rules; every `ctf-*` definition contains the self-assignment rule; a third `assign` reaps a 25-minute-silent job or fails listing angles and records the refused angle; `--replace` frees a slot; `complete` with `not_helpful` and no reason is rejected; a job ending without verdicts writes `no_verdict` for each offered ref; a material verb on a run outside its assignment window is blocked; inside it, it runs and writes a `miss`; a second concurrent `daybreak` job is refused; a `quick` job with no activity times out after 15 minutes and `next` then shows "delegate", while one with attributed activity runs up to 30; `agent retry` on an `assign`-wave job is refused; a second `quick` on a challenge after a timed-out one is refused until a non-`daybreak` job ran there; `web open --helper-of` creates a linked helper run during an active contest; a material verb on a busy run fails after 30 s naming the holder; a swarm worker's session and job deadline are capped by the challenge's timebox; an attempt used only for material verbs, with no inbox read, finding or report, is counted as Daybreak time when it ends; the `assign` prompt contains the "do not run `assign`" line; two parallel `assign` calls at the cap cannot both start a job; `extend` is not called for `provider_halted` runs |
+| 2 | C2 + C5 + C3 (and C1's `assign` rules: state moves, timebox reset, `extend`) + handoff hook | `assign` on a `solved` row is refused and on a `blocked` row moves it to `investigating`; the handoff hook records only the attempt ID from an Agent prompt; an attributed specialist attempt never handed off counts as HUGIN time; `active: true` without the hook or a waiver is refused; a sixth live job of any role on a challenge is refused; past 2× the estimate in cumulative agent-minutes, `assign` needs `--reason` and a new angle and does not reset the timebox, and `next` lowers the challenge's rank; `assign` refuses a challenge the platform pre-check shows solved; `assign` output starts with the marker and contains cards (the fixture opens an `unlisted` run through `web open --contest --challenge` and checks it becomes `competition`); `assign --self` claims only a HUGIN-created, contact-free, unclaimed same-role job and otherwise creates its own; an ended or other-run `--attempt` is `blocked`; a swarm worker's prompt carries the marker and keeps the swarm rules; every `ctf-*` definition contains the self-assignment rule; a third `assign` reaps a 25-minute-silent job or fails listing angles and records the refused angle; `--replace` frees a slot; `complete` with `not_helpful` and no reason is rejected; a job ending without verdicts writes `no_verdict` for each offered ref; a material verb on a run outside its assignment window is blocked; inside it, it runs and writes a `miss`; a second concurrent `hugin` job is refused; a `quick` job with no activity times out after 15 minutes and `next` then shows "delegate", while one with attributed activity runs up to 30; `agent retry` on an `assign`-wave job is refused; a second `quick` on a challenge after a timed-out one is refused until a non-`hugin` job ran there; `web open --helper-of` creates a linked helper run during an active contest; a material verb on a busy run fails after 30 s naming the holder; a swarm worker's session and job deadline are capped by the challenge's timebox; an attempt used only for material verbs, with no inbox read, finding or report, is counted as HUGIN time when it ends; the `assign` prompt contains the "do not run `assign`" line; two parallel `assign` calls at the cap cannot both start a job; `extend` is not called for `provider_halted` runs |
 | 3 | C4 + C7 | Two jobs see each other's quoted structure finding through `inbox`, read recorded; `exhausted: true` without a finding is rejected; an unquoted structure finding is not `quoted`; `flag{…}` and known-prefix tokens are redacted while hex constants and `word{` text without a known prefix survive; a timed-out attempt's late `finding add` is accepted; a peer finding reaches a running attempt's `unread_findings` without `next` being run; a peer file's finding and angle appear in `next` and the next `assign` as external; attempt-bearing commands print `unread_findings`; a `complete` whose cursor does not cover a finding written one minute earlier is refused and prints it, and the following `complete` succeeds; a submitted candidate disappears from `next`; a `complete` without a structure or negative finding is rejected, with or without a candidate; a peer claim stops counting once the peer file is 15 minutes old or the peer's job ended; claims in the share file come from running jobs without any `claim` command; an `assign` without contact opens no assignment window and does not count as delegation; peer findings appear in `inbox` and `unread_findings`; a recent peer claim counts toward the cap; an undeclared or oversized file in the share folder is ignored; stored free text is printed framed with newlines stripped; no number of findings changes the cap or reap outcome; `assign` prints the peer banner when the peer file is stale |
 | 3b | C8 features, index, matching and probes; C9 (with `retro_actions`, `board_events`) `contest retro` report and the `metis-retro` skill | Leave-one-out top-3 recall is reported; a probe receives one match with its check, ends within 10 minutes and writes a confirmed/refuted finding; a fourth live probe or a duplicate probe of the same match is refused; a main solver's brief shows probe results but not unprobed matches; `retro` on a fixture contest reproduces every metric and Deferred trigger; a write-up of the run's own problem or of the active contest is never matched; a reviewer report without falsification attempts invalidates its round; `active` is refused while an accepted high action is open and unwaived; checkpoint mode adds at most one top action to `next` |
 | 4 | Rehearsal | Measure misses and false positives, verdict rates, reaps, refused angles, delivery times, solves without an assigned job; decide `block` and deferred items |
@@ -573,7 +573,7 @@ curation ride with C9.
 | Item | Trigger (computable from core data) |
 |---|---|
 | `block` for all misses | False-positive misses < 10% of misses |
-| Blocking Claude Code hook (deny prompts without a marker) | Handed-off share of attributed attempts < 90%, or Daybreak time > 30% of solve minutes |
+| Blocking Claude Code hook (deny prompts without a marker) | Handed-off share of attributed attempts < 90%, or HUGIN time > 30% of solve minutes |
 | Hardening deny rules for direct store reads | A solved challenge whose run has no attributed material action |
 | Automatic re-query on stall | `not_helpful`/`none matched` on solves where curation later finds an applicable card |
 | Third concurrent job with a finding as reason | Refused angles later matching the solving angle |
@@ -586,8 +586,8 @@ curation ride with C9.
 | Metric | Target after phase 3 |
 |---|---|
 | `gate_events` attributed / (attributed + miss + blocked) on board-linked runs | ≥ 90% |
-| Solved challenges whose run had a non-`daybreak` job with contact or a report | ≥ 90% |
-| Silent specialist attempts (material events but no inbox read, finding or report) | reported; counted as Daybreak time |
+| Solved challenges whose run had a non-`hugin` job with contact or a report | ≥ 90% |
+| Silent specialist attempts (material events but no inbox read, finding or report) | reported; counted as HUGIN time |
 | Attributed specialist attempts that were handed to an agent (with the handoff hook) | ≥ 90% |
 | Attributed specialist attempts used only by the agent they were handed to (when the host provides caller identity) | ≥ 90% |
 | Live agents per challenge of any role, including probes, helpers and critic | ≤ 5 at any time |
@@ -599,7 +599,7 @@ curation ride with C9.
 
 ## Consequences
 
-- Daybreak's routine: `next` → paste `assign` output (or `quick`) → `next`. Easy problems cost one `quick` call.
+- HUGIN's routine: `next` → paste `assign` output (or `quick`) → `next`. Easy problems cost one `quick` call.
 - A hand-written `ctf-*` brief self-assigns; a never-assigned run cannot export material; other bypasses are counted.
 - Additive schema: `solved_by`, `estimate_source`, `SOLVED_ELSEWHERE`, `SOLVED_ANY`, `agent_jobs.angle`,
   `agent_jobs.last_contact`, `agent_jobs.claimed_at`, `agent_jobs.completion_refusals`,

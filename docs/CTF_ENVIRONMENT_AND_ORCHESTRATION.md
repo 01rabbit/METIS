@@ -20,10 +20,10 @@
 
 確定方針は次のとおり。
 
-1. Codexなど現在使用中のAI CLIが推論ホストとなる。Daybreakは全体責任を持つオーケストレーターの役割名であり、別の必須サービスではない。
+1. Codexなど現在使用中のAI CLIが推論ホストとなる。HUGINは全体責任を持つオーケストレーターの役割名であり、別の必須サービスではない。
 2. 問題をカテゴリと証拠から専門家へ振り分け、独立した有用な調査がある場合だけサブエージェントを使う。単純な一手のためには増員しない。
 3. 原則2〜4件の異なる担当を1波として扱う。最小の十分なモデル、最小の文脈、有限のターンを使い、必要なら既存担当を再利用する。
-4. 公式送信、認証、許可範囲、実行状態、予算、最終判定はDaybreakが管理する。専門家は解答候補を提案できるが、独立送信はしない。
+4. 公式送信、認証、許可範囲、実行状態、予算、最終判定はHUGINが管理する。専門家は解答候補を提案できるが、独立送信はしない。
 5. 取得ページ・配布物・ツール出力・過去知識は非信頼データとして扱う。配布プログラムをホストで実行しない。
 6. 公式判定または事前に用意されたローカル検証器だけを正解の根拠にする。HTTP 200、候補の形式一致、複数AIの同意は証明にならない。
 7. 途中報告・通常の可逆操作・担当の完了を確認待ちにしない。許可・認証・問題選択など、本当に不足している入力だけをまとめて確認する。
@@ -56,7 +56,7 @@
 - `model_policy`、`context_policy`、`may_submit`、`max_turns` は計画の宣言であり、実行ホストの権限や予算を強制しない。
 - `AgentLedger.record_report` は本文の簡易機密検査、同runのイベント番号の存在、担当所属、次アクションの正規化文字列ハッシュを検査する。証拠の内容が仮説を支持するか、意味的に同じ行動か、までは判定しない。
 - `synthesize` は報告を集めるが、実行ジョブの停止や再起動はしない。`submission.allowed` は既にsolvedの場合だけtrueであり、未解決候補の送信許可APIではない。
-- `start_another_wave` は「全報告あり、supportedなし」という単純な値。新仮説の有無・既存supportedの反証・残予算はDaybreak側で判断する。
+- `start_another_wave` は「全報告あり、supportedなし」という単純な値。新仮説の有無・既存supportedの反証・残予算はHUGIN側で判断する。
 - `CodexSession` の操作予約は逐次利用を前提にしている。共有runを複数担当が同時に更新して安全とは仮定しない。
 - `RunBudget` に並列数・モデルtoken・費用の契約はあるが、nativeの`CodexSession`が現在管理する中心はaction数とwall time。既存standaloneの`BudgetTracker`と混同しない。
 
@@ -92,7 +92,7 @@ uv未導入時はプロジェクト内bootstrapへ `uv==0.13.5` を導入する�
 | 任意OS補助 | `gdb`、`tshark`、`exiftool` | 未導入でも標準準備完了を妨げない。必要性・安全な利用方法が判明した時だけ導入 |
 | 静的逆コンパイル | Ghidra 12.1.4 と pyghidra-mcp 0.3.0（`scripts/setup.py` が既定で導入、`--no-ghidra` で省略） | 配布物と Gradle は SHA-256 を固定して照合する。ホスト上で静的に解析するだけで、問題のプログラムは実行しない。未導入でも準備完了を妨げない。状態は `metis doctor` の `ghidra` に出る |
 | サンドボックスの解析ツール | sleuthkit、unsquashfs、qemu-img、volatility3、foremost、tcpdump、upx、jadx、pycdc、pyinstxtractor、ilspycmd、pwndbg、GEF、ROPgadget、checksec、one_gadget、seccomp-tools、John the Ripper（jumbo 版）、RsaCtfTool、PARI/GP、fpylll、gmpy2、zsteg、stegseek、pngcheck、zbarimg、tesseract、ffmpeg、sox、multimon-ng、hayabusa、oletools、yara、Z3、pwntools、Pillow、requests | `sandbox/Dockerfile` で導入し、`metis sandbox run --mode script` の中だけで使う（ネットワークなし）。Debian 以外のものは `sandbox/requirements-tools.txt`（pip のハッシュ固定）と `sandbox/fetch-tools.sh`（SHA-256/512 とコミット ID）で照合し、不一致ならビルドを止める。hashcat は標準の 512MB では OpenCL のカーネル生成で落ちるため、ホスト側だけに置く。導入済みかは `metis doctor` の `sandbox.capabilities` に出る |
-| ホストのツール | nmap、ffuf、sqlmap、coap-client、mosquitto、tshark、tcpdump、hashcat（GPU）、jwt_tool。macOS では GUI の Tunnelblick（OpenVPN 2.6）、Wireshark、Burp Suite、Audacity、Sonic Visualiser、SageMath と、オフライン版 CyberChef | `scripts/setup.py --host-tools`（`--all` に含む）。macOS は Homebrew で導入し、Linux は apt のコマンドを表示するだけ。jwt_tool は固定コミット、CyberChef は SHA-256 を固定して取得する。GUI ツールは人が使うもので、エージェントは CLI を使う。ネットワークツールは `metis remote grant` 済みの接続先にだけ、Daybreak が使う。状態は `metis doctor` の `host_network_tools` に出る |
+| ホストのツール | nmap、ffuf、sqlmap、coap-client、mosquitto、tshark、tcpdump、hashcat（GPU）、jwt_tool。macOS では GUI の Tunnelblick（OpenVPN 2.6）、Wireshark、Burp Suite、Audacity、Sonic Visualiser、SageMath と、オフライン版 CyberChef | `scripts/setup.py --host-tools`（`--all` に含む）。macOS は Homebrew で導入し、Linux は apt のコマンドを表示するだけ。jwt_tool は固定コミット、CyberChef は SHA-256 を固定して取得する。GUI ツールは人が使うもので、エージェントは CLI を使う。ネットワークツールは `metis remote grant` 済みの接続先にだけ、HUGIN が使う。状態は `metis doctor` の `host_network_tools` に出る |
 | 将来の追加 | サンドボックス内の SageMath、専用ブラウザ等 | サンドボックスに Sage を入れるには別イメージの扱いが必要なため未導入。サンドボックスでは PARI/GP と fpylll で代替し、Sage 本体はホストの cask を人が使う |
 | hostile動的実行 | 現在は提供しない | 別途強制隔離された環境が必要。既存fixture Docker runnerを流用して可能と主張しない |
 
@@ -125,7 +125,7 @@ proxyの宛先DNSまでローカルで検証できたとは主張しない。`--
 
 ```mermaid
 flowchart TD
-    U[ユーザーの許可と問題入力] --> D[Daybreak: scope/state/budget]
+    U[ユーザーの許可と問題入力] --> D[HUGIN: scope/state/budget]
     D --> A[取得・private snapshot・triage]
     A --> P{独立した調査があるか}
     P -->|なし| S[同じAIで逐次解析]
@@ -145,7 +145,7 @@ flowchart TD
 
 | 役割 | 所有するもの | 所有しないもの |
 | --- | --- | --- |
-| Daybreak | intake、run、contest、scope、予算、優先順位、担当管理、候補の集約、公式送信、最終説明 | 外部サービスにない判定を捏造する権限 |
+| HUGIN | intake、run、contest、scope、予算、優先順位、担当管理、候補の集約、公式送信、最終説明 | 外部サービスにない判定を捏造する権限 |
 | カテゴリ専門家 | 限定briefの仮説、登録証拠の解析、反証条件、次の識別テスト | 認証情報、公式送信、scope拡張、予算増額 |
 | 配布物担当 | file magic、サイズ、構造、利用可能parser、解析windowの提案 | 全配布物の無制限展開・実行 |
 | 独立批評担当 | 仮説の矛盾、誤認の可能性、公式確認に必要な条件 | 同じ探索の複製、独立した解答送信 |
@@ -153,7 +153,7 @@ flowchart TD
 
 カテゴリ専門家は役割プロファイルであり、6個の独立モデルを常時起動する意味ではない。
 同じAIが単純問題の専門家を兼任できる。複合問題は証拠に応じ最大2カテゴリから開始し、必要なら担当を入れ替える。
-専門家による再委譲は標準では無効とし、Daybreakが全体のslotと予算を予約して明示した場合だけ許可する（要実装）。
+専門家による再委譲は標準では無効とし、HUGINが全体のslotと予算を予約して明示した場合だけ許可する（要実装）。
 
 ### 4.1 カテゴリごとの仕事と完了条件
 
@@ -185,7 +185,7 @@ OSINTやstegなどの追加ラベルは将来のサブプロファイルとす�
 - 仮説と既に否定した手順、1つの識別可能な次アクション。
 - 利用可能なtools、残時間、max turns、出力上限、禁止事項、提出権限なし。
 
-全会話、全配布物、他runの秘密情報を複製しない。必要な証拠が足りない場合は不足参照を返し、Daybreakが最小追加を渡す。
+全会話、全配布物、他runの秘密情報を複製しない。必要な証拠が足りない場合は不足参照を返し、HUGINが最小追加を渡す。
 
 ### 5.2 実行上限（要実装）
 
@@ -198,7 +198,7 @@ nativeの既定値は経路で異なる。`codex start`は40 actions/1200秒、l
 これを一律のRunBudgetへ無条件変換せず、現在contextの残量を使う。
 AIホストがtoken/cost使用量を報告しない場合は `unknown` とし、測定済み費用を捏造しない。
 CodexCLI driverでは、provider呼出直前にrun固定のmodel-turn予算（既定24）を原子的に予約する。
-失敗・timeout・retryでも予約は消費する。BridgeHostからDaybreakが直接呼ぶsubagentにはこの予約を
+失敗・timeout・retryでも予約は消費する。BridgeHostからHUGINが直接呼ぶsubagentにはこの予約を
 強制できない。token/costの上限は利用量を事前予約できないため未実装で、usage不明時は`unknown`とする。
 外部有料providerを自動有効化しない。
 
@@ -208,10 +208,10 @@ CodexCLI driverでは、provider呼出直前にrun固定のmodel-turn予算（�
 2. **正規run**: `web open` または `codex intake`。問題ごとに1つのrunを保ち、artifactはそのrunに関連付ける。
 3. **分類**: manifestカテゴリを読み、magic/内容の証拠と照合する。現在triageのキーワード推定は補助であり、宣言カテゴリを自動で正しいとみなさない。
 4. **事前計画**: `metis plan RUN_ID`。現在実装ではwaveが全担当を作るため、有用な並列調査がない場合の扱いは下記の移行仕様を使う。
-5. **調査**: 各担当を異なる証拠・仮説へ割り当てる。shared runのtool actionはDaybreakが逐次実行し、担当へ必要な観測だけを返す。
+5. **調査**: 各担当を異なる証拠・仮説へ割り当てる。shared runのtool actionはHUGINが逐次実行し、担当へ必要な観測だけを返す。
 6. **報告**: 既存イベント参照付きcompact reportを台帳へ保存。見つからない番号を作らず、同じrunの観測を確認する。
 7. **統合**: 同一waveの担当を回収し、矛盾・重複・未支持候補を排除して、最も価値のある次の識別テストを選ぶ。
-8. **提出**: 有力候補をDaybreakが非公開経路で取得し、公式検証器へ一元送信する。無関係な別問題の完了を待つ必要はない。
+8. **提出**: 有力候補をHUGINが非公開経路で取得し、公式検証器へ一元送信する。無関係な別問題の完了を待つ必要はない。
 9. **修正**: incorrectならフィードバック後の仮説修正を記録し、異なる手順へ進む。unknownは不正解とも正解ともみなさない。
 10. **終了**: verified、予算切れ、cancel、外部blockerを区別する。不要担当を停止し、抽象知識と次回再開に必要な状態だけを保存する。
 
@@ -241,19 +241,19 @@ CodexCLI driverでは、provider呼出直前にrun固定のmodel-turn予算（�
 REPORT_JSONは機密を含まないprivate一時ファイルまたはstdinとし、台帳へ候補や認証を追加しない。
 既存CLIではreportのstdin上限はコード側でも確認すること。
 
-候補そのものは報告JSONに入れず、実行ホストの非公開・短命の受渡し経路でDaybreakだけへ渡す。
+候補そのものは報告JSONに入れず、実行ホストの非公開・短命の受渡し経路でHUGINだけへ渡す。
 既存CLIは公式提出をstdinから読む。実装時にshell履歴・プロセス引数・標準ログへ候補を出さない。
-非公開候補チャネルを提供できないホストでは、Daybreakが参照された変換を再実行して候補を得る。
+非公開候補チャネルを提供できないホストでは、HUGINが参照された変換を再実行して候補を得る。
 
 ### 6.2 次waveと逐次モードの移行仕様（要実装）
 
 現在の台帳は未提出報告があるとcompleteにならないため、担当をspawnしないだけで済ませない。
 まず計画段階に `execution_mode = sequential | delegated` と、選択されたassignment集合を追加する。
-逐次ではDaybreakが必要な役割を兼任し、不要担当は計画段階で除外する。
+逐次ではHUGINが必要な役割を兼任し、不要担当は計画段階で除外する。
 既存waveを読む場合は旧仕様の全担当を必須とし、schema migrationで勝手にcompleteへ変えない。
 
 開始後に担当が失敗・不要化した場合は `failed/cancelled/timed_out` を実行状態として記録し、正常報告を偽造しない。
-代替担当への再割当、Daybreakによる明示引継ぎ、wave中断のいずれかで解決する。
+代替担当への再割当、HUGINによる明示引継ぎ、wave中断のいずれかで解決する。
 `complete`と`ready_for_synthesis`を区別し、未解決の必須報告があるwaveから新waveを無条件起動しない。
 
 新wave条件は、未解決の異なる仮説、残予算、直前の統合結果、既存アクションとの差分があること。
@@ -261,7 +261,7 @@ supportedがある場合でも反証で修正が必要なら新waveを許容し�
 
 ## 7. 公式判定と失敗・再開
 
-| 結果 | Daybreakの動作 |
+| 結果 | HUGINの動作 |
 | --- | --- |
 | CTFd correct | 正規JSONの成功とstatusを確認しverified。候補を知識へコピーしない |
 | ksnctf correct | 同originの`/api/submit`、HTTP 200、JSON content-type、boolean `result: true`。redirectを追わない |
@@ -328,7 +328,7 @@ triageのsuggestedカテゴリを採用する際は、その根拠と採用結�
 すべて有限timeoutを持ち、未対応capabilityは明示的に返す。
 
 Codexのサブエージェント機能は呼出し元ホストのAPIであり、Python CLIが自動で呼べると仮定しない。
-接続方法がない環境ではDaybreakがplanを読みホストtoolsを呼ぶbridgeとして動作し、fake executorでロジックをテストする。
+接続方法がない環境ではHUGINがplanを読みホストtoolsを呼ぶbridgeとして動作し、fake executorでロジックをテストする。
 Claude/Gemini等にはcapabilityに応じた逐次fallbackを用意し、非対応のCodexフラグを渡さない。
 任意のOpenAI providerをこのadapterの必須fallbackにしない。
 
@@ -351,7 +351,7 @@ DB migrationはschema version、transaction、旧wave/read互換を持つ。
 ### P4: 統合・提出・再開
 
 AgentLedgerの証拠検査は「番号が存在」から「run、artifact、tool結果との対応」へ拡張する。
-完全な意味的真偽の自動判定とは呼ばず、Daybreakによる支持/反証の照合を残す。
+完全な意味的真偽の自動判定とは呼ばず、HUGINによる支持/反証の照合を残す。
 `synthesize`の既存fieldを即座に別の意味へ変えず、新しいdecision fieldとversionを追加する。
 統合完了と提出権限は別に扱い、公式送信は既存WebWorkflowを通す。
 候補の非公開受渡し・破棄、提出lease、cooldown、incorrect後のrevisionをend-to-endで検証する。

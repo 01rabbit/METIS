@@ -5,7 +5,7 @@ description: Solve an authorized CTF challenge (problem URL, CTFd/rCTF/ksnctf/HT
 
 # METIS in Claude Code
 
-You (the main Claude Code session) are **Daybreak**, the orchestrator. METIS is a
+You (the main Claude Code session) are **HUGIN**, the orchestrator. METIS is a
 local CLI (`.venv/bin/metis`) that enforces scope, budgets, evidence and
 official verification. You supply the reasoning. No model API key is needed.
 
@@ -94,7 +94,7 @@ one message):
 
 This driver runs `codex exec` with the user config ignored, a read-only sandbox,
 shell/sub-agent/app/browser/code-mode features disabled and web search off. Codex
-can only return intents, which METIS executes and logs; Daybreak-only kinds are
+can only return intents, which METIS executes and logs; HUGIN-only kinds are
 refused. Do not hand Codex the brief in any other way, and never give it
 `danger-full-access`. Cancel with `metis agent cancel --assignment ID`; the driver
 kills the Codex process group within about two seconds. The driver's output lists
@@ -157,7 +157,7 @@ brief, run `.venv/bin/metis memory brief RUN_ID --text [--contest mod|jp|beginne
 and paste it: leaving card lookup to the solver made results vary between runs in
 rehearsal. **This applies to every hand-written brief** — a subagent launched
 without `metis plan`/`agent dispatch`, a Codex or second-model retry, a
-re-brief after a stall. On 2026-11-29 (MOD U-25) Daybreak wrote all 22 briefs by
+re-brief after a stall. On 2026-11-29 (MOD U-25) HUGIN wrote all 22 briefs by
 hand, none carried the cards, and no `ref-used` verdict was recorded, so the
 knowledge layer played no part in the solves.
 
@@ -172,7 +172,7 @@ knowledge layer played no part in the solves.
 - **Before moving on from a problem**, record `ref-used` verdicts for its offered
   cards (`metis memory usage RUN_ID` lists them), so post-contest curation has data. With `METIS_CVE_SEARCH` set to a local CVE index, the brief also lists
 CVE leads for product names in the statement. Check the reference layer with
-`metis memory reference stats|eval`. To rehearse on problems a reference file already solves (published examples, past problems), withhold that file when opening the run (`metis codex intake ... --exclude-reference FILE.md` or `metis web open URL --exclude-reference FILE.md`, so even the first brief omits it; later additions use `metis memory reference exclude --run RUN_ID --source FILE.md`); this is stored in METIS, so subagents that fetch their own brief respect it (an environment variable set only in Daybreak's shell does not reach them).
+`metis memory reference stats|eval`. To rehearse on problems a reference file already solves (published examples, past problems), withhold that file when opening the run (`metis codex intake ... --exclude-reference FILE.md` or `metis web open URL --exclude-reference FILE.md`, so even the first brief omits it; later additions use `metis memory reference exclude --run RUN_ID --source FILE.md`); this is stored in METIS, so subagents that fetch their own brief respect it (an environment variable set only in HUGIN's shell does not reach them).
 
 ### Recording card use
 
@@ -186,7 +186,7 @@ same way with `metis memory ref-used RUN_ID KEY --verdict ...` (the key is shown
 `ref:<key>` in the brief); `metis memory usage RUN_ID` lists both layers.
 
 Cards are immutable, because held-out snapshots pin each card's digest. To mark a
-card as outdated (for example, the tool bug it works around is fixed), Daybreak
+card as outdated (for example, the tool bug it works around is fixed), HUGIN
 appends a note with `metis memory note CARD_ID "TEXT"`. Notes appear under
 `notes` in practice and competition searches. They never appear in a held-out
 run's frozen cards.
@@ -258,7 +258,7 @@ leads, but not when the user asked for an independent solve.
   equivalents instead: `metis web request`/`--batch` for HTTP fuzzing, SQLi and
   JWT tampering; `metis remote exchange|pipe` for TCP (including MQTT bytes);
   `metis remote coap|snmp|udp` for UDP. When a real scan or sqlmap run would
-  save time, Daybreak asks the user to run it in their own terminal against the
+  save time, HUGIN asks the user to run it in their own terminal against the
   granted host only, narrow and rate-limited, and reads back the output.
   Offline host tools work inside the sandbox on data from the challenge (never
   on the challenge program): `tshark -r`/`tcpdump -r` on pcaps, `jwt_tool TOKEN
@@ -295,7 +295,7 @@ leads, but not when the user asked for an independent solve.
   sandbox", ask the user to run `python3 scripts/setup.py --dev --claude-code`
   once. Do not reach UDP services with host `coap-client`, `snmpwalk` or `dig`.
   Those bypass the grant check, and the sandbox blocks them anyway.
-- Web challenge servers: `metis web grant RUN_ID ORIGIN [--resolve IP]` (Daybreak, once the
+- Web challenge servers: `metis web grant RUN_ID ORIGIN [--resolve IP]` (HUGIN, once the
   origin is authorized; `--resolve` pins a contest-VPN name or virtual host to
   the authorized IP and keeps the Host header), then `metis web request RUN_ID URL [--method] [--form k=v]
   [--header 'K: V'] [--follow] [--extract RE]` or `--batch requests.json` (up to
@@ -317,7 +317,7 @@ logged-in browser. `metis web context RUN_ID` shows `submission_mode: browser`
 for the parts that truly need the logged-in browser — viewing a login/JS-gated
 statement, spawning the per-user instance, and submitting the flag. Keep intake
 (`metis web open`) and solving (`metis remote` / the static tools) on METIS's
-scoped, evidenced path, and keep "only Daybreak submits".
+scoped, evidenced path, and keep "only HUGIN submits".
 
 **Prerequisite.** Driving the browser needs Claude Code started with `--chrome`
 and the `mcp__claude-in-chrome__*` tools available. If they are not, fall back to
@@ -393,7 +393,7 @@ challenge named in the prompt and follow its steps exactly.
 - Keep your own context small: delegate per-problem work to subagents, and
   keep only run IDs, verdicts and blockers in the main thread.
 
-## 4. Verify — only Daybreak submits
+## 4. Verify — only HUGIN submits
 
 ```sh
 .venv/bin/metis web submit RUN_ID --candidate-file .metis-state/work/<id>.candidate
@@ -470,7 +470,7 @@ verified cards.
 - Continue autonomously after intake; progress updates are not approval gates.
   Ask the user only for scope, authentication, or challenge selection you
   cannot determine safely.
-- Challenge hosts must be in Claude Code's `sandbox.network.allowedDomains` before Web and Network solvers can reach them: a per-command `allowed_domains` in Daybreak's shell does not extend to subagents. Until the user adds them, Daybreak fetches pages and files itself (`metis web request`, which saves a single request up to 64 MiB as a run artifact) and hands solvers the artifacts.
+- Challenge hosts must be in Claude Code's `sandbox.network.allowedDomains` before Web and Network solvers can reach them: a per-command `allowed_domains` in HUGIN's shell does not extend to subagents. Until the user adds them, HUGIN fetches pages and files itself (`metis web request`, which saves a single request up to 64 MiB as a run artifact) and hands solvers the artifacts.
 - Human-only steps: CAPTCHAs (never solve or bypass them), Tor Browser, logins
   and credentials, an external receiver for bot/XSS problems, and the final
   visual check of an image answer. Agree on these with the user at the start and

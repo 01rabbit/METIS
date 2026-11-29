@@ -8,7 +8,7 @@ description: Acquire and solve an authorized CTF challenge from a URL or local f
 Codex supplies the reasoning. Use this workflow for an explicitly authorized CTF
 challenge. It needs no separate model API key and no Docker service.
 
-Daybreak is the orchestrator. Make one quick pass over the intake evidence,
+HUGIN is the orchestrator. Make one quick pass over the intake evidence,
 then inspect the plan before dispatch. Delegate only when there are independent
 lines of investigation and parallel work is likely to reduce wall-clock time
 to a verified result after startup, handoff, and synthesis costs. Use two to
@@ -18,7 +18,7 @@ model and minimal context, avoid duplicate work, and reuse agents for follow-up.
 For self-contained work, use a no-history fork, an available lower-tier model
 override, and a compact brief; inherit full context only when the task cannot be
 understood safely without it. Keep credentials, official submissions, verdict
-handling, run budgets, and final synthesis in Daybreak. Do not delegate solely
+handling, run budgets, and final synthesis in HUGIN. Do not delegate solely
 to increase agent count or to obtain a generic second opinion.
 
 After challenge intake, do not pause for routine confirmations or after each
@@ -30,7 +30,7 @@ After intake, run `.venv/bin/metis plan RUN_ID` (use `--mode sequential` when
 the task is self-contained or likely coordination cost exceeds saved time).
 Check that proposed assignments are genuinely independent before dispatch;
 skip dispatch if they overlap. `execution_mode: sequential`
-(simple problem) means no assignments: cover the listed `daybreak_covers` roles
+(simple problem) means no assignments: cover the listed `hugin_covers` roles
 yourself. `delegated` lists two to four distinct assignments: run
 `metis agent dispatch RUN_ID WAVE_ID`, which starts what the slots allow and
 returns a minimal brief per job (with `attempt_id`). Spawn each brief with no
@@ -242,7 +242,7 @@ same under Codex as under Claude Code:
    never call the site API directly.
 4. Record the verdict the page showed with `metis web attest RUN_ID --verdict
    correct|incorrect --evidence '...' --candidate-file ...`. The same replay,
-   revision and cap rules as `metis web submit` apply; only Daybreak submits.
+   revision and cap rules as `metis web submit` apply; only HUGIN submits.
 
 In tournament mode, link the web run ID to its contest challenge. The contest
 board records `solved` only when that linked run is already officially verified;

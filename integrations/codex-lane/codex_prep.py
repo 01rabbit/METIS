@@ -1,4 +1,4 @@
-"""Prepare a Codex work directory from a METIS run (Daybreak only).
+"""Prepare a Codex work directory from a METIS run (HUGIN only).
 
     .venv/bin/python integrations/codex-lane/codex_prep.py RUN_ID [--format 'flag{...}'] [--note TEXT]
 

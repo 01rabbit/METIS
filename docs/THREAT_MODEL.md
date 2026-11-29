@@ -39,7 +39,7 @@ Host threat assumption: a standard Docker container is not a proven boundary aga
   DNS and destination policy, as it already did for HTTP; METIS never bypasses
   it. Local private-address checks still apply to direct connections.
 - `metis web request` reaches only origins granted for the run (`metis web
-  grant`, a Daybreak action). Arbitrary request headers are allowed except
+  grant`, a HUGIN action). Arbitrary request headers are allowed except
   hop-by-hop/framing headers; `Authorization` and `Cookie` cannot be set for
   the platform origin, the platform token is attached only to the platform
   origin, and platform cookies are never returned.

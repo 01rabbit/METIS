@@ -1,6 +1,6 @@
 """Connection ledger for external consumers (SIEM searches, remote sessions).
 
-Daybreak first leases a resource to one ``(run, task)`` holder (:meth:`lease_task`). A consumer
+HUGIN first leases a resource to one ``(run, task)`` holder (:meth:`lease_task`). A consumer
 can only start inside that lease, at most one connection per leased unit, and a state-changing
 action also spends one exact scoped permit in the same transaction. A task cannot be finished
 while one of its connections has not been confirmed stopped, so a lost cancel keeps its slot until
@@ -98,7 +98,7 @@ class ConnectionLedger:
                 raise
             db.execute("COMMIT")
 
-    # -- Daybreak (owner) operations --------------------------------------------------------
+    # -- HUGIN (owner) operations --------------------------------------------------------
     def lease_task(self, run: str, task: str, resources: dict[str, int], *, ttl: int = 3600) -> str:
         """Lease resources to a task. A finished task is not reopened; use a new task id."""
         with self.connect() as db:
@@ -163,7 +163,7 @@ class ConnectionLedger:
             units = db.execute("SELECT COALESCE(SUM(units),0) FROM resource_leases WHERE holder=? AND name=?",
                                (holder(run, task), resource)).fetchone()[0]
             if not units:
-                raise PermissionError("Daybreak must lease this resource to the task first")
+                raise PermissionError("HUGIN must lease this resource to the task first")
             active = db.execute("SELECT COUNT(*) FROM blue_connections WHERE run=? AND task=? AND resource=? "
                                 "AND state!='stopped'", (run, task, resource)).fetchone()[0]
             if active >= units:

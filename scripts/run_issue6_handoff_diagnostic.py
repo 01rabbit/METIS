@@ -107,7 +107,7 @@ def make_plan(ledger: AgentLedger, run_id: str, arm: str) -> dict[str, Any]:
         raise ValueError(arm)
     plan["assignments"] = assignments
     plan["decision"]["required_roles"] = [item["role"] for item in assignments]
-    plan["daybreak_covers"] = []
+    plan["hugin_covers"] = []
     with sqlite3.connect(ledger.database) as db:
         db.execute("UPDATE ctf_agent_waves SET plan=? WHERE wave_id=?",
                    (json.dumps(plan, sort_keys=True), plan["wave_id"]))
@@ -127,7 +127,7 @@ def make_conditional_fallback(ledger: AgentLedger, run_id: str,
     assignment["objective"] = "Independently decode both components; return their bytes as a private JSON hex pair."
     plan["assignments"] = [assignment]
     plan["decision"]["required_roles"] = [assignment["role"]]
-    plan["daybreak_covers"] = []
+    plan["hugin_covers"] = []
     with sqlite3.connect(ledger.database) as db:
         db.execute("UPDATE ctf_agent_waves SET plan=? WHERE wave_id=?",
                    (json.dumps(plan, sort_keys=True), plan["wave_id"]))
