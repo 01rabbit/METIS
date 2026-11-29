@@ -733,3 +733,142 @@ nothing (`_reserve`, `extend`, the 30-minute caps, `solved_by_me` parsing). Verd
 | X7 | low | Scope: C5, C8, C9 not needed for observed failures | Kept at the participant's request but shipped only after phases 1–3, separable (scope note added) |
 
 Note: X7 disagrees with the participant's additions (C8, C9). The ADR records the disagreement rather than resolving it.
+
+## Self-review rounds 119–122 (draft 44 → draft 45)
+
+| Round | Lens | Findings | Fix |
+|---|---|---|---|
+| 119 | Acceptance coverage for A19 | Visible switch-off, `solved_source` and the candidate-independent finding rule untested. | Added to phases 1 and 3. |
+| 120 | Team-size check availability | rCTF has no team endpoint; the check applies to CTFd only. | Consistent with the CTFd-only wording. No change. |
+| 121 | `active:false` on practice boards | Boards without submissions are not flagged. | Consistent. No change. |
+| 122 | Scope note vs phasing table | C5 is in phase 2 while the scope note says it ships after phases 1–3. | **Contradiction**: C5 verdicts stay in phase 2 because C2's brief needs `attempt_offers`; the scope note now says C5's *aggregation and curation* parts ship later. |
+
+## Adversarial review A20, part C — Claude (→ draft 46 in progress)
+
+Falsification attempts listed (5 that found nothing). "Ready after fixes". 2 high, 1 non-blocking.
+
+| # | Sev | Finding | Response |
+|---|---|---|---|
+| H1 | high | A never-used specialist `assign` opens the window, satisfies the `quick` chain rule and the delegation metric | Only jobs with contact or a report open the window, satisfy the chain rule and count as delegation |
+| H2 | high | Peer claims come only from a manual `claim` | Claims derived from running jobs; file rewritten on job start/end |
+| N1 | non-blocking | Long single-turn reasoning gets reaped | Already a stated trade-off (A12, A16); unchanged |
+
+## Adversarial review A20, part X — Codex `gpt-5.6-sol` (→ draft 47)
+
+Falsification attempts listed (5 that held, including the A19 fixes for candidate-bearing completion and scope). "Ready
+after fixes". 1 high, 2 medium, 1 low; all accepted.
+
+| # | Sev | Finding | Fix in draft 47 |
+|---|---|---|---|
+| X1 | high | `active:false`/`operators:1` set before any submission stays silent; team lookup may fail | `active:false` needs a reason with a future `ends` or any submit; `operators:1` needs a reason unless the platform confirms one member; "membership unknown" is flagged |
+| X2 | med | Two-minute grace lets the decisive finding be skipped | Completion checks the cursor against a snapshot in one transaction, prints unread findings on refusal; accepted after two refusals with `unread_at_completion` |
+| X3 | med | Candidates never become "submitted" | Value digest; submit/attest mark `submitted`/`attested`; `next` lists only `pending` |
+| X4 | low | Legacy `solved_source` undefined | `legacy_unknown` |
+
+## Self-review rounds 123–126 (draft 47 → draft 48)
+
+| Round | Lens | Findings | Fix |
+|---|---|---|---|
+| 123 | Stale references after A20 | No remaining "2-minute grace" or `claim --release`; `ctf_swarm` `claim` mention refers to the existing board lease and stays. | No change. |
+| 124 | Refusal loop at completion | Two refusals then accept bounds the loop; `unread_at_completion` is reported. | Consistent. |
+| 125 | Contact-gated window vs `--self` claim | A claimed job gets contact on its first command, then opens the window. | Consistent. |
+| 126 | Digest on browser path | `attest` takes the same value; digest matches. | Consistent. |
+
+## Adversarial review A21, part C — Claude (→ draft 49 in progress)
+
+**"No material findings"; verdict "ready for implementation"** — the first such report, with four walked falsification
+attempts (the #25 pile-up, the lost cross-operator structure, the `already_solved` loop, a general-purpose-agent
+bypass). Two non-blocking items, both accepted:
+
+| # | Sev | Finding | Fix |
+|---|---|---|---|
+| N1 | med | A team solve leaves this operator's jobs running until their deadline | `tick()` ends jobs on `solved/team` rows unless they hold a pending candidate |
+| N2 | low | Critic/triage take cap slots when they are most needed | One live `independent-critic` per challenge is outside the cap |
+
+## Adversarial review A21, part X — Codex `gpt-5.6-sol` (→ draft 50)
+
+Falsification attempts listed (3 that held). "Ready after fixes". 1 high, 3 medium, 1 low; all accepted. With Claude
+reporting no material findings in the same round, the round is not clean because of X1.
+
+| # | Sev | Finding | Fix in draft 50 |
+|---|---|---|---|
+| X1 | high | Explicit `active:false` plus a dismissal hides enforcement-off for good | Banner whenever `active` is not `true`; acknowledging only moves the item to the hygiene line |
+| X2 | med | Candidate and submission digests use different schemes; states undefined | `submit_digest` = the existing submission HMAC; full state table; legacy rows stay pending |
+| X3 | med | Legacy rows counted as `self` without proof | `self` only with verification and a solved run; otherwise `unknown` |
+| X4 | med | Refusal count not persisted | `agent_jobs.completion_refusals`, transactional, reset on pass |
+| X5 | low | Origin vs path-based contest URL | Compare normalised origins |
+
+## Self-review rounds 127–130 (draft 50 → draft 51)
+
+| Round | Lens | Findings | Fix |
+|---|---|---|---|
+| 127 | Acceptance coverage for A21 | Legacy `unknown`, persistent banner and candidate states untested. | Added to phase 1. |
+| 128 | `unknown` vs metrics | `unknown` rows count as solved for the board score but never as `self`/`team` in retro metrics. | Consistent. |
+| 129 | Candidate digest at creation | The scheduler has the value when it stores the candidate, so the HMAC can be computed then. | Consistent. |
+| 130 | Critic exemption vs cap metric | The metric "running jobs per challenge above 2" uses the same counted set (critic excluded). | Consistent. |
+
+## Adversarial review A22, part C — Claude (→ draft 52 in progress)
+
+Falsification attempts listed (4 that found nothing). "Ready after fixes". 1 high, 2 non-blocking; all accepted.
+
+| # | Sev | Finding | Fix |
+|---|---|---|---|
+| H1 | high | Daybreak reuses a specialist attempt it never hands off; the completion ritual clears the silent-attempt signal; the hook trigger reads ~0 | Minimal non-blocking handoff hook moves into phase 2: records only the marker's attempt ID per Agent call; un-handed attributed attempts count as Daybreak time; new metric and a blocking-hook trigger based on it. The earlier "cannot see the host" reason was wrong for this specific path |
+| N1 | med | Probes, helpers and critic rebuild an 8-agent pile-up | Total live agents per challenge ≤ 5, with a metric |
+| N2 | med | `assign` uses a stale board after a peer's solve | `assign` runs the same 2-minute/5 s pre-check and refuses solved challenges |
+
+## Adversarial review A22, part X — Codex `gpt-5.6-sol` (→ draft 53)
+
+Reviewed draft 51 (before the A22-C handoff hook). Falsification attempts listed (4 that held). Verdict "needs
+redesign", driven by X1 (same path as A22-C H1) and X2.
+
+| # | Sev | Finding | Fix in draft 53 |
+|---|---|---|---|
+| X1 | high | Delegation forgeable by Daybreak with the completion ritual | Handoff hook (A22-C) is now a precondition of `active: true` unless a waiver reason is recorded ("delegation unmeasured") |
+| X2 | high | Two-commit recovery only for `correct`/`already_solved`; other verdicts leave the run in `VERIFYING` | `sync` replays the transition for every final verdict; failure-injection tests per verdict |
+| X3 | med | Unlinked-run lookup ambiguous across contests on one origin | Active contests only; multiple matches → no board effect + warning |
+| X4 | med | "`next` starts probes" vs "offers" | `next` only recommends; jobs start only through `assign` |
+| X5 | low | Browser attest precedence | Verdict-bearing attest maps like submit; `attested` only without a verdict |
+
+Assessment of "needs redesign": both high items are addressed by local changes to existing mechanisms (C2 hook, C1
+recovery); no section had to be restructured. The next round checks this judgement.
+
+## Self-review rounds 131–134 (draft 53 → draft 54)
+
+| Round | Lens | Findings | Fix |
+|---|---|---|---|
+| 131 | Acceptance coverage for A22 | Handoff hook, its `active` precondition, total-live limit and `assign` pre-check untested. | Added to phase 2; hook named in the phase content. |
+| 132 | Hook install vs sandbox | Installing writes `.claude/settings.json`, which the agent sandbox denies; installation is done by `scripts/setup.py` with user approval. | Consistent with "user-approved install". |
+| 133 | Swarm and Codex lane vs handoff | Swarm and Codex jobs are excluded from the handoff rule (they are not Agent-tool launches). | Consistent with the exclusion list. |
+| 134 | Total-live limit vs cap metric | Two metrics: capped jobs ≤ 2, all live jobs ≤ 5. | Consistent. |
+
+## Adversarial review A23, part C — Claude (→ draft 55 in progress)
+
+Falsification attempts listed (5 that found nothing). "Ready after fixes". 1 high, 2 non-blocking; all accepted.
+
+| # | Sev | Finding | Fix |
+|---|---|---|---|
+| H1 | high | No cumulative effort limit: re-assigning after each timebox recreates the #24/#25 sink sequentially | Per-challenge agent-minute budget (2× estimate): beyond it `assign` needs a reason and a new angle and keeps the timebox; `next` ranks by remaining estimate and halves sinks |
+| N1 | med | Unclear whether enforcement depends on `active` | Stated: gate, cap, cards and findings depend on board linking, not `active` |
+| N2 | med | `release handoff` lacks the cursor check | Same cursor check as completion |
+
+## Adversarial review A23, part X — Codex `gpt-5.6-sol` (→ draft 56)
+
+Falsification attempts listed (3 that held). Verdict "needs redesign". 2 high, 1 medium.
+
+| # | Sev | Finding | Response in draft 56 |
+|---|---|---|---|
+| X1 | high | The handoff hook proves the prompt, not the work: a no-op agent can receive the marker while Daybreak uses the attempt | **Accepted as a fundamental limit, mitigated where the host allows.** A Bash `PreToolUse` hook binds each attempt to the first calling agent identity and flags other callers (`attempt_shared`, counted as Daybreak time) when Claude Code exposes caller identity; `preflight` reports the capability; otherwise "delegation not provable on this host" is declared in `results` and `next`. No redesign can attest execution without host support; the ADR now says so explicitly |
+| X2 | high | Recovery omitted `partial`, `paused`, `authentication_required`, `not_sent` | All current verdicts enumerated with their replay and tests; future verdicts must declare a replay before they can be stored |
+| X3 | med | Phase-1 meaning of `active` vs the phase-2 hook precondition | Phase 1: no precondition; it starts with phase 2 |
+
+On "needs redesign": X1 is a limit of what METIS can observe, not a structural flaw of C1–C9; X2 and X3 were local
+gaps. The decision to treat X1 as a declared limit is recorded here for the participant to confirm or overrule.
+
+## Decision (2026-11-29)
+
+The participant chose to finalise at draft 56 without convergence and accepted A23-X1 ("delegation cannot be proven
+without the host's caller identity") as a declared limit. Status of the loop at that point: Claude reported no
+material findings once (A21) and one high finding in A22 and A23; Codex judged "needs redesign" in A22 and A23, driven
+by A23-X1 and by local gaps that were fixed. Remaining risk is carried into implementation, the rehearsal and the C9
+retrospective.
