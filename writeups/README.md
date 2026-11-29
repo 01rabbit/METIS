@@ -4,7 +4,7 @@
 | --- | --- | --- | --- | --- |
 | [ksnctf](ksnctf/README.md) | jeopardy | 28 / 41 | 2931 | 40 |
 | [AlpacaHack Daily](alpacahack-daily/README.md) | jeopardy | 155 / 155 | 302.5 | 155 |
-| [AlpacaHack B-SIDE](alpacahack-b-side/README.md) | jeopardy | 9 / 47 | 9 | 17 |
+| [AlpacaHack B-SIDE](alpacahack-b-side/README.md) | jeopardy | 29 / 47 | 29 | 17 |
 | [AlpacaHack March 2026 timed solve 2026-11-26](alpacahack-march-2026-timed-solve-2026-11-26/README.md) | jeopardy | 31 / 31 | 31 | 31 |
 | [AlpacaHack Daily 2026-08 METIS evaluation](alpacahack-daily-2026-08-metis-evaluation/README.md) | jeopardy | 7 / 7 | 7 | 7 |
 | [AlpacaHack METIS official verification 2026-11](alpacahack-metis-official-verification-2026-11/README.md) | jeopardy | 3 / 5 | 3 | 3 |
