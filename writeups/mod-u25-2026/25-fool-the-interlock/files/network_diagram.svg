@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="600" viewBox="0 0 980 600" font-family="'Segoe UI','Hiragino Sans','Noto Sans JP',sans-serif">
+  <defs>
+    <marker id="dot" markerWidth="8" markerHeight="8" refX="4" refY="4">
+      <circle cx="4" cy="4" r="2.4" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="980" height="600" fill="#ffffff"/>
+
+  <!-- タイトル -->
+  <text x="36" y="40" font-size="21" font-weight="700" fill="#1f2937">Thetaサイト 制御ネットワーク構成図</text>
+  <text x="36" y="62" font-size="12.5" fill="#6b7280">3セグメントを境界(L3SW/FW)でルーティング。各リンクのポート/プロトコルは運用手順書「構成管理付録」参照。監視タップ TAP①〜③ の記録を mon-01 が集約。</text>
+
+  <!-- 監視用NW は機器・ゾーンを避けた経路で mon-01 へ集約する(背面に敷かず、後段で手前に描画) -->
+
+  <!-- ===== ゾーン: 計装系 ===== -->
+  <rect x="30" y="86" width="252" height="286" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="48" y="110" font-size="13" font-weight="700" fill="#334155">計装系セグメント</text>
+  <text x="48" y="127" font-size="11" fill="#64748b">10.20.20.0/24</text>
+
+  <!-- ===== ゾーン: 制御系 ===== -->
+  <rect x="700" y="86" width="252" height="286" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="718" y="110" font-size="13" font-weight="700" fill="#334155">制御系セグメント</text>
+  <text x="718" y="127" font-size="11" fill="#64748b">10.20.10.0/24</text>
+
+  <!-- ===== ゾーン: 制御室 ===== -->
+  <rect x="700" y="418" width="252" height="96" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="718" y="440" font-size="13" font-weight="700" fill="#334155">制御室セグメント</text>
+  <text x="718" y="457" font-size="11" fill="#64748b">10.20.30.0/24</text>
+
+  <!-- ===== リンク(機器ボックスより先に描き、端は後のボックスで隠す) ===== -->
+  <!-- 計装系内: HMI - センサB (TAP②) -->
+  <line x1="150" y1="180" x2="150" y2="252" stroke="#475569" stroke-width="2"/>
+  <!-- センサB - 計装系L2SW -->
+  <line x1="150" y1="298" x2="150" y2="316" stroke="#475569" stroke-width="2"/>
+  <!-- 基幹リンク: 計装系L2SW - 境界 (TAP①, TLS) -->
+  <line x1="230" y1="331" x2="416" y2="214" stroke="#334155" stroke-width="2.4"/>
+  <!-- 主装置 監視系IF - 境界 (8443/TLS, タップ無し) -->
+  <line x1="738" y1="150" x2="560" y2="182" stroke="#334155" stroke-width="2.4"/>
+  <!-- 主装置 制御系IF - 境界 (TAP③, ACP) -->
+  <line x1="738" y1="178" x2="560" y2="208" stroke="#475569" stroke-width="2"/>
+  <!-- 制御室リンク: 境界 - 制御端末 (ACP, タップ無し) -->
+  <path d="M485 236 V486 H742" fill="none" stroke="#475569" stroke-width="2"/>
+  <!-- 主装置 - 安全PLC (フィールドバス, タップ不可) -->
+  <line x1="825" y1="192" x2="825" y2="254" stroke="#b45309" stroke-width="2" stroke-dasharray="3 3"/>
+
+  <!-- ===== 境界 ===== -->
+  <rect x="416" y="170" width="146" height="66" rx="9" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <text x="489" y="198" font-size="13.5" font-weight="700" fill="#92400e" text-anchor="middle">境界 L3SW / FW</text>
+  <text x="489" y="216" font-size="10.5" fill="#92400e" text-anchor="middle">セグメント間ルーティング</text>
+
+  <!-- ===== 機器ボックス ===== -->
+  <!-- HMI -->
+  <rect x="60" y="134" width="180" height="46" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="150" y="157" font-size="13" fill="#1f2937" text-anchor="middle">HMI(操作端末)</text>
+  <text x="150" y="173" font-size="10.5" fill="#64748b" text-anchor="middle">10.20.20.20</text>
+  <!-- センサB -->
+  <rect x="60" y="252" width="180" height="46" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="150" y="275" font-size="13" fill="#1f2937" text-anchor="middle">センサB(圧力)</text>
+  <text x="150" y="291" font-size="10.5" fill="#64748b" text-anchor="middle">10.20.20.11</text>
+  <!-- 計装系L2SW -->
+  <rect x="80" y="316" width="140" height="30" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="150" y="335" font-size="11.5" fill="#1f2937" text-anchor="middle">計装系L2SW</text>
+
+  <!-- 主装置 (2系統: 監視系 8443 / 制御系 ACP) -->
+  <rect x="738" y="132" width="180" height="60" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="828" y="153" font-size="13" fill="#1f2937" text-anchor="middle">主装置</text>
+  <text x="828" y="169" font-size="10.5" fill="#64748b" text-anchor="middle">10.20.10.1</text>
+  <text x="828" y="184" font-size="9.5" fill="#64748b" text-anchor="middle">監視系:8443 / 制御系:50200</text>
+  <!-- 安全PLC -->
+  <rect x="738" y="254" width="180" height="46" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="828" y="276" font-size="12.5" fill="#1f2937" text-anchor="middle">安全PLC(安全ロジック)</text>
+  <text x="828" y="291" font-size="10" fill="#64748b" text-anchor="middle">主装置とフィールドバス接続</text>
+  <!-- 制御端末 -->
+  <rect x="742" y="464" width="168" height="44" rx="6" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="826" y="485" font-size="12.5" fill="#1f2937" text-anchor="middle">制御端末</text>
+  <text x="826" y="500" font-size="10.5" fill="#64748b" text-anchor="middle">10.20.30.9</text>
+
+  <!-- mon-01 -->
+  <rect x="34" y="440" width="208" height="64" rx="10" fill="#ecfdf5" stroke="#10b981"/>
+  <text x="138" y="466" font-size="13" font-weight="700" fill="#047857" text-anchor="middle">監視ホスト mon-01</text>
+  <text x="138" y="486" font-size="10.5" fill="#059669" text-anchor="middle">各TAPの記録を集約・保持</text>
+
+  <!-- ===== 監視用NW(各TAP→mon-01): 機器・ゾーン・文字を避けた開いた経路。手前に描画 ===== -->
+  <g stroke="#9bc7ac" stroke-width="1.4" stroke-dasharray="5 4" fill="none">
+    <!-- 共通バックボーン(y=430)に3本を集約し、mon-01 へ落とす -->
+    <path d="M150 214 H20 V430 H140"/>
+    <path d="M322 272 H400 V430 H140"/>
+    <path d="M636 195 H692 V430 H400"/>
+    <path d="M140 430 V440"/>
+  </g>
+
+  <!-- ===== 監視タップ + ラベル ===== -->
+  <!-- TAP② -->
+  <circle cx="150" cy="214" r="7" fill="#15803d"/>
+  <text x="166" y="210" font-size="12.5" font-weight="700" fill="#15803d">TAP②</text>
+  <rect x="166" y="216" width="78" height="15" rx="4" fill="#e0e7ff"/>
+  <text x="205" y="227" font-size="9.5" fill="#3730a3" text-anchor="middle">ACP 50200</text>
+
+  <!-- TAP① -->
+  <circle cx="322" cy="272" r="7" fill="#15803d"/>
+  <text x="300" y="258" font-size="12.5" font-weight="700" fill="#15803d" text-anchor="middle">TAP①</text>
+  <text x="340" y="309" font-size="9.5" fill="#475569" text-anchor="middle">基幹リンク(監視Web)</text>
+  <rect x="300" y="313" width="80" height="15" rx="4" fill="#e2e8f0"/>
+  <text x="340" y="324" font-size="9.5" fill="#334155" text-anchor="middle">TLS 8443(暗号)</text>
+
+  <!-- TAP③ -->
+  <circle cx="636" cy="195" r="7" fill="#15803d"/>
+  <text x="628" y="162" font-size="12.5" font-weight="700" fill="#15803d" text-anchor="middle">TAP③</text>
+  <text x="626" y="233" font-size="8" fill="#475569" text-anchor="middle">制御系リンク(主装置〜制御室)</text>
+  <rect x="586" y="238" width="80" height="15" rx="4" fill="#e0e7ff"/>
+  <text x="626" y="249" font-size="9.5" fill="#3730a3" text-anchor="middle">ACP 50200</text>
+
+  <!-- リンク注記 -->
+  <text x="700" y="148" font-size="9.5" fill="#334155" text-anchor="end">監視系 8443</text>
+  <text x="830" y="228" font-size="8.5" fill="#b45309">フィールドバス(タップ不可)</text>
+  <text x="498" y="392" font-size="10.5" fill="#64748b">制御室リンク(ACP・タップ無し)</text>
+  <text x="250" y="420" font-size="10" fill="#059669" text-anchor="middle">監視用NW</text>
+
+  <!-- ===== 凡例 ===== -->
+  <rect x="34" y="524" width="912" height="56" rx="8" fill="#fbfdff" stroke="#e2e8f0"/>
+  <circle cx="54" cy="543" r="6" fill="#15803d"/>
+  <text x="66" y="547" font-size="11" fill="#475569">監視タップ(mon-01 が記録)</text>
+  <line x1="236" y1="543" x2="268" y2="543" stroke="#334155" stroke-width="2.4"/>
+  <text x="276" y="547" font-size="11" fill="#475569">基幹リンク(TLS暗号)</text>
+  <line x1="430" y1="543" x2="462" y2="543" stroke="#475569" stroke-width="2"/>
+  <text x="470" y="547" font-size="11" fill="#475569">通常リンク(平文ACP)</text>
+  <line x1="628" y1="543" x2="660" y2="543" stroke="#b45309" stroke-width="2" stroke-dasharray="3 3"/>
+  <text x="668" y="547" font-size="11" fill="#475569">フィールドバス(タップ不可)</text>
+  <line x1="850" y1="543" x2="882" y2="543" stroke="#9bc7ac" stroke-width="1.3" stroke-dasharray="4 4"/>
+  <text x="890" y="547" font-size="11" fill="#475569">監視用NW</text>
+  <text x="54" y="568" font-size="10" fill="#64748b">主装置は監視系(8443)と制御系(ACP)で経路が分かれ、TAP①はTLS、TAP②/③はACP(50200)を記録。ルーティング区間のL2は境界装置のMACになる。</text>
+</svg>

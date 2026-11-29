@@ -1,0 +1,18 @@
+# ローカル練習用インスタンスの起動:
+#   docker compose up --build        # 起動(ポート 9000)
+#   nc localhost 9000                # 接続(保守ポート)
+#   docker compose down              # 停止
+#
+# 注意: これは手元で動作を確かめるための練習用で、flag は練習用ダミーです。
+#       採点対象の flag は、コンテスト基盤で提示されるサーバにのみあります。
+services:
+  relay:
+    build: .
+    ports:
+      - "9000:9000"
+    read_only: true
+    tmpfs:
+      - /dev/shm
+    mem_limit: 256m
+    pids_limit: 256
+    cpus: 1.0

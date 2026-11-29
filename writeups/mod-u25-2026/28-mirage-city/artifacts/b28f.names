@@ -1,0 +1,1 @@
+["1 +1", "(1)", "'a'+'b'", "'a'", "\"a\"", "'input'", "'eval'", "'open'", "'import'", "'os'", "'flag'", "[1]", "(1,)", "1==1", "1<2", "1/1", "1//1", "1%2", "2**3", "~1", "name*2", "name[0:1]", "dept[1]", "len(str(1))", "range(3)", "str(range(3))", "str(len)", "str(greet)", "greet('x')", "greet(1)", "str(str)", "greet(dept)", "str(name,)"]

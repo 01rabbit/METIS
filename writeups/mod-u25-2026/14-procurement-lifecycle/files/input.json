@@ -1,0 +1,2227 @@
+{
+  "meta": {
+    "quality_min_task": 55.0,
+    "quality_min_avg": 70.0,
+    "lambda_penalty": 300.0,
+    "om_years": 5,
+    "budget": 18442.1,
+    "deadline_months": 44
+  },
+  "tasks": [
+    {
+      "id": "concept_L0_T0",
+      "phase": "concept",
+      "lane": 0,
+      "index_in_lane": 0,
+      "prereq": [],
+      "options": [
+        {
+          "id": "A",
+          "cost": 26,
+          "duration": 4,
+          "quality": 78.3
+        },
+        {
+          "id": "B",
+          "cost": 36,
+          "duration": 3,
+          "quality": 58.4
+        },
+        {
+          "id": "C",
+          "cost": 37,
+          "duration": 3,
+          "quality": 62.5
+        },
+        {
+          "id": "D",
+          "cost": 18,
+          "duration": 2,
+          "quality": 83.4
+        }
+      ]
+    },
+    {
+      "id": "concept_L0_T1",
+      "phase": "concept",
+      "lane": 0,
+      "index_in_lane": 1,
+      "prereq": [
+        "concept_L0_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 54,
+          "duration": 2,
+          "quality": 77.7
+        },
+        {
+          "id": "B",
+          "cost": 68,
+          "duration": 1,
+          "quality": 91.3
+        },
+        {
+          "id": "C",
+          "cost": 70,
+          "duration": 1,
+          "quality": 87.8
+        },
+        {
+          "id": "D",
+          "cost": 20,
+          "duration": 1,
+          "quality": 82.9
+        },
+        {
+          "id": "E",
+          "cost": 68,
+          "duration": 1,
+          "quality": 89.8
+        }
+      ]
+    },
+    {
+      "id": "concept_L1_T0",
+      "phase": "concept",
+      "lane": 1,
+      "index_in_lane": 0,
+      "prereq": [],
+      "options": [
+        {
+          "id": "A",
+          "cost": 61,
+          "duration": 4,
+          "quality": 40.1
+        },
+        {
+          "id": "B",
+          "cost": 32,
+          "duration": 3,
+          "quality": 61.3
+        },
+        {
+          "id": "C",
+          "cost": 41,
+          "duration": 3,
+          "quality": 60.7
+        },
+        {
+          "id": "D",
+          "cost": 72,
+          "duration": 1,
+          "quality": 89.7
+        }
+      ]
+    },
+    {
+      "id": "concept_L1_T1",
+      "phase": "concept",
+      "lane": 1,
+      "index_in_lane": 1,
+      "prereq": [
+        "concept_L1_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 23,
+          "duration": 4,
+          "quality": 47.0
+        },
+        {
+          "id": "B",
+          "cost": 24,
+          "duration": 4,
+          "quality": 46.8
+        },
+        {
+          "id": "C",
+          "cost": 40,
+          "duration": 3,
+          "quality": 62.5
+        },
+        {
+          "id": "D",
+          "cost": 44,
+          "duration": 3,
+          "quality": 62.9
+        }
+      ]
+    },
+    {
+      "id": "concept_L1_T2",
+      "phase": "concept",
+      "lane": 1,
+      "index_in_lane": 2,
+      "prereq": [
+        "concept_L1_T1"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 28,
+          "duration": 3,
+          "quality": 47.9
+        },
+        {
+          "id": "B",
+          "cost": 37,
+          "duration": 3,
+          "quality": 55.5
+        },
+        {
+          "id": "C",
+          "cost": 35,
+          "duration": 3,
+          "quality": 60.6
+        },
+        {
+          "id": "D",
+          "cost": 54,
+          "duration": 2,
+          "quality": 81.2
+        },
+        {
+          "id": "E",
+          "cost": 75,
+          "duration": 1,
+          "quality": 90.9
+        }
+      ]
+    },
+    {
+      "id": "concept_L2_T0",
+      "phase": "concept",
+      "lane": 2,
+      "index_in_lane": 0,
+      "prereq": [],
+      "options": [
+        {
+          "id": "A",
+          "cost": 15,
+          "duration": 4,
+          "quality": 37.5
+        },
+        {
+          "id": "B",
+          "cost": 26,
+          "duration": 3,
+          "quality": 85.1
+        },
+        {
+          "id": "C",
+          "cost": 50,
+          "duration": 2,
+          "quality": 66.8
+        },
+        {
+          "id": "D",
+          "cost": 58,
+          "duration": 1,
+          "quality": 77.8
+        }
+      ]
+    },
+    {
+      "id": "concept_L2_T1",
+      "phase": "concept",
+      "lane": 2,
+      "index_in_lane": 1,
+      "prereq": [
+        "concept_L2_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 63,
+          "duration": 3,
+          "quality": 46.3
+        },
+        {
+          "id": "B",
+          "cost": 34,
+          "duration": 3,
+          "quality": 60.2
+        },
+        {
+          "id": "C",
+          "cost": 46,
+          "duration": 2,
+          "quality": 67.7
+        },
+        {
+          "id": "D",
+          "cost": 43,
+          "duration": 2,
+          "quality": 62.0
+        },
+        {
+          "id": "E",
+          "cost": 54,
+          "duration": 2,
+          "quality": 71.1
+        }
+      ]
+    },
+    {
+      "id": "concept_L3_T0",
+      "phase": "concept",
+      "lane": 3,
+      "index_in_lane": 0,
+      "prereq": [],
+      "options": [
+        {
+          "id": "A",
+          "cost": 18,
+          "duration": 4,
+          "quality": 45.2
+        },
+        {
+          "id": "B",
+          "cost": 25,
+          "duration": 3,
+          "quality": 84.3
+        },
+        {
+          "id": "C",
+          "cost": 48,
+          "duration": 2,
+          "quality": 63.0
+        },
+        {
+          "id": "D",
+          "cost": 26,
+          "duration": 2,
+          "quality": 84.3
+        },
+        {
+          "id": "E",
+          "cost": 56,
+          "duration": 2,
+          "quality": 80.9
+        }
+      ]
+    },
+    {
+      "id": "rdte_L0_T0",
+      "phase": "rdte",
+      "lane": 0,
+      "index_in_lane": 0,
+      "prereq": [
+        "concept_L0_T1",
+        "concept_L1_T2",
+        "concept_L2_T1",
+        "concept_L3_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 142,
+          "duration": 6,
+          "quality": 43.2
+        },
+        {
+          "id": "B",
+          "cost": 380,
+          "duration": 7,
+          "quality": 44.2
+        },
+        {
+          "id": "C",
+          "cost": 363,
+          "duration": 5,
+          "quality": 48.1
+        },
+        {
+          "id": "D",
+          "cost": 300,
+          "duration": 4,
+          "quality": 71.9
+        },
+        {
+          "id": "E",
+          "cost": 392,
+          "duration": 2,
+          "quality": 98.7
+        }
+      ]
+    },
+    {
+      "id": "rdte_L0_T1",
+      "phase": "rdte",
+      "lane": 0,
+      "index_in_lane": 1,
+      "prereq": [
+        "rdte_L0_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 145,
+          "duration": 6,
+          "quality": 88.0
+        },
+        {
+          "id": "B",
+          "cost": 104,
+          "duration": 5,
+          "quality": 86.8
+        },
+        {
+          "id": "C",
+          "cost": 140,
+          "duration": 5,
+          "quality": 91.0
+        },
+        {
+          "id": "D",
+          "cost": 323,
+          "duration": 4,
+          "quality": 82.7
+        },
+        {
+          "id": "E",
+          "cost": 329,
+          "duration": 4,
+          "quality": 82.9
+        }
+      ]
+    },
+    {
+      "id": "rdte_L1_T0",
+      "phase": "rdte",
+      "lane": 1,
+      "index_in_lane": 0,
+      "prereq": [
+        "concept_L0_T1",
+        "concept_L1_T2",
+        "concept_L2_T1",
+        "concept_L3_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 119,
+          "duration": 7,
+          "quality": 45.9
+        },
+        {
+          "id": "B",
+          "cost": 139,
+          "duration": 7,
+          "quality": 45.2
+        },
+        {
+          "id": "C",
+          "cost": 175,
+          "duration": 6,
+          "quality": 53.3
+        },
+        {
+          "id": "D",
+          "cost": 277,
+          "duration": 4,
+          "quality": 77.5
+        }
+      ]
+    },
+    {
+      "id": "rdte_L1_T1",
+      "phase": "rdte",
+      "lane": 1,
+      "index_in_lane": 1,
+      "prereq": [
+        "rdte_L1_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 134,
+          "duration": 7,
+          "quality": 40.6
+        },
+        {
+          "id": "B",
+          "cost": 193,
+          "duration": 7,
+          "quality": 50.2
+        },
+        {
+          "id": "C",
+          "cost": 192,
+          "duration": 6,
+          "quality": 55.1
+        },
+        {
+          "id": "D",
+          "cost": 349,
+          "duration": 3,
+          "quality": 75.8
+        }
+      ]
+    },
+    {
+      "id": "rdte_L1_T2",
+      "phase": "rdte",
+      "lane": 1,
+      "index_in_lane": 2,
+      "prereq": [
+        "rdte_L1_T1"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 103,
+          "duration": 8,
+          "quality": 94.8
+        },
+        {
+          "id": "B",
+          "cost": 215,
+          "duration": 5,
+          "quality": 58.3
+        },
+        {
+          "id": "C",
+          "cost": 219,
+          "duration": 5,
+          "quality": 62.9
+        },
+        {
+          "id": "D",
+          "cost": 234,
+          "duration": 5,
+          "quality": 60.7
+        },
+        {
+          "id": "E",
+          "cost": 304,
+          "duration": 3,
+          "quality": 79.8
+        }
+      ]
+    },
+    {
+      "id": "rdte_L2_T0",
+      "phase": "rdte",
+      "lane": 2,
+      "index_in_lane": 0,
+      "prereq": [
+        "concept_L0_T1",
+        "concept_L1_T2",
+        "concept_L2_T1",
+        "concept_L3_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 78,
+          "duration": 7,
+          "quality": 33.7
+        },
+        {
+          "id": "B",
+          "cost": 188,
+          "duration": 6,
+          "quality": 56.2
+        },
+        {
+          "id": "C",
+          "cost": 189,
+          "duration": 6,
+          "quality": 53.0
+        },
+        {
+          "id": "D",
+          "cost": 304,
+          "duration": 4,
+          "quality": 68.8
+        },
+        {
+          "id": "E",
+          "cost": 365,
+          "duration": 3,
+          "quality": 81.3
+        }
+      ]
+    },
+    {
+      "id": "rdte_L2_T1",
+      "phase": "rdte",
+      "lane": 2,
+      "index_in_lane": 1,
+      "prereq": [
+        "rdte_L2_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 236,
+          "duration": 5,
+          "quality": 61.1
+        },
+        {
+          "id": "B",
+          "cost": 378,
+          "duration": 5,
+          "quality": 49.1
+        },
+        {
+          "id": "C",
+          "cost": 239,
+          "duration": 5,
+          "quality": 67.0
+        },
+        {
+          "id": "D",
+          "cost": 318,
+          "duration": 4,
+          "quality": 75.7
+        }
+      ]
+    },
+    {
+      "id": "rdte_L3_T0",
+      "phase": "rdte",
+      "lane": 3,
+      "index_in_lane": 0,
+      "prereq": [
+        "concept_L0_T1",
+        "concept_L1_T2",
+        "concept_L2_T1",
+        "concept_L3_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 105,
+          "duration": 8,
+          "quality": 37.5
+        },
+        {
+          "id": "B",
+          "cost": 127,
+          "duration": 7,
+          "quality": 43.2
+        },
+        {
+          "id": "C",
+          "cost": 191,
+          "duration": 6,
+          "quality": 54.9
+        },
+        {
+          "id": "D",
+          "cost": 312,
+          "duration": 4,
+          "quality": 73.4
+        },
+        {
+          "id": "E",
+          "cost": 379,
+          "duration": 3,
+          "quality": 81.0
+        }
+      ]
+    },
+    {
+      "id": "rdte_L3_T1",
+      "phase": "rdte",
+      "lane": 3,
+      "index_in_lane": 1,
+      "prereq": [
+        "rdte_L3_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 122,
+          "duration": 8,
+          "quality": 80.8
+        },
+        {
+          "id": "B",
+          "cost": 164,
+          "duration": 6,
+          "quality": 52.0
+        },
+        {
+          "id": "C",
+          "cost": 193,
+          "duration": 6,
+          "quality": 52.3
+        },
+        {
+          "id": "D",
+          "cost": 373,
+          "duration": 3,
+          "quality": 89.9
+        }
+      ]
+    },
+    {
+      "id": "rdte_L3_T2",
+      "phase": "rdte",
+      "lane": 3,
+      "index_in_lane": 2,
+      "prereq": [
+        "rdte_L3_T1"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 171,
+          "duration": 7,
+          "quality": 54.3
+        },
+        {
+          "id": "B",
+          "cost": 174,
+          "duration": 6,
+          "quality": 50.8
+        },
+        {
+          "id": "C",
+          "cost": 212,
+          "duration": 5,
+          "quality": 62.0
+        },
+        {
+          "id": "D",
+          "cost": 307,
+          "duration": 4,
+          "quality": 73.4
+        }
+      ]
+    },
+    {
+      "id": "rdte_L4_T0",
+      "phase": "rdte",
+      "lane": 4,
+      "index_in_lane": 0,
+      "prereq": [
+        "concept_L0_T1",
+        "concept_L1_T2",
+        "concept_L2_T1",
+        "concept_L3_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 98,
+          "duration": 8,
+          "quality": 35.4
+        },
+        {
+          "id": "B",
+          "cost": 144,
+          "duration": 7,
+          "quality": 48.5
+        },
+        {
+          "id": "C",
+          "cost": 241,
+          "duration": 5,
+          "quality": 63.7
+        },
+        {
+          "id": "D",
+          "cost": 365,
+          "duration": 5,
+          "quality": 45.2
+        }
+      ]
+    },
+    {
+      "id": "rdte_L4_T1",
+      "phase": "rdte",
+      "lane": 4,
+      "index_in_lane": 1,
+      "prereq": [
+        "rdte_L4_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 82,
+          "duration": 7,
+          "quality": 84.0
+        },
+        {
+          "id": "B",
+          "cost": 396,
+          "duration": 7,
+          "quality": 40.2
+        },
+        {
+          "id": "C",
+          "cost": 219,
+          "duration": 5,
+          "quality": 60.4
+        },
+        {
+          "id": "D",
+          "cost": 388,
+          "duration": 3,
+          "quality": 90.9
+        },
+        {
+          "id": "E",
+          "cost": 357,
+          "duration": 2,
+          "quality": 41.3
+        }
+      ]
+    },
+    {
+      "id": "rdte_L4_T2",
+      "phase": "rdte",
+      "lane": 4,
+      "index_in_lane": 2,
+      "prereq": [
+        "rdte_L4_T1"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 177,
+          "duration": 6,
+          "quality": 48.2
+        },
+        {
+          "id": "B",
+          "cost": 184,
+          "duration": 6,
+          "quality": 51.8
+        },
+        {
+          "id": "C",
+          "cost": 245,
+          "duration": 5,
+          "quality": 58.1
+        },
+        {
+          "id": "D",
+          "cost": 245,
+          "duration": 5,
+          "quality": 63.6
+        },
+        {
+          "id": "E",
+          "cost": 353,
+          "duration": 3,
+          "quality": 92.7
+        }
+      ]
+    },
+    {
+      "id": "rdte_L5_T0",
+      "phase": "rdte",
+      "lane": 5,
+      "index_in_lane": 0,
+      "prereq": [
+        "concept_L0_T1",
+        "concept_L1_T2",
+        "concept_L2_T1",
+        "concept_L3_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 90,
+          "duration": 8,
+          "quality": 37.5
+        },
+        {
+          "id": "B",
+          "cost": 302,
+          "duration": 4,
+          "quality": 67.2
+        },
+        {
+          "id": "C",
+          "cost": 126,
+          "duration": 3,
+          "quality": 82.9
+        },
+        {
+          "id": "D",
+          "cost": 377,
+          "duration": 2,
+          "quality": 88.2
+        }
+      ]
+    },
+    {
+      "id": "rdte_L5_T1",
+      "phase": "rdte",
+      "lane": 5,
+      "index_in_lane": 1,
+      "prereq": [
+        "rdte_L5_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 231,
+          "duration": 5,
+          "quality": 55.8
+        },
+        {
+          "id": "B",
+          "cost": 102,
+          "duration": 4,
+          "quality": 86.2
+        },
+        {
+          "id": "C",
+          "cost": 404,
+          "duration": 3,
+          "quality": 94.3
+        },
+        {
+          "id": "D",
+          "cost": 393,
+          "duration": 2,
+          "quality": 82.5
+        }
+      ]
+    },
+    {
+      "id": "rdte_L5_T2",
+      "phase": "rdte",
+      "lane": 5,
+      "index_in_lane": 2,
+      "prereq": [
+        "rdte_L5_T1"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 99,
+          "duration": 7,
+          "quality": 87.3
+        },
+        {
+          "id": "B",
+          "cost": 370,
+          "duration": 6,
+          "quality": 42.9
+        },
+        {
+          "id": "C",
+          "cost": 240,
+          "duration": 5,
+          "quality": 61.6
+        },
+        {
+          "id": "D",
+          "cost": 328,
+          "duration": 3,
+          "quality": 82.9
+        },
+        {
+          "id": "E",
+          "cost": 399,
+          "duration": 2,
+          "quality": 88.8
+        }
+      ]
+    },
+    {
+      "id": "production_L0_T0",
+      "phase": "production",
+      "lane": 0,
+      "index_in_lane": 0,
+      "prereq": [
+        "rdte_L0_T1",
+        "rdte_L1_T2",
+        "rdte_L2_T1",
+        "rdte_L3_T2",
+        "rdte_L4_T2",
+        "rdte_L5_T2"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 477,
+          "duration": 8,
+          "quality": 39.3
+        },
+        {
+          "id": "B",
+          "cost": 844,
+          "duration": 7,
+          "quality": 58.5
+        },
+        {
+          "id": "C",
+          "cost": 999,
+          "duration": 6,
+          "quality": 64.4
+        },
+        {
+          "id": "D",
+          "cost": 1089,
+          "duration": 6,
+          "quality": 74.6
+        }
+      ]
+    },
+    {
+      "id": "production_L0_T1",
+      "phase": "production",
+      "lane": 0,
+      "index_in_lane": 1,
+      "prereq": [
+        "production_L0_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 329,
+          "duration": 10,
+          "quality": 28.6
+        },
+        {
+          "id": "B",
+          "cost": 757,
+          "duration": 8,
+          "quality": 49.6
+        },
+        {
+          "id": "C",
+          "cost": 920,
+          "duration": 6,
+          "quality": 64.9
+        },
+        {
+          "id": "D",
+          "cost": 1188,
+          "duration": 5,
+          "quality": 73.9
+        }
+      ]
+    },
+    {
+      "id": "production_L1_T0",
+      "phase": "production",
+      "lane": 1,
+      "index_in_lane": 0,
+      "prereq": [
+        "rdte_L0_T1",
+        "rdte_L1_T2",
+        "rdte_L2_T1",
+        "rdte_L3_T2",
+        "rdte_L4_T2",
+        "rdte_L5_T2"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 1544,
+          "duration": 7,
+          "quality": 35.1
+        },
+        {
+          "id": "B",
+          "cost": 1079,
+          "duration": 6,
+          "quality": 61.9
+        },
+        {
+          "id": "C",
+          "cost": 1137,
+          "duration": 6,
+          "quality": 66.1
+        },
+        {
+          "id": "D",
+          "cost": 1467,
+          "duration": 4,
+          "quality": 83.2
+        },
+        {
+          "id": "E",
+          "cost": 1631,
+          "duration": 3,
+          "quality": 98.0
+        }
+      ]
+    },
+    {
+      "id": "production_L1_T1",
+      "phase": "production",
+      "lane": 1,
+      "index_in_lane": 1,
+      "prereq": [
+        "production_L1_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 556,
+          "duration": 10,
+          "quality": 86.4
+        },
+        {
+          "id": "B",
+          "cost": 990,
+          "duration": 6,
+          "quality": 64.2
+        },
+        {
+          "id": "C",
+          "cost": 924,
+          "duration": 6,
+          "quality": 62.6
+        },
+        {
+          "id": "D",
+          "cost": 1454,
+          "duration": 3,
+          "quality": 96.9
+        },
+        {
+          "id": "E",
+          "cost": 1677,
+          "duration": 3,
+          "quality": 87.3
+        }
+      ]
+    },
+    {
+      "id": "production_L2_T0",
+      "phase": "production",
+      "lane": 2,
+      "index_in_lane": 0,
+      "prereq": [
+        "rdte_L0_T1",
+        "rdte_L1_T2",
+        "rdte_L2_T1",
+        "rdte_L3_T2",
+        "rdte_L4_T2",
+        "rdte_L5_T2"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 547,
+          "duration": 9,
+          "quality": 41.5
+        },
+        {
+          "id": "B",
+          "cost": 843,
+          "duration": 7,
+          "quality": 52.9
+        },
+        {
+          "id": "C",
+          "cost": 846,
+          "duration": 7,
+          "quality": 62.1
+        },
+        {
+          "id": "D",
+          "cost": 904,
+          "duration": 6,
+          "quality": 61.0
+        }
+      ]
+    },
+    {
+      "id": "production_L2_T1",
+      "phase": "production",
+      "lane": 2,
+      "index_in_lane": 1,
+      "prereq": [
+        "production_L2_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 444,
+          "duration": 9,
+          "quality": 37.6
+        },
+        {
+          "id": "B",
+          "cost": 584,
+          "duration": 8,
+          "quality": 45.7
+        },
+        {
+          "id": "C",
+          "cost": 1442,
+          "duration": 7,
+          "quality": 36.7
+        },
+        {
+          "id": "D",
+          "cost": 920,
+          "duration": 6,
+          "quality": 58.8
+        }
+      ]
+    },
+    {
+      "id": "production_L2_T2",
+      "phase": "production",
+      "lane": 2,
+      "index_in_lane": 2,
+      "prereq": [
+        "production_L2_T1"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 580,
+          "duration": 8,
+          "quality": 38.7
+        },
+        {
+          "id": "B",
+          "cost": 1027,
+          "duration": 6,
+          "quality": 67.3
+        },
+        {
+          "id": "C",
+          "cost": 480,
+          "duration": 4,
+          "quality": 85.2
+        },
+        {
+          "id": "D",
+          "cost": 1490,
+          "duration": 3,
+          "quality": 42.7
+        },
+        {
+          "id": "E",
+          "cost": 1514,
+          "duration": 3,
+          "quality": 37.1
+        }
+      ]
+    },
+    {
+      "id": "production_L3_T0",
+      "phase": "production",
+      "lane": 3,
+      "index_in_lane": 0,
+      "prereq": [
+        "rdte_L0_T1",
+        "rdte_L1_T2",
+        "rdte_L2_T1",
+        "rdte_L3_T2",
+        "rdte_L4_T2",
+        "rdte_L5_T2"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 947,
+          "duration": 7,
+          "quality": 56.3
+        },
+        {
+          "id": "B",
+          "cost": 1185,
+          "duration": 5,
+          "quality": 74.3
+        },
+        {
+          "id": "C",
+          "cost": 527,
+          "duration": 4,
+          "quality": 82.3
+        },
+        {
+          "id": "D",
+          "cost": 492,
+          "duration": 4,
+          "quality": 83.7
+        }
+      ]
+    },
+    {
+      "id": "production_L3_T1",
+      "phase": "production",
+      "lane": 3,
+      "index_in_lane": 1,
+      "prereq": [
+        "production_L3_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 481,
+          "duration": 9,
+          "quality": 40.5
+        },
+        {
+          "id": "B",
+          "cost": 529,
+          "duration": 9,
+          "quality": 94.6
+        },
+        {
+          "id": "C",
+          "cost": 816,
+          "duration": 7,
+          "quality": 50.7
+        },
+        {
+          "id": "D",
+          "cost": 1252,
+          "duration": 4,
+          "quality": 81.3
+        },
+        {
+          "id": "E",
+          "cost": 384,
+          "duration": 4,
+          "quality": 94.2
+        }
+      ]
+    },
+    {
+      "id": "production_L3_T2",
+      "phase": "production",
+      "lane": 3,
+      "index_in_lane": 2,
+      "prereq": [
+        "production_L3_T1"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 601,
+          "duration": 9,
+          "quality": 42.7
+        },
+        {
+          "id": "B",
+          "cost": 965,
+          "duration": 6,
+          "quality": 60.7
+        },
+        {
+          "id": "C",
+          "cost": 1370,
+          "duration": 5,
+          "quality": 72.8
+        },
+        {
+          "id": "D",
+          "cost": 1251,
+          "duration": 4,
+          "quality": 77.3
+        },
+        {
+          "id": "E",
+          "cost": 1247,
+          "duration": 4,
+          "quality": 78.5
+        }
+      ]
+    },
+    {
+      "id": "om_L0_T0",
+      "phase": "om",
+      "lane": 0,
+      "index_in_lane": 0,
+      "prereq": [
+        "production_L0_T1",
+        "production_L1_T1",
+        "production_L2_T2",
+        "production_L3_T2"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 30,
+          "duration": 5,
+          "quality": 46.0
+        },
+        {
+          "id": "B",
+          "cost": 142,
+          "duration": 5,
+          "quality": 42.0
+        },
+        {
+          "id": "C",
+          "cost": 89,
+          "duration": 4,
+          "quality": 66.7
+        },
+        {
+          "id": "D",
+          "cost": 114,
+          "duration": 3,
+          "quality": 75.8
+        },
+        {
+          "id": "E",
+          "cost": 147,
+          "duration": 2,
+          "quality": 78.5
+        }
+      ]
+    },
+    {
+      "id": "om_L0_T1",
+      "phase": "om",
+      "lane": 0,
+      "index_in_lane": 1,
+      "prereq": [
+        "om_L0_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 35,
+          "duration": 6,
+          "quality": 44.3
+        },
+        {
+          "id": "B",
+          "cost": 68,
+          "duration": 5,
+          "quality": 57.6
+        },
+        {
+          "id": "C",
+          "cost": 109,
+          "duration": 3,
+          "quality": 69.5
+        },
+        {
+          "id": "D",
+          "cost": 137,
+          "duration": 3,
+          "quality": 77.2
+        }
+      ]
+    },
+    {
+      "id": "om_L1_T0",
+      "phase": "om",
+      "lane": 1,
+      "index_in_lane": 0,
+      "prereq": [
+        "production_L0_T1",
+        "production_L1_T1",
+        "production_L2_T2",
+        "production_L3_T2"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 40,
+          "duration": 5,
+          "quality": 46.7
+        },
+        {
+          "id": "B",
+          "cost": 135,
+          "duration": 4,
+          "quality": 50.3
+        },
+        {
+          "id": "C",
+          "cost": 122,
+          "duration": 3,
+          "quality": 69.4
+        },
+        {
+          "id": "D",
+          "cost": 149,
+          "duration": 2,
+          "quality": 84.8
+        }
+      ]
+    },
+    {
+      "id": "om_L1_T1",
+      "phase": "om",
+      "lane": 1,
+      "index_in_lane": 1,
+      "prereq": [
+        "om_L1_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 85,
+          "duration": 4,
+          "quality": 58.8
+        },
+        {
+          "id": "B",
+          "cost": 141,
+          "duration": 3,
+          "quality": 77.7
+        },
+        {
+          "id": "C",
+          "cost": 138,
+          "duration": 2,
+          "quality": 87.6
+        },
+        {
+          "id": "D",
+          "cost": 152,
+          "duration": 2,
+          "quality": 84.3
+        }
+      ]
+    },
+    {
+      "id": "om_L1_T2",
+      "phase": "om",
+      "lane": 1,
+      "index_in_lane": 2,
+      "prereq": [
+        "om_L1_T1"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 78,
+          "duration": 4,
+          "quality": 60.1
+        },
+        {
+          "id": "B",
+          "cost": 122,
+          "duration": 3,
+          "quality": 73.7
+        },
+        {
+          "id": "C",
+          "cost": 127,
+          "duration": 3,
+          "quality": 72.2
+        },
+        {
+          "id": "D",
+          "cost": 31,
+          "duration": 2,
+          "quality": 76.9
+        }
+      ]
+    },
+    {
+      "id": "om_L2_T0",
+      "phase": "om",
+      "lane": 2,
+      "index_in_lane": 0,
+      "prereq": [
+        "production_L0_T1",
+        "production_L1_T1",
+        "production_L2_T2",
+        "production_L3_T2"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 25,
+          "duration": 6,
+          "quality": 41.0
+        },
+        {
+          "id": "B",
+          "cost": 116,
+          "duration": 3,
+          "quality": 78.4
+        },
+        {
+          "id": "C",
+          "cost": 144,
+          "duration": 2,
+          "quality": 84.6
+        },
+        {
+          "id": "D",
+          "cost": 146,
+          "duration": 2,
+          "quality": 79.0
+        }
+      ]
+    },
+    {
+      "id": "om_L2_T1",
+      "phase": "om",
+      "lane": 2,
+      "index_in_lane": 1,
+      "prereq": [
+        "om_L2_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 41,
+          "duration": 6,
+          "quality": 44.2
+        },
+        {
+          "id": "B",
+          "cost": 112,
+          "duration": 4,
+          "quality": 70.2
+        },
+        {
+          "id": "C",
+          "cost": 112,
+          "duration": 3,
+          "quality": 67.6
+        },
+        {
+          "id": "D",
+          "cost": 123,
+          "duration": 3,
+          "quality": 73.4
+        }
+      ]
+    },
+    {
+      "id": "om_L3_T0",
+      "phase": "om",
+      "lane": 3,
+      "index_in_lane": 0,
+      "prereq": [
+        "production_L0_T1",
+        "production_L1_T1",
+        "production_L2_T2",
+        "production_L3_T2"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 50,
+          "duration": 5,
+          "quality": 47.1
+        },
+        {
+          "id": "B",
+          "cost": 59,
+          "duration": 5,
+          "quality": 51.4
+        },
+        {
+          "id": "C",
+          "cost": 111,
+          "duration": 3,
+          "quality": 70.5
+        },
+        {
+          "id": "D",
+          "cost": 142,
+          "duration": 3,
+          "quality": 42.7
+        },
+        {
+          "id": "E",
+          "cost": 144,
+          "duration": 2,
+          "quality": 90.3
+        }
+      ]
+    },
+    {
+      "id": "om_L3_T1",
+      "phase": "om",
+      "lane": 3,
+      "index_in_lane": 1,
+      "prereq": [
+        "om_L3_T0"
+      ],
+      "options": [
+        {
+          "id": "A",
+          "cost": 28,
+          "duration": 6,
+          "quality": 42.9
+        },
+        {
+          "id": "B",
+          "cost": 33,
+          "duration": 5,
+          "quality": 85.4
+        },
+        {
+          "id": "C",
+          "cost": 72,
+          "duration": 4,
+          "quality": 59.8
+        },
+        {
+          "id": "D",
+          "cost": 47,
+          "duration": 3,
+          "quality": 81.3
+        },
+        {
+          "id": "E",
+          "cost": 125,
+          "duration": 3,
+          "quality": 86.0
+        }
+      ]
+    }
+  ],
+  "constraints": [
+    {
+      "type": "conflict",
+      "task_a": "production_L0_T0",
+      "option_a": "B",
+      "task_b": "om_L2_T0",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "production_L3_T1",
+      "option_a": "E",
+      "task_b": "concept_L1_T1",
+      "option_b": "C"
+    },
+    {
+      "type": "conflict",
+      "task_a": "om_L1_T0",
+      "option_a": "C",
+      "task_b": "rdte_L1_T1",
+      "option_b": "C"
+    },
+    {
+      "type": "conflict",
+      "task_a": "om_L1_T1",
+      "option_a": "A",
+      "task_b": "production_L3_T2",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L1_T2",
+      "option_a": "A",
+      "task_b": "concept_L1_T0",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "om_L2_T0",
+      "option_a": "B",
+      "task_b": "om_L1_T2",
+      "option_b": "D"
+    },
+    {
+      "type": "conflict",
+      "task_a": "concept_L1_T2",
+      "option_a": "C",
+      "task_b": "rdte_L5_T1",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "om_L3_T1",
+      "option_a": "B",
+      "task_b": "om_L3_T0",
+      "option_b": "C"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L1_T1",
+      "option_a": "C",
+      "task_b": "production_L3_T2",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "concept_L0_T0",
+      "option_a": "D",
+      "task_b": "om_L2_T0",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L3_T1",
+      "option_a": "A",
+      "task_b": "concept_L2_T1",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "production_L3_T2",
+      "option_a": "B",
+      "task_b": "concept_L2_T0",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "concept_L1_T2",
+      "option_a": "C",
+      "task_b": "rdte_L5_T0",
+      "option_b": "C"
+    },
+    {
+      "type": "conflict",
+      "task_a": "concept_L2_T0",
+      "option_a": "B",
+      "task_b": "production_L3_T0",
+      "option_b": "D"
+    },
+    {
+      "type": "conflict",
+      "task_a": "om_L3_T1",
+      "option_a": "B",
+      "task_b": "concept_L0_T1",
+      "option_b": "D"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L5_T2",
+      "option_a": "A",
+      "task_b": "rdte_L4_T2",
+      "option_b": "C"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L0_T1",
+      "option_a": "B",
+      "task_b": "production_L3_T1",
+      "option_b": "E"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L4_T2",
+      "option_a": "C",
+      "task_b": "om_L0_T1",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "production_L1_T1",
+      "option_a": "A",
+      "task_b": "om_L0_T0",
+      "option_b": "C"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L2_T0",
+      "option_a": "B",
+      "task_b": "rdte_L0_T1",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L0_T0",
+      "option_a": "D",
+      "task_b": "production_L0_T0",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L5_T2",
+      "option_a": "A",
+      "task_b": "concept_L0_T1",
+      "option_b": "D"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L4_T2",
+      "option_a": "C",
+      "task_b": "rdte_L0_T0",
+      "option_b": "D"
+    },
+    {
+      "type": "conflict",
+      "task_a": "concept_L3_T0",
+      "option_a": "B",
+      "task_b": "concept_L0_T1",
+      "option_b": "D"
+    },
+    {
+      "type": "conflict",
+      "task_a": "om_L2_T1",
+      "option_a": "B",
+      "task_b": "production_L2_T0",
+      "option_b": "C"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L1_T2",
+      "option_a": "A",
+      "task_b": "rdte_L0_T1",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L3_T2",
+      "option_a": "C",
+      "task_b": "production_L3_T2",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "concept_L1_T0",
+      "option_a": "B",
+      "task_b": "rdte_L4_T2",
+      "option_b": "C"
+    },
+    {
+      "type": "conflict",
+      "task_a": "om_L3_T1",
+      "option_a": "B",
+      "task_b": "rdte_L2_T1",
+      "option_b": "A"
+    },
+    {
+      "type": "conflict",
+      "task_a": "production_L1_T1",
+      "option_a": "A",
+      "task_b": "production_L3_T2",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L0_T1",
+      "option_a": "B",
+      "task_b": "rdte_L2_T1",
+      "option_b": "A"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L3_T2",
+      "option_a": "C",
+      "task_b": "production_L1_T0",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "production_L0_T1",
+      "option_a": "C",
+      "task_b": "om_L2_T1",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "concept_L1_T2",
+      "option_a": "C",
+      "task_b": "om_L2_T1",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L5_T1",
+      "option_a": "B",
+      "task_b": "om_L3_T1",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L4_T2",
+      "option_a": "C",
+      "task_b": "rdte_L1_T1",
+      "option_b": "C"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L1_T1",
+      "option_a": "C",
+      "task_b": "om_L1_T1",
+      "option_b": "A"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L3_T2",
+      "option_a": "C",
+      "task_b": "concept_L1_T0",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "production_L1_T1",
+      "option_a": "A",
+      "task_b": "rdte_L3_T0",
+      "option_b": "D"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L5_T0",
+      "option_a": "C",
+      "task_b": "rdte_L4_T1",
+      "option_b": "A"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L2_T1",
+      "option_a": "A",
+      "task_b": "om_L1_T1",
+      "option_b": "A"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L2_T1",
+      "option_a": "A",
+      "task_b": "concept_L3_T0",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "om_L3_T1",
+      "option_a": "B",
+      "task_b": "production_L1_T0",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "om_L3_T0",
+      "option_a": "C",
+      "task_b": "concept_L2_T1",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L3_T1",
+      "option_a": "A",
+      "task_b": "rdte_L0_T0",
+      "option_b": "D"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L4_T2",
+      "option_a": "C",
+      "task_b": "concept_L2_T1",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "concept_L2_T0",
+      "option_a": "B",
+      "task_b": "rdte_L0_T0",
+      "option_b": "D"
+    },
+    {
+      "type": "conflict",
+      "task_a": "rdte_L1_T1",
+      "option_a": "C",
+      "task_b": "concept_L2_T1",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "om_L3_T1",
+      "option_a": "B",
+      "task_b": "production_L3_T2",
+      "option_b": "B"
+    },
+    {
+      "type": "conflict",
+      "task_a": "production_L0_T1",
+      "option_a": "C",
+      "task_b": "rdte_L2_T0",
+      "option_b": "B"
+    },
+    {
+      "type": "requires",
+      "task_a": "om_L0_T1",
+      "option_a": "B",
+      "task_b": "rdte_L5_T0",
+      "option_b": "B"
+    },
+    {
+      "type": "requires",
+      "task_a": "production_L0_T1",
+      "option_a": "C",
+      "task_b": "concept_L2_T1",
+      "option_b": "D"
+    },
+    {
+      "type": "requires",
+      "task_a": "rdte_L5_T0",
+      "option_a": "C",
+      "task_b": "om_L1_T0",
+      "option_b": "D"
+    },
+    {
+      "type": "requires",
+      "task_a": "rdte_L0_T0",
+      "option_a": "D",
+      "task_b": "production_L2_T0",
+      "option_b": "D"
+    },
+    {
+      "type": "requires",
+      "task_a": "rdte_L5_T1",
+      "option_a": "B",
+      "task_b": "rdte_L1_T2",
+      "option_b": "D"
+    },
+    {
+      "type": "requires",
+      "task_a": "om_L0_T1",
+      "option_a": "B",
+      "task_b": "rdte_L1_T2",
+      "option_b": "D"
+    },
+    {
+      "type": "requires",
+      "task_a": "om_L0_T1",
+      "option_a": "B",
+      "task_b": "rdte_L5_T2",
+      "option_b": "C"
+    },
+    {
+      "type": "requires",
+      "task_a": "rdte_L3_T2",
+      "option_a": "C",
+      "task_b": "concept_L0_T0",
+      "option_b": "A"
+    },
+    {
+      "type": "requires",
+      "task_a": "om_L1_T0",
+      "option_a": "C",
+      "task_b": "rdte_L0_T1",
+      "option_b": "D"
+    },
+    {
+      "type": "requires",
+      "task_a": "concept_L0_T1",
+      "option_a": "D",
+      "task_b": "production_L1_T1",
+      "option_b": "D"
+    },
+    {
+      "type": "requires",
+      "task_a": "rdte_L3_T2",
+      "option_a": "C",
+      "task_b": "rdte_L4_T1",
+      "option_b": "C"
+    },
+    {
+      "type": "requires",
+      "task_a": "production_L3_T2",
+      "option_a": "B",
+      "task_b": "concept_L0_T1",
+      "option_b": "C"
+    },
+    {
+      "type": "requires",
+      "task_a": "production_L2_T0",
+      "option_a": "C",
+      "task_b": "om_L1_T2",
+      "option_b": "A"
+    },
+    {
+      "type": "requires",
+      "task_a": "rdte_L1_T2",
+      "option_a": "A",
+      "task_b": "rdte_L3_T2",
+      "option_b": "D"
+    },
+    {
+      "type": "requires",
+      "task_a": "rdte_L5_T2",
+      "option_a": "A",
+      "task_b": "concept_L1_T2",
+      "option_b": "B"
+    },
+    {
+      "type": "requires",
+      "task_a": "om_L0_T0",
+      "option_a": "C",
+      "task_b": "production_L1_T0",
+      "option_b": "D"
+    },
+    {
+      "type": "requires",
+      "task_a": "rdte_L0_T1",
+      "option_a": "B",
+      "task_b": "rdte_L4_T1",
+      "option_b": "D"
+    },
+    {
+      "type": "requires",
+      "task_a": "om_L3_T0",
+      "option_a": "C",
+      "task_b": "concept_L0_T1",
+      "option_b": "E"
+    },
+    {
+      "type": "requires",
+      "task_a": "concept_L0_T1",
+      "option_a": "D",
+      "task_b": "concept_L1_T2",
+      "option_b": "B"
+    },
+    {
+      "type": "requires",
+      "task_a": "concept_L1_T1",
+      "option_a": "C",
+      "task_b": "om_L1_T0",
+      "option_b": "D"
+    },
+    {
+      "type": "requires",
+      "task_a": "concept_L0_T1",
+      "option_a": "D",
+      "task_b": "rdte_L2_T0",
+      "option_b": "E"
+    },
+    {
+      "type": "requires",
+      "task_a": "rdte_L3_T0",
+      "option_a": "D",
+      "task_b": "rdte_L2_T1",
+      "option_b": "C"
+    },
+    {
+      "type": "requires",
+      "task_a": "rdte_L5_T1",
+      "option_a": "B",
+      "task_b": "rdte_L5_T0",
+      "option_b": "D"
+    },
+    {
+      "type": "requires",
+      "task_a": "rdte_L3_T1",
+      "option_a": "A",
+      "task_b": "production_L1_T1",
+      "option_b": "E"
+    },
+    {
+      "type": "requires",
+      "task_a": "om_L3_T0",
+      "option_a": "C",
+      "task_b": "production_L2_T2",
+      "option_b": "B"
+    },
+    {
+      "type": "requires",
+      "task_a": "rdte_L5_T0",
+      "option_a": "C",
+      "task_b": "production_L0_T1",
+      "option_b": "D"
+    },
+    {
+      "type": "requires",
+      "task_a": "om_L3_T0",
+      "option_a": "C",
+      "task_b": "om_L2_T0",
+      "option_b": "D"
+    },
+    {
+      "type": "requires",
+      "task_a": "om_L1_T0",
+      "option_a": "C",
+      "task_b": "om_L0_T1",
+      "option_b": "C"
+    }
+  ]
+}
