@@ -28,11 +28,11 @@ W = {
 "10-lucky-seven": dict(title="ラッキーセブン", cat="Misc.", pts=10, who="最終的に" + TEAM + "。Daybreak は途中まで解析し誤答 4 回", flag="（チームメイトの正解。値は未記録）", body="""
 ## Daybreak の解析（未完）
 1. `model.safetensors` のヘッダを直接読むと `class_emb.weight` の形状が [11,128]。数字は 0〜9 の 10 クラスのはずなので、**隠しクラス 10** がある。`load_model` はクラス数を重みから取るので、ラベル 10 で生成できる。
-2. torch / onnxruntime が無く、パッケージ追加は方針上避けたため、UNet と DDIM を numpy で再実装（artifacts/np_gen.py）。0.3 秒/枚。
+2. torch / onnxruntime が無く、パッケージ追加は方針上避けたため、UNet と DDIM を numpy で再実装（analysis/np_gen.py）。0.3 秒/枚。
 3. ラベル 10 → 「h1d / d3n」（= h1dd3n）の文字タイル。
 4. 数字 7 は約 1 割の確率で「_c1 / s」のタイル（2 行目は中央の s だけ）。他の数字では出ない（0〜9 を各 32 seed で確認）。
-5. torch の乱数（mt19937 + 16 個単位の Box-Muller）を numpy で再現（artifacts/torchrng.py、seed 0 の先頭 -1.1258… が一致）、ブラウザ版の mulberry32（artifacts/jsrng.py）も再現。どちらでも 7 のタイルは同じ。
-6. ONNX の初期化子を protobuf 直読みで比較（artifacts/onnxw.py）。GroupNorm が Mul/Add に畳み込まれている以外は同一 → Web 版と Python 版でモデル差なし。
+5. torch の乱数（mt19937 + 16 個単位の Box-Muller）を numpy で再現（analysis/torchrng.py、seed 0 の先頭 -1.1258… が一致）、ブラウザ版の mulberry32（analysis/jsrng.py）も再現。どちらでも 7 のタイルは同じ。
+6. ONNX の初期化子を protobuf 直読みで比較（analysis/onnxw.py）。GroupNorm が Mul/Add に畳み込まれている以外は同一 → Web 版と Python 版でモデル差なし。
 7. 途中予測 x0 の推移、SDEdit の繰り返しでも 2 行目の左右の文字は現れなかった。
 
 ## 提出（すべて incorrect）
@@ -51,7 +51,7 @@ W = {
 ## 解き方（solver）
 - Ghidra で maint_console を逆コンパイル。メニュー 1 の `self_diagnostic()` が 64 バイトのバッファに `read(0, buf, 0x100)` → スタックバッファオーバーフロー。
 - 非 PIE、canary なし。どのメニューからも呼ばれない `enter_maintenance()`（0x40130b）が flag.txt を出力する。
-- 送信: `1\\n` の後に `'A'*72 + p64(0x40130b)`（ret2win、スタック整列の調整不要）。artifacts/a.json が送信スクリプト。
+- 送信: `1\\n` の後に `'A'*72 + p64(0x40130b)`（ret2win、スタック整列の調整不要）。analysis/a.json が送信スクリプト。
 
 ## 提出
 - ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#7⟧ → already_solved（10:24）
@@ -68,7 +68,7 @@ W = {
 ## METIS 上のつまずき
 - `metis remote exchange` を 2 本同時に走らせると METIS が `invalid transition: executing -> executing` で拒否（1 run = 同時 1 接続）。
 - `metis remote connect` を 2 本同時でも 2 本目が即終了。
-- **補助の run を `metis codex intake` で作り、同じ接続先を grant して 2 本目の接続に使う**ことで解決（artifacts/race16b.py）。
+- **補助の run を `metis codex intake` で作り、同じ接続先を grant して 2 本目の接続に使う**ことで解決（analysis/race16b.py）。
 - connect を terminate で切ると、元の run が `executing` のまま残り `metis web submit` が拒否された → 問題を開き直した新しい run から提出。
 
 ## 提出
@@ -77,7 +77,7 @@ W = {
 "17-end-of-mission-clock": dict(title="ミッション時計の果てに", cat="Forensics", pts=20, who="Claude solver（ctf-rev）が独立に取得。提出時は既にチーム正解", flag="⟦answer:writeups/mod-u25-2026/_gen_writeups.py#9⟧", body="""
 ## 解き方（solver、静的解析のみ）
 - Ghidra（Windows 版）で main（FUN_1400085c0）: `for(; clock != -1; clock++)` の中で状態を `state = bitperm(state, table) ^ 0x3d61108f81f034e3` と更新し、ループ後に 212 バイトの blob を splitmix 系の鍵ストリームで XOR 復号。
-- 初期状態 0x1e30cbb2d857f90b、初期 clock 0x054a2fb1。状態更新は GF(2) 上のアフィン写像なので、2^64−1−clock0 乗を二乗法で計算（artifacts/s17.py）。最終状態 0x7e32aacd8b4db88f。
+- 初期状態 0x1e30cbb2d857f90b、初期 clock 0x054a2fb1。状態更新は GF(2) 上のアフィン写像なので、2^64−1−clock0 乗を二乗法で計算（analysis/s17.py）。最終状態 0x7e32aacd8b4db88f。
 - 復号結果は日本語の指令文で、末尾に認証符号として flag。実行はしていない。
 
 ## 提出
@@ -85,7 +85,7 @@ W = {
 """),
 "18-last-bastion": dict(title="最後の砦", cat="Pwn", pts=30, who=TEAM + "（参加者本人）。Claude 側は安全機能で停止", flag="（参加者本人の正解。値は未記録）", body="""
 ## Claude 側の解析（静的）
-- fw.bin（ARM Cortex-M Thumb、base 0）を capstone で逆アセンブル（artifacts/fw.asm）。
+- fw.bin（ARM Cortex-M Thumb、base 0）を capstone で逆アセンブル（analysis/fw.asm）。
 - コンソール: help, meter, info, screen, diag <n> <hex>, login [resp], status, setcfg <hex>, setting <idx>。
 - login の応答 = 表示されたチャレンジ XOR 0x5a6b7c8d → level 1（本番で確認）。
 - `setting` の 0x20 以上（保護領域 0x20080000）は level > 2 が必要。
@@ -94,7 +94,7 @@ W = {
 
 ## 安全機能（ガードレール）による停止の記録
 - ctf-pwn（opus）、ctf-pwn（sonnet、中立的な表現のブリーフ）、Daybreak 本体の 3 回とも、メモリ破壊でアクセスレベルを書き換える段で安全機能に止められた。
-- runbook 2.1 どおり Codex に静的解析を回し、手順は artifacts/codex-answer.json の needs_operator に残った。Claude 側では実行していない。
+- runbook 2.1 どおり Codex に静的解析を回し、手順は analysis/codex-answer.json の needs_operator に残った。Claude 側では実行していない。
 - 参加者からの「モデル切り替え・言い回し変更で再試行」の依頼は、回避行為にあたるため Daybreak は断った。最終的に参加者本人が解答。
 - 大会後に誤検知の例として製品チームへ報告する予定。
 """),
@@ -133,7 +133,7 @@ W = {
 - ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#13⟧ → correct（10:15）
 """),
 "22-welcome": dict(title="Welcome!", cat="OSINT", pts=20, who=TEAM, flag="（ヒント内。Claude はヒントを開いていない）", body="採点対象外。要領に「ヒントに flag がある」と記載。参加者の指示によりヒントは開かない方針。"),
-"23-phantom-voyage": dict(title="虚航", cat="Programming", pts=20, who=TEAM, flag="（未記録）", body="AIS データから偽装船の MMSI と偽装開始の受信時刻を求める。Codex レーンを起動したが、チーム正解（10:12）を確認して停止（artifacts/analyze_ais.py は途中の解析スクリプト）。"),
+"23-phantom-voyage": dict(title="虚航", cat="Programming", pts=20, who=TEAM, flag="（未記録）", body="AIS データから偽装船の MMSI と偽装開始の受信時刻を求める。Codex レーンを起動したが、チーム正解（10:12）を確認して停止（analysis/analyze_ais.py は途中の解析スクリプト）。"),
 "24-isr-overlay-bay7": dict(title="ISR オーバーレイ — Bay 7", cat="Forensics", pts=30, who="作業中（この時点で未解決）", flag="（未確定）", body="""
 ## 判明していること
 - クライアント: app.js、overlay.worker.js（javascript-obfuscator で難読化）、assets/cal.png（HUD に `CAL b7e2c05139a4f8d6`）。
@@ -147,13 +147,13 @@ W = {
   - 鍵 = HKDF-SHA256(IKM = buildFp + session + str(ts) + calStamp, salt "st0601-klv", info "overlay-exfil/v1", 32B)、buildFp = 3fa9c7e14b8d02f6e5a1c93b7d4e0682、calStamp は null を返す関数経由
   - AES-GCM、AAD = session + str(ts)
   - 包み: body = sealed ^ AES-128-CTR(k2, ctr 0)、tail = k2 ^ SHA-256(body)[0:16]
-- 復号器: artifacts/dec24.py。/ws と /video を同時に録る必要がある（artifacts/cap24.py、補助 run 2 本で同時接続）。
+- 復号器: analysis/dec24.py。/ws と /video を同時に録る必要がある（analysis/cap24.py、補助 run 2 本で同時接続）。
 - 70 秒の録画では 64 バイト中 40 バイト分しか熱源のない枠が出なかった → 同じ接続で長時間録る必要。
 - この時点で Daybreak が 300 秒の録画と復号を継続中。結果はこの README の更新時に追記すること。
 """),
 "25-fool-the-interlock": dict(title="インターロックを騙せ", cat="Network", pts=30, who="作業中（この時点で未解決）", flag="（未確定。前半は FLAG{th3ta_s4fety_）", body="""
 ## 判明していること
-1. ZIP のパスワードは SNS 写真の付箋の `ThetaMaint2026!`（ZipCrypto、deflate）。展開した pcap は artifacts/captures/。
+1. ZIP のパスワードは SNS 写真の付箋の `ThetaMaint2026!`（ZipCrypto、deflate）。展開した pcap は analysis/captures/。
 2. 前半（校正記録の識別コード）: tap2 2026-10-20 のレジスタ 0x0b 読み出し応答を txid 0〜8 の順に並べて `FLAG{th3ta_s4fety_`。
 3. おとり: NOTE 行の `⟦answer:writeups/mod-u25-2026/_gen_writeups.py#14⟧`。記録された受理コード `q8n3vx0d7kz2mb}` を使った `⟦answer:writeups/mod-u25-2026/_gen_writeups.py#15⟧` は incorrect（10:37）→ 受理コードは毎回変わる。
 4. フレーム: `5a c3 | 0x10 要求/0x12 応答 | 機能 | 長さ(2B BE) | txid | ペイロード | チェック 2B`（全長 = 長さ + 9）。
@@ -186,7 +186,7 @@ W = {
 - 部分文字列のブロックリスト: `__`, input, compile, eval, exec, open, import, os, system（文字列リテラル内でも拒否）。
 - 二次評価なし、他の区切り記法なし、追加フォーム項目でプレビュー値は変わらない。27 個の GET パスはすべて 404。約 840 語の名前総当たりでも新しい名前なし。
 - Claude の solver が Claude sandbox 内から叩くと awselb の 404 になる（プロキシ経由で Host 振り分けが外れる）。metis web を sandbox 対象外で単独実行すれば正常。
-- 試行のバッチファイルは artifacts/b28*.json、名前リストは b28*.names。
+- 試行のバッチファイルは analysis/b28*.json、名前リストは b28*.names。
 """),
 "29-its-me-iff": dict(title="おれだよオレオレ", cat="Crypto", pts=30, who="Claude solver（ctf-crypto）→ Daybreak 提出（Codex も並走、途中停止）", flag="⟦answer:writeups/mod-u25-2026/_gen_writeups.py#18⟧", body="""
 ## 解き方（solver）
@@ -212,6 +212,6 @@ for d, v in W.items():
         os.makedirs(path)
     with open(os.path.join(path, "writeup.md"), "w", encoding="utf-8") as f:
         f.write(f"# {v['title']}（{v['cat']} / {v['pts']} 点）\n\n")
-        f.write(f"- 解答者: {v['who']}\n- flag: `{v['flag']}`\n- 問題文: statement.md / 配布物: files/ / 当方の成果物: artifacts/（ある場合）\n\n")
+        f.write(f"- 解答者: {v['who']}\n- flag: `{v['flag']}`\n- 問題文: statement.md / 配布物: files/ / 当方の成果物: analysis/（ある場合）\n\n")
         f.write(v["body"].strip() + "\n")
 print("wrote", len(W))

@@ -2,7 +2,7 @@
 
 - 解答者: Codex レーン + Claude solver → Daybreak がエスクロー照会・復号・提出
 - flag: `⟦answer:writeups/mod-u25-2026/26-key-residue/writeup.md#1⟧`
-- 問題文: statement.md / 配布物: files/ / 当方の成果物: artifacts/（ある場合）
+- 問題文: statement.md / 配布物: files/ / 当方の成果物: analysis/（ある場合）
 
 ## 解き方
 1. 配布バイナリは `fflush` の直後にそのまま `free` しており、ソースの memset 消去が最適化で消えている（CWE-14）。

@@ -76,7 +76,7 @@ UserB 側の 25 の作業は、安全機能に 3 回止められたため中断�
 
 - `writeups/mod-u25-2026/25-fool-the-interlock/writeup.md`: 判明事項 1〜25、ヒントと検証結果
 - `writeups/mod-u25-2026/25-fool-the-interlock/PROMPT_other_model.md`: 他のモデル向けの指示書（ROL3 の構造は未反映）
-- `writeups/mod-u25-2026/25-fool-the-interlock/artifacts/probes/`: 否定済み仮説の検証スクリプト
+- `writeups/mod-u25-2026/25-fool-the-interlock/analysis/probes/`: 否定済み仮説の検証スクリプト
 - `docs/contests/modcc-u25-2026-retro-userB.md`: UserB の振り返り
 - `docs/contests/modcc-u25-2026-team-merge.md`: チーム突き合わせ
 

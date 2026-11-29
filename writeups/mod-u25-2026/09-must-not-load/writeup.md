@@ -2,7 +2,7 @@
 
 - 解答者: Claude solver（ctf-web）→ Daybreak 提出
 - flag: `⟦answer:writeups/mod-u25-2026/09-must-not-load/writeup.md#1⟧`
-- 問題文: statement.md / 配布物: files/ / 当方の成果物: artifacts/（ある場合）
+- 問題文: statement.md / 配布物: files/ / 当方の成果物: analysis/（ある場合）
 
 ## 解き方
 1. `POST /import`（multipart の `xmlfile`）に外部実体を含む XML を送る。`<equipment><name>&x;</name><quantity>1</quantity></equipment>` で `file:///etc/passwd` が結果表に出る → XXE（lxml、resolve_entities=True。SafeFileResolver は通常ファイルに限るだけ）。

@@ -29,9 +29,9 @@ V は書き込み成功時の 0x90 応答に付く 4 バイト（接続ごとに
 ## 手元にある材料（ディレクトリ: writeups/mod-u25-2026/25-fool-the-interlock/）
 - statement.md: 問題文
 - files/: 配布物（operations_manual.md、network_diagram.svg、mon-01_maint_export.zip。zip のパスワードは `ThetaMaint2026!`）
-- artifacts/captures/: zip を展開した pcap
+- analysis/captures/: zip を展開した pcap
 - writeup.md: これまでの判明事項（1〜25 番）。最初に必ず全部読むこと
-- artifacts/probes/: 否定済みの仮説の検証スクリプト
+- analysis/probes/: 否定済みの仮説の検証スクリプト
 
 ## 接続先
 `nc network-03.ctfd.contest 30005`（大会 VPN 内。独自バイナリプロトコル ACP）

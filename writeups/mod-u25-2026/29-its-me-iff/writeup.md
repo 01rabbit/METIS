@@ -2,7 +2,7 @@
 
 - 解答者: Claude solver（ctf-crypto）→ Daybreak 提出（Codex も並走、途中停止）
 - flag: `⟦answer:writeups/mod-u25-2026/29-its-me-iff/writeup.md#1⟧`
-- 問題文: statement.md / 配布物: files/ / 当方の成果物: artifacts/（ある場合）
+- 問題文: statement.md / 配布物: files/ / 当方の成果物: analysis/（ある場合）
 
 ## 解き方（solver）
 1. nonce モデル k = A + e、A = SHA512('IFF-NONCE-SALT/v1' || msg) mod n、h = SHA256(msg) mod n、曲線 brainpoolP256r1。e = s⁻¹·r·d + (s⁻¹·h − A) mod n。

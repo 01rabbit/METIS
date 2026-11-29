@@ -2,7 +2,7 @@
 
 - 解答者: Claude solver（ctf-forensics）が独立に取得。提出時は既にチーム正解
 - flag: `⟦answer:writeups/mod-u25-2026/20-supposedly-migrated/writeup.md#1⟧`
-- 問題文: statement.md / 配布物: files/ / 当方の成果物: artifacts/（ある場合）
+- 問題文: statement.md / 配布物: files/ / 当方の成果物: analysis/（ある場合）
 
 ## 解き方（solver）
 - 2 つの keylog を連結して outside.pcap の TLS を復号。www.supplier-gate.jp への `POST /report/submit` は 3 件。

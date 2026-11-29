@@ -2,7 +2,7 @@
 
 - 解答者: Daybreak
 - flag: `⟦answer:writeups/mod-u25-2026/21-medevac-route/writeup.md#1⟧`
-- 問題文: statement.md / 配布物: files/ / 当方の成果物: artifacts/（ある場合）
+- 問題文: statement.md / 配布物: files/ / 当方の成果物: analysis/（ある場合）
 
 ## 解き方
 1. route_crypt.py: 64bit LCG（A=6364136223846793005, C=1442695040888963407）で BASE, HOSPITAL, ROUTE, PHOTO, RELAY, TIMESTAMP を順に mix → 32 バイト鍵 → AES-CBC（先頭 16 バイトが IV）。

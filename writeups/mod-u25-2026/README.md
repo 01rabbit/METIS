@@ -2,8 +2,9 @@
 
 同じチームで並行して解いた UserA と UserB の METIS エージェントの記録を、このディレクトリにまとめた（認証情報は含めない）。
 
-- UserB の記録: 問題ごとのディレクトリ `NN-<slug>/` に statement.md（問題文）、files/（配布物）、artifacts/（解析スクリプトと中間成果物）、writeup.md（解き方・おとり・提出履歴）。
+- UserB の記録: 問題ごとのディレクトリ `NN-<slug>/` に statement.md（問題文）、files/（配布物）、analysis/（解析スクリプトと中間成果物）、writeup.md（解き方・おとり・提出履歴）。
 - UserA の記録: 直下の `<番号>-<題名>.md`（`metis writeup save` の形式）と、その解析スクリプト `files/<番号>/`。
+- リポジトリの検査（`scripts/check_repo.py`）に合わせ、UserB の `artifacts/` は `analysis/` に改名した。flag の形の文字列を含む配布物と記録（18 の fw.bin、19 の orders.jsonl と codex-answer.json、25 の tap2_sensorb_hmi__2026-10-20.pcap、27 の record_dist.zip、30 の fire_control）は git から外した。統合したマシンの `.metis-state/mod-u25-2026-dist/` に同じ相対パスで残してある。
 - どちらの解き方を採用するかは [docs/contests/modcc-u25-2026-team-merge.md](../../docs/contests/modcc-u25-2026-team-merge.md) の 2 章で決めた。下の解答状況の表の WriteUp 欄に「採用」と示す。UserA の記録のうち状態欄が古い 9・21・24・25 には、冒頭に注記を付けた。
 
 - 採点サイト: CTFd（https://c.contest2627.mod.go.jp/）。全 28 問（Welcome は採点外）、配点 10 / 20 / 30 固定、flag は FLAG{...}（問題ごとの指定を優先。13 は小文字 flag{}）。
@@ -15,7 +16,7 @@
 - 両者の突き合わせ（索引）: [docs/contests/modcc-u25-2026-team-merge.md](../../docs/contests/modcc-u25-2026-team-merge.md)
 - 総括（知見・間違い・道具の問題点）: [UserB](../../docs/contests/modcc-u25-2026-retro-userB.md)、[UserA](../../docs/contests/modcc-u25-2026-retro-userA.md)
 - 25 の引き継ぎ: [UserA → UserB](../../docs/contests/modcc-u25-2026-25-handoff-userA.md)、[UserB の返信](../../docs/contests/modcc-u25-2026-25-reply-to-userA.md)
-- 各問題: `NN-<slug>/` の `writeup.md` → `statement.md` → `files/`（配布物そのもの）→ `artifacts/`（解析スクリプト・録画・中間成果物）の順に読む。
+- 各問題: `NN-<slug>/` の `writeup.md` → `statement.md` → `files/`（配布物そのもの）→ `analysis/`（解析スクリプト・録画・中間成果物）の順に読む。
 - スクリプト内のパスは `./`（リポジトリ直下）と `$SCRATCH`（作業用一時ディレクトリ）に置き換えてある。再実行するときは、入力ファイルの場所を合わせる。
 - 未解決の 25 は `25-fool-the-interlock/writeup.md` の末尾（ヒントと検証結果）と `PROMPT_other_model.md`（引き継ぎ用の指示書）を参照。
 - チームの WriteUp を合わせるときは、各 `writeup.md` の「解答者」欄を手がかりに追記する。

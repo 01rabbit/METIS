@@ -2,10 +2,10 @@
 
 - 解答者: 未解決で確定（2026-11-29）。UserA・UserB の AI エージェントとも解けなかった
 - flag: `（未確定。前半は FLAG{th3ta_s4fety_）`
-- 問題文: statement.md / 配布物: files/ / 当方の成果物: artifacts/（ある場合）
+- 問題文: statement.md / 配布物: files/ / 当方の成果物: analysis/（ある場合）
 
 ## 判明していること
-1. ZIP のパスワードは SNS 写真の付箋の `ThetaMaint2026!`（ZipCrypto、deflate）。展開した pcap は artifacts/captures/。
+1. ZIP のパスワードは SNS 写真の付箋の `ThetaMaint2026!`（ZipCrypto、deflate）。展開した pcap は analysis/captures/。
 2. 前半（校正記録の識別コード）: tap2 2026-10-20 のレジスタ 0x0b 読み出し応答を txid 0〜8 の順に並べて `FLAG{th3ta_s4fety_`。
 3. おとり: NOTE 行の `⟦answer:writeups/mod-u25-2026/25-fool-the-interlock/writeup.md#1⟧`。記録された受理コード `q8n3vx0d7kz2mb}` を使った `⟦answer:writeups/mod-u25-2026/25-fool-the-interlock/writeup.md#2⟧` は incorrect（10:37）→ 受理コードは毎回変わる。
 4. フレーム: `5a c3 | 0x10 要求/0x12 応答 | 機能 | 長さ(2B BE) | txid | ペイロード | チェック 2B`（全長 = 長さ + 9）。
@@ -64,8 +64,8 @@
 - Claude 側の作業は、応答関数の探索中に安全機能のブロックを 2 回受けた時点で止めた。言い換えによる回避はしていない（18 と同じく、大会後に誤検知として報告する予定）。
 
 ## 成果物
-- artifacts/probes/: 応答関数の検証スクリプト一式（speck*.py、simon.py、tea/xxtea/skip32/hash/mac/mix 系の probe、crc_* など）。
-- artifacts/s25*.json: live 接続用の exchange スクリプト。
+- analysis/probes/: 応答関数の検証スクリプト一式（speck*.py、simon.py、tea/xxtea/skip32/hash/mac/mix 系の probe、crc_* など）。
+- analysis/s25*.json: live 接続用の exchange スクリプト。
 - フレーム生成（検証済み）:
 
 ```python

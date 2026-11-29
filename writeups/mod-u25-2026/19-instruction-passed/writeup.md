@@ -2,7 +2,7 @@
 
 - 解答者: Codex レーンが独立に取得。提出時は既にチーム正解
 - flag: `⟦answer:writeups/mod-u25-2026/19-instruction-passed/writeup.md#1⟧`
-- 問題文: statement.md / 配布物: files/ / 当方の成果物: artifacts/（ある場合）
+- 問題文: statement.md / 配布物: files/ / 当方の成果物: analysis/（ある場合）
 
 ## 解き方（Codex）
 - spec.md の正規形と key.hex で全 300 件の HMAC-SHA256 タグを再計算 → 6 件が不一致。
