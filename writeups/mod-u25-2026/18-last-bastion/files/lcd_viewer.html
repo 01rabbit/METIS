@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR-2100 前面パネル ビューア</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; margin: 16px; max-width: 760px; }
+  h1 { font-size: 1.1rem; }
+  textarea { width: 100%; box-sizing: border-box; height: 7em; font-family: monospace; }
+  canvas { image-rendering: pixelated; background: #111; display: block; margin: 12px 0;
+           width: 100%; max-width: 512px; border: 1px solid #888; }
+  .hint { color: #666; font-size: .85rem; }
+  button { padding: .4em .9em; }
+</style>
+</head>
+<body>
+<h1>PR-2100 前面パネル(グラフィック液晶)ビューア</h1>
+<p class="hint">
+  保守ポートの「液晶取得」で得た表示データ(1024 バイト、ページ形式)を、
+  16 進または Base64 で貼り付けて「表示」を押す。128×64 ドットに描画する。
+  ページ形式: 1 バイト = 縦 8 ドット(最下位ビットが上端)、列を左から 128 本、
+  それを縦に 8 段(ページ)。
+</p>
+<textarea id="in" placeholder="例: 00 7e 11 ... もしくは Base64 文字列"></textarea>
+<button id="go">表示</button>
+<canvas id="cv" width="128" height="64"></canvas>
+<p class="hint" id="status"></p>
+<script>
+function parseBytes(t) {
+  t = t.trim();
+  // Base64 を試す(16進に見えなければ)
+  if (!/^[0-9a-fA-F\s,x]+$/.test(t)) {
+    try {
+      const bin = atob(t.replace(/\s+/g, ""));
+      const a = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+      return a;
+    } catch (e) { /* fall through */ }
+  }
+  const hex = t.replace(/0x/g, "").match(/[0-9a-fA-F]{2}/g) || [];
+  return Uint8Array.from(hex.map(h => parseInt(h, 16)));
+}
+function draw() {
+  const bytes = parseBytes(document.getElementById("in").value);
+  const W = 128, PAGES = 8;
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#0b1a0b"; ctx.fillRect(0, 0, W, 64);
+  ctx.fillStyle = "#6fe06f";
+  for (let page = 0; page < PAGES; page++) {
+    for (let col = 0; col < W; col++) {
+      const b = bytes[page * W + col] || 0;
+      for (let bit = 0; bit < 8; bit++) {
+        if (b & (1 << bit)) ctx.fillRect(col, page * 8 + bit, 1, 1);
+      }
+    }
+  }
+  document.getElementById("status").textContent =
+    bytes.length + " バイト読み込み(必要: 1024)";
+}
+document.getElementById("go").addEventListener("click", draw);
+</script>
+</body>
+</html>

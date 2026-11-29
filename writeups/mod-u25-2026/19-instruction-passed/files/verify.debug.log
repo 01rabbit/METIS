@@ -1,0 +1,11 @@
+# verify.debug.log (本番検証器デバッグ出力・抜粋)
+# fields: ts ref expected got result
+# compares short-form MAC (base64)
+2026-09-24T17:31:33Z ebd2_31cd_21ee expected=7CA= got=7CA= result=ACCEPT
+2026-10-03T11:05:17Z a0dd_40ed_cdbb expected=Kkw= got=Kkw= result=ACCEPT
+2026-10-06T20:22:17Z c355_04ac_f745 expected=DFI= got=DFI= result=ACCEPT
+2026-09-29T05:28:28Z 5dcd_9130_4b64 expected=I/E= got=I/E= result=ACCEPT
+2026-09-25T02:20:12Z 7dce_fcec_4cff expected=ru4= got=ru4= result=ACCEPT
+2026-09-30T10:26:02Z 962d_1639_01fb expected=wLw= got=wLw= result=ACCEPT
+2026-09-29T07:56:19Z fc0e_0d6f_e40c expected=n1I= got=VX4= result=REJECT
+2026-09-23T18:32:07Z 2e91_6d8e_f7d6 expected=I8k= got=I8Q= result=REJECT
