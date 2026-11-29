@@ -61,7 +61,7 @@
 | 22 | Welcome! | OSINT | 20 | 正解（採点外） | チーム |
 | 23 | 虚航 | Programming | 20 | 正解 | チーム |
 | 24 | ISR オーバーレイ — Bay 7 | Forensics | 30 | 正解 | Daybreak |
-| 25 | インターロックを騙せ | Network | 30 | 未解決（ヒント未開封） | — |
+| 25 | インターロックを騙せ | Network | 30 | 未解決で確定（ヒント 2・3 開封） | — |
 | 26 | 鍵の残滓 | Programming | 30 | 正解 | Codex + solver + Daybreak |
 | 27 | 部隊の残像 | Pwn | 20 | 正解 | チーム |
 | 28 | 蜃楼海市 | Web | 30 | 正解 | チーム |
