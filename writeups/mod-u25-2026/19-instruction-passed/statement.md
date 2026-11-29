@@ -14,9 +14,9 @@
 * **verify.debug.log**（本番検証器のデバッグ抜粋。短縮MACのbase64とACCEPT/REJECT）
 
 
-解答形式： FLAG{refの値}
+解答形式： ⟦answer:writeups/mod-u25-2026/19-instruction-passed/statement.md#1⟧
 
-（例: FLAG{abcd_1234_ef56}）
+（例: ⟦answer:writeups/mod-u25-2026/19-instruction-passed/statement.md#2⟧）
 
 
 connection_info: None

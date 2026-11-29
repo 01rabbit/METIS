@@ -1,7 +1,7 @@
 # 通ってしまった指示（Crypto / 20 点）
 
 - 解答者: Codex レーンが独立に取得。提出時は既にチーム正解
-- flag: `FLAG{7379_78b5_ee25}`
+- flag: `⟦answer:writeups/mod-u25-2026/19-instruction-passed/writeup.md#1⟧`
 - 問題文: statement.md / 配布物: files/ / 当方の成果物: artifacts/（ある場合）
 
 ## 解き方（Codex）
@@ -10,4 +10,4 @@
 - 全体タグは不一致だが先頭 2 バイト（c128）が一致する記録はただ 1 件、ref 7379_78b5_ee25。
 
 ## 提出
-- FLAG{7379_78b5_ee25} → already_solved（10:12）
+- ⟦answer:writeups/mod-u25-2026/19-instruction-passed/writeup.md#1⟧ → already_solved（10:12）

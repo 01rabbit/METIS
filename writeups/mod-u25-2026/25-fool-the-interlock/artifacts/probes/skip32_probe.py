@@ -33,7 +33,7 @@ def crypt(key, x, decrypt=False):
         wr^=g(key,k,wl)^k;k+=step;wl^=g(key,k,wr)^k;k+=step
     return (wr<<16)|wl
 
-words=[b"ThetaMaint2026!",b"th3ta_s4fety_",b"FLAG{th3ta_s4fety_",b"q8n3vx0d7kz2mb}",b"ACP"]
+words=[b"ThetaMaint2026!",b"th3ta_s4fety_",b"⟦answer:writeups/mod-u25-2026/25-fool-the-interlock/artifacts/probes/skip32_probe.py#1⟧",b"ACP"]
 for se in ("big","little"):
   for ce in ("big","little"):
     for mode in range(12+len(words)*4):

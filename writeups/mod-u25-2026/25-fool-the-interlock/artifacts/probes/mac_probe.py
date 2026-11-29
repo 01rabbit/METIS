@@ -4,7 +4,7 @@ from cryptography.hazmat.primitives.cmac import CMAC
 from cryptography.hazmat.primitives.ciphers import algorithms
 
 P=[(0x5a17c0de,0x11223344,0x7c789564),(0x5a17c0de,0xa5a5f00d,0xd8468f29),(0x3c9e0b71,0xcafe0001,0xabf57a17),(0x3c9e0b71,0x6e2d9a47,0x8d69a822),(0xd24b6a05,0x93c10f58,0x21253098),(0xd24b6a05,0x2b7f44e3,0xe4d76d45)]
-materials=[b'ThetaMaint2026!',b'th3ta_s4fety_',b'FLAG{th3ta_s4fety_',b'q8n3vx0d7kz2mb}',b'ACP',b'']
+materials=[b'ThetaMaint2026!',b'th3ta_s4fety_',b'⟦answer:writeups/mod-u25-2026/25-fool-the-interlock/artifacts/probes/mac_probe.py#1⟧',b'ACP',b'']
 for se,ce,re in itertools.product(('big','little'),repeat=3):
  for base in materials:
   for kd in ('pad','md5','sha256','session-repeat','md5-base-session','sha-base-session'):

@@ -15,7 +15,7 @@
 ※VPN接続した状態で接続ください。
 
 解答形式: flag{...}
-(例: flag{example_flag})
+(例: ⟦answer:writeups/mod-u25-2026/15-observe-and-snipe/statement.md#1⟧)
 
 
 connection_info: None

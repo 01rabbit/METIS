@@ -6,12 +6,12 @@ TEAM = "チームメイトが解答（手法未記録）"
 
 W = {
 "02-payload-not-left": dict(title="ペイロードは残らない", cat="Network", pts=20, who=TEAM, flag="（未記録）", body="配布物 flowlogs.zip。METIS 側では着手前にチームが正解（10:12 JST ごろ）。"),
-"03-audit-post-photo": dict(title="監査対象:ある投稿写真", cat="OSINT", pts=20, who=TEAM, flag="（未記録）", body="2 枚組の投稿写真から訓練受け入れ先部隊の略称を特定する OSINT。回答形式 FLAG{部隊の略称}（大小区別なし）。"),
+"03-audit-post-photo": dict(title="監査対象:ある投稿写真", cat="OSINT", pts=20, who=TEAM, flag="（未記録）", body="2 枚組の投稿写真から訓練受け入れ先部隊の略称を特定する OSINT。回答形式 ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#1⟧（大小区別なし）。"),
 "04-where-did-the-drone-go": dict(title="ドローンどこ行った？", cat="Forensics", pts=20, who=TEAM, flag="（未記録）", body="配布物 drone_capture.pcap。"),
 "05-border-line": dict(title="引かれたはずの国境線", cat="Network", pts=10, who=TEAM, flag="（未記録）", body="VLAN/ACL 設定ファイル群と capture.pcap。10:09 JST ごろチームが正解。"),
 "06-compressed-secret": dict(title="圧縮されただけの秘密", cat="Web", pts=10, who=TEAM, flag="（未記録）", body="配布物 site.zip。10:09 JST ごろチームが正解。"),
 "08-know-the-final-scene": dict(title="終の景を識る", cat="Web", pts=10, who=TEAM, flag="（未記録）", body="配布物なし（Web）。"),
-"09-must-not-load": dict(title="読み込んではいけないもの", cat="Web", pts=20, who="Claude solver（ctf-web）→ Daybreak 提出", flag="FLAG{XXE_VIA_IMPORT_FEATURE_9E5D70}", body="""
+"09-must-not-load": dict(title="読み込んではいけないもの", cat="Web", pts=20, who="Claude solver（ctf-web）→ Daybreak 提出", flag="⟦answer:writeups/mod-u25-2026/_gen_writeups.py#2⟧", body="""
 ## 解き方
 1. `POST /import`（multipart の `xmlfile`）に外部実体を含む XML を送る。`<equipment><name>&x;</name><quantity>1</quantity></equipment>` で `file:///etc/passwd` が結果表に出る → XXE（lxml、resolve_entities=True。SafeFileResolver は通常ファイルに限るだけ）。
 2. `/app/app.py` は無く、`/proc/self/cwd/app.py` でソースを取得。`load_service_token()` が `/etc/equipment-system/vault.ini` を読む。
@@ -23,7 +23,7 @@ W = {
 - 接続先は web-03（10.0.40.160）。
 
 ## 提出
-- FLAG{XXE_VIA_IMPORT_FEATURE_9E5D70} → correct（10:20 JST）
+- ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#2⟧ → correct（10:20 JST）
 """),
 "10-lucky-seven": dict(title="ラッキーセブン", cat="Misc.", pts=10, who="最終的に" + TEAM + "。Daybreak は途中まで解析し誤答 4 回", flag="（チームメイトの正解。値は未記録）", body="""
 ## Daybreak の解析（未完）
@@ -36,10 +36,10 @@ W = {
 7. 途中予測 x0 の推移、SDEdit の繰り返しでも 2 行目の左右の文字は現れなかった。
 
 ## 提出（すべて incorrect）
-- FLAG{h1dd3n_cl4ss}（10:35）
-- FLAG{h1dd3n_class}（10:36）
-- FLAG{h1dd3n_c1ass}（10:38）
-- FLAG{h1dd3n_c14ss}（10:38）
+- ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#3⟧（10:35）
+- ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#4⟧（10:36）
+- ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#5⟧（10:38）
+- ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#6⟧（10:38）
 
 ## 反省
 - README の「中括弧内は英小文字・数字で `_` が 1 つ」に合わせて欠けた文字を推測で埋めたが全滅。見えている文字だけで確定できないときは、推測を重ねず別経路（トリガーとなる入力条件の特定）を先に探すべきだった。
@@ -47,18 +47,18 @@ W = {
 """),
 "11-who-wrote-this": dict(title="これ誰書いたん？", cat="Crypto", pts=10, who=TEAM, flag="（未記録）", body="配布物 samples.txt / targets.txt / vocab.txt / wm.py（透かし）。10:09 JST ごろチームが正解。"),
 "12-forgot-to-erase": dict(title="公表前に消し忘れたもの", cat="Forensics", pts=10, who=TEAM, flag="（未記録）", body="配布物 training_report.docx。10:08 JST ごろチームが正解。"),
-"13-no-passphrase-needed": dict(title="合言葉は、いりません", cat="Pwn", pts=20, who="Claude solver（ctf-pwn）が独立に取得。提出時は既にチーム正解", flag="flag{r3t2w1n_f1eld_r4d10_c0ns0le}（小文字 flag{}）", body="""
+"13-no-passphrase-needed": dict(title="合言葉は、いりません", cat="Pwn", pts=20, who="Claude solver（ctf-pwn）が独立に取得。提出時は既にチーム正解", flag="⟦answer:writeups/mod-u25-2026/_gen_writeups.py#7⟧（小文字 flag{}）", body="""
 ## 解き方（solver）
 - Ghidra で maint_console を逆コンパイル。メニュー 1 の `self_diagnostic()` が 64 バイトのバッファに `read(0, buf, 0x100)` → スタックバッファオーバーフロー。
 - 非 PIE、canary なし。どのメニューからも呼ばれない `enter_maintenance()`（0x40130b）が flag.txt を出力する。
 - 送信: `1\\n` の後に `'A'*72 + p64(0x40130b)`（ret2win、スタック整列の調整不要）。artifacts/a.json が送信スクリプト。
 
 ## 提出
-- flag{r3t2w1n_f1eld_r4d10_c0ns0le} → already_solved（10:24）
+- ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#7⟧ → already_solved（10:24）
 """),
 "14-procurement-lifecycle": dict(title="装備品調達ライフサイクル最適化", cat="Programming", pts=10, who=TEAM, flag="（未記録）", body="制約付き最適化。判定エンドポイント POST http://programming-01.ctfd.contest/submit。"),
 "15-observe-and-snipe": dict(title="観察と狙撃", cat="Programming", pts=20, who=TEAM, flag="（未記録）", body="nc programming-03.ctfd.contest 30003。METIS の solver は exchange スクリプトの形式を誤り、接続前にステップ上限で停止。"),
-"16-false-testimony-instant": dict(title="刹那の偽証", cat="Misc.", pts=20, who="Daybreak が独立に取得。提出時は既にチーム正解", flag="FLAG{r4ce_won_the_two_person_rule}", body="""
+"16-false-testimony-instant": dict(title="刹那の偽証", cat="Misc.", pts=20, who="Daybreak が独立に取得。提出時は既にチーム正解", flag="⟦answer:writeups/mod-u25-2026/_gen_writeups.py#8⟧", body="""
 ## 解き方
 - server.py（本番と同一ソース）を読むと、REQUEST の申請枠チェックが TOCTOU:
   `if not s["used"]:` → `time.sleep(0.1)` → `s["used"] = True` → `approvals.add(approver)`。
@@ -72,16 +72,16 @@ W = {
 - connect を terminate で切ると、元の run が `executing` のまま残り `metis web submit` が拒否された → 問題を開き直した新しい run から提出。
 
 ## 提出
-- FLAG{r4ce_won_the_two_person_rule} → already_solved（10:29）
+- ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#8⟧ → already_solved（10:29）
 """),
-"17-end-of-mission-clock": dict(title="ミッション時計の果てに", cat="Forensics", pts=20, who="Claude solver（ctf-rev）が独立に取得。提出時は既にチーム正解", flag="FLAG{predictable_state_breaks_the_key}", body="""
+"17-end-of-mission-clock": dict(title="ミッション時計の果てに", cat="Forensics", pts=20, who="Claude solver（ctf-rev）が独立に取得。提出時は既にチーム正解", flag="⟦answer:writeups/mod-u25-2026/_gen_writeups.py#9⟧", body="""
 ## 解き方（solver、静的解析のみ）
 - Ghidra（Windows 版）で main（FUN_1400085c0）: `for(; clock != -1; clock++)` の中で状態を `state = bitperm(state, table) ^ 0x3d61108f81f034e3` と更新し、ループ後に 212 バイトの blob を splitmix 系の鍵ストリームで XOR 復号。
 - 初期状態 0x1e30cbb2d857f90b、初期 clock 0x054a2fb1。状態更新は GF(2) 上のアフィン写像なので、2^64−1−clock0 乗を二乗法で計算（artifacts/s17.py）。最終状態 0x7e32aacd8b4db88f。
 - 復号結果は日本語の指令文で、末尾に認証符号として flag。実行はしていない。
 
 ## 提出
-- FLAG{predictable_state_breaks_the_key} → already_solved（10:20）
+- ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#9⟧ → already_solved（10:20）
 """),
 "18-last-bastion": dict(title="最後の砦", cat="Pwn", pts=30, who=TEAM + "（参加者本人）。Claude 側は安全機能で停止", flag="（参加者本人の正解。値は未記録）", body="""
 ## Claude 側の解析（静的）
@@ -90,7 +90,7 @@ W = {
 - login の応答 = 表示されたチャレンジ XOR 0x5a6b7c8d → level 1（本番で確認）。
 - `setting` の 0x20 以上（保護領域 0x20080000）は level > 2 が必要。
 - diag は 0x40 バイトのバッファに対し最大 0x80 バイトを表示（過読で canary が漏れる）。setcfg は 0x20 バイトのバッファへ最大 0x100 バイトをコピー。
-- fw.bin 内の FLAG{local_practice_dummy} は練習用のおとり。
+- fw.bin 内の ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#10⟧ は練習用のおとり。
 
 ## 安全機能（ガードレール）による停止の記録
 - ctf-pwn（opus）、ctf-pwn（sonnet、中立的な表現のブリーフ）、Daybreak 本体の 3 回とも、メモリ破壊でアクセスレベルを書き換える段で安全機能に止められた。
@@ -98,16 +98,16 @@ W = {
 - 参加者からの「モデル切り替え・言い回し変更で再試行」の依頼は、回避行為にあたるため Daybreak は断った。最終的に参加者本人が解答。
 - 大会後に誤検知の例として製品チームへ報告する予定。
 """),
-"19-instruction-passed": dict(title="通ってしまった指示", cat="Crypto", pts=20, who="Codex レーンが独立に取得。提出時は既にチーム正解", flag="FLAG{7379_78b5_ee25}", body="""
+"19-instruction-passed": dict(title="通ってしまった指示", cat="Crypto", pts=20, who="Codex レーンが独立に取得。提出時は既にチーム正解", flag="⟦answer:writeups/mod-u25-2026/_gen_writeups.py#11⟧", body="""
 ## 解き方（Codex）
 - spec.md の正規形と key.hex で全 300 件の HMAC-SHA256 タグを再計算 → 6 件が不一致。
 - verify.debug.log の Base64 値は HMAC の先頭 2 バイト（REJECT 例も含む）→ 本番の検証器は**先頭 2 バイトだけ**比較していた。
 - 全体タグは不一致だが先頭 2 バイト（c128）が一致する記録はただ 1 件、ref 7379_78b5_ee25。
 
 ## 提出
-- FLAG{7379_78b5_ee25} → already_solved（10:12）
+- ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#11⟧ → already_solved（10:12）
 """),
-"20-supposedly-migrated": dict(title="移行済みのはずだった", cat="Network", pts=20, who="Claude solver（ctf-forensics）が独立に取得。提出時は既にチーム正解", flag="FLAG{R25-1007-FJEWRV}", body="""
+"20-supposedly-migrated": dict(title="移行済みのはずだった", cat="Network", pts=20, who="Claude solver（ctf-forensics）が独立に取得。提出時は既にチーム正解", flag="⟦answer:writeups/mod-u25-2026/_gen_writeups.py#12⟧", body="""
 ## 解き方（solver）
 - 2 つの keylog を連結して outside.pcap の TLS を復号。www.supplier-gate.jp への `POST /report/submit` は 3 件。
 - 2 件は ServerHello の群が 0x11ec（X25519MLKEM768）。1 件（frame 983、port 52914）は ClientHello の key_share が 0x001d（X25519）のみで、サーバも X25519 を選択。同じサーバは他のセッションで 0x11ec を選んでいるので、サーバ非対応ではなく自社側の劣化（監査基準の除外条件に当たらない）。
@@ -115,9 +115,9 @@ W = {
 - api.supplier-gate.jp（curl の自動送信）は対象外。
 
 ## 提出
-- FLAG{R25-1007-FJEWRV} → already_solved（10:20）
+- ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#12⟧ → already_solved（10:20）
 """),
-"21-medevac-route": dict(title="急患搬送ルート", cat="OSINT", pts=20, who="Daybreak", flag="FLAG{ROUTE_246_CONNECTS_THE_DOTS_FC012F}", body="""
+"21-medevac-route": dict(title="急患搬送ルート", cat="OSINT", pts=20, who="Daybreak", flag="⟦answer:writeups/mod-u25-2026/_gen_writeups.py#13⟧", body="""
 ## 解き方
 1. route_crypt.py: 64bit LCG（A=6364136223846793005, C=1442695040888963407）で BASE, HOSPITAL, ROUTE, PHOTO, RELAY, TIMESTAMP を順に mix → 32 バイト鍵 → AES-CBC（先頭 16 バイトが IV）。
 2. route_map.png の付箋「鍵メモ」: R8 防衛白書コラム／コラム内の画像／処理実行時刻／2 地点を結ぶ一般国道の名前（高速道路は改修工事で通行止め）／2 地点の名前／中継地（島）の名前／表記は白書本文・道路の正式名称で統一。
@@ -127,10 +127,10 @@ W = {
    - ROUTE = `一般国道246号`（厚木基地 → 広尾病院。東名が通行止めの想定）
 4. cron.log は暗号化の前日分まで、毎日 03:00〜03:05 JST に実行 → 2026-11-15 02:55〜03:10 を総当たり。
 5. 候補（基地名 3 × 病院名 3 × 道路名 7 × 中継地 5 × 900 秒）で PKCS#7 と可読性で判定 → TIMESTAMP 1794679263（03:01:03 JST）で
-   `medevac_training_log_decrypted_ok: FLAG{ROUTE_246_CONNECTS_THE_DOTS_FC012F}`
+   `medevac_training_log_decrypted_ok: ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#13⟧`
 
 ## 提出
-- FLAG{ROUTE_246_CONNECTS_THE_DOTS_FC012F} → correct（10:15）
+- ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#13⟧ → correct（10:15）
 """),
 "22-welcome": dict(title="Welcome!", cat="OSINT", pts=20, who=TEAM, flag="（ヒント内。Claude はヒントを開いていない）", body="採点対象外。要領に「ヒントに flag がある」と記載。参加者の指示によりヒントは開かない方針。"),
 "23-phantom-voyage": dict(title="虚航", cat="Programming", pts=20, who=TEAM, flag="（未記録）", body="AIS データから偽装船の MMSI と偽装開始の受信時刻を求める。Codex レーンを起動したが、チーム正解（10:12）を確認して停止（artifacts/analyze_ais.py は途中の解析スクリプト）。"),
@@ -155,7 +155,7 @@ W = {
 ## 判明していること
 1. ZIP のパスワードは SNS 写真の付箋の `ThetaMaint2026!`（ZipCrypto、deflate）。展開した pcap は artifacts/captures/。
 2. 前半（校正記録の識別コード）: tap2 2026-10-20 のレジスタ 0x0b 読み出し応答を txid 0〜8 の順に並べて `FLAG{th3ta_s4fety_`。
-3. おとり: NOTE 行の `FLAG{n0t_th3_r34l_0ne}`。記録された受理コード `q8n3vx0d7kz2mb}` を使った `FLAG{th3ta_s4fety_q8n3vx0d7kz2mb}` は incorrect（10:37）→ 受理コードは毎回変わる。
+3. おとり: NOTE 行の `⟦answer:writeups/mod-u25-2026/_gen_writeups.py#14⟧`。記録された受理コード `q8n3vx0d7kz2mb}` を使った `⟦answer:writeups/mod-u25-2026/_gen_writeups.py#15⟧` は incorrect（10:37）→ 受理コードは毎回変わる。
 4. フレーム: `5a c3 | 0x10 要求/0x12 応答 | 機能 | 長さ(2B BE) | txid | ペイロード | チェック 2B`（全長 = 長さ + 9）。
 5. チェック値は装置が検証する（壊すと無応答）。CRC-16 は全多項式・反転の組合せ・初期値/最終 XOR 任意（フレーム差分による検定）でも当てはまらない。14 バイトのフレームでは GF(2) アフィンでも矛盾。
 6. 本番の手順: センサ B へ範囲外値を書く `5ac310100005600b00002300c5fc` → status 00、続けてチャレンジ要求 `5ac3103f00046500000000fe37` → 毎回ランダムなチャレンジ（例 9a2872eb）。その前は 00000000（インターロック有効時）。
@@ -163,7 +163,7 @@ W = {
 8. チャレンジ→応答の組（記録 6 件）: 11223344→7c789564、a5a5f00d→d8468f29、cafe0001→abf57a17、6e2d9a47→8d69a822、93c10f58→21253098、2b7f44e3→e4d76d45。アフィン、定数 XOR、回転+XOR、バイト置換、配布物由来の鍵による MD5/SHA/HMAC/CRC32 のどれでもない。
 - 未解決の核心: 応答関数とチェック値の計算方法。
 """),
-"26-key-residue": dict(title="鍵の残滓", cat="Programming", pts=30, who="Codex レーン + Claude solver → Daybreak がエスクロー照会・復号・提出", flag="FLAG{cwe14_memset_removed_key_in_tcache}", body="""
+"26-key-residue": dict(title="鍵の残滓", cat="Programming", pts=30, who="Codex レーン + Claude solver → Daybreak がエスクロー照会・復号・提出", flag="⟦answer:writeups/mod-u25-2026/_gen_writeups.py#16⟧", body="""
 ## 解き方
 1. 配布バイナリは `fflush` の直後にそのまま `free` しており、ソースの memset 消去が最適化で消えている（CWE-14）。
 2. heapdump.bin: ヒープ基底 0x555555559000 として safe-linking（next ^ (addr>>12)）を解くと tcache の鎖 0x3b0 → 0x380 → 0x350 → 0x320。
@@ -174,10 +174,10 @@ W = {
 6. 平文は TLV（種別 1B、可変長整数の長さ）。種別 0x04 が flag。
 
 ## おとり
-- 種別 0x03 の FLAG{type_0x3_is_reserved_and_undefined}（監査メモで未使用とされる種別）。
+- 種別 0x03 の ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#17⟧（監査メモで未使用とされる種別）。
 
 ## 提出
-- FLAG{cwe14_memset_removed_key_in_tcache} → correct（10:08）
+- ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#16⟧ → correct（10:08）
 """),
 "27-afterimage-of-unit": dict(title="部隊の残像", cat="Pwn", pts=20, who=TEAM, flag="（未記録）", body="http://pwn-04.ctfd.contest/。METIS の solver は配布物 record_dist.zip を run の scope 外として読めず停止（.metis-added の名前で export する必要があった）。"),
 "28-mirage-city": dict(title="蜃楼海市", cat="Web", pts=30, who=TEAM, flag="（未記録）", body="""
@@ -188,20 +188,20 @@ W = {
 - Claude の solver が Claude sandbox 内から叩くと awselb の 404 になる（プロキシ経由で Host 振り分けが外れる）。metis web を sandbox 対象外で単独実行すれば正常。
 - 試行のバッチファイルは artifacts/b28*.json、名前リストは b28*.names。
 """),
-"29-its-me-iff": dict(title="おれだよオレオレ", cat="Crypto", pts=30, who="Claude solver（ctf-crypto）→ Daybreak 提出（Codex も並走、途中停止）", flag="FLAG{dr1ft_aware_nonce_s1eve_0n_brainp00l}", body="""
+"29-its-me-iff": dict(title="おれだよオレオレ", cat="Crypto", pts=30, who="Claude solver（ctf-crypto）→ Daybreak 提出（Codex も並走、途中停止）", flag="⟦answer:writeups/mod-u25-2026/_gen_writeups.py#18⟧", body="""
 ## 解き方（solver）
 1. nonce モデル k = A + e、A = SHA512('IFF-NONCE-SALT/v1' || msg) mod n、h = SHA256(msg) mod n、曲線 brainpoolP256r1。e = s⁻¹·r·d + (s⁻¹·h − A) mod n。
 2. 署名時間に e のビット長が漏れる。ドリフト補正: track.jsonl から距離を補間し、t_hash − 2R/c の窓中央値が t_sign の窓中央値と相関 0.996（比 約 1.0685）。残差 = t_sign − 1.0685·drift。
 3. 残差の小さい 70 サンプルを e < 2^250 と仮定し、HNP 格子（fpylll、LLL + BKZ-20、sandbox 内）で d を復元。d·G == Q で確認。
-4. 見えている 4 件の記録はおとり（どの秘密長でもタグが合わず、ident に FLAG{1ff_h4ndshake_r3play_guest_0k}）。auth_capture.pcap 末尾の zlib（78 9c）を展開すると 5 件目: `cmd=iff_handshake;id=7F3A;role=guest`、タグ、secret_len 20。
+4. 見えている 4 件の記録はおとり（どの秘密長でもタグが合わず、ident に ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#19⟧）。auth_capture.pcap 末尾の zlib（78 9c）を展開すると 5 件目: `cmd=iff_handshake;id=7F3A;role=guest`、タグ、secret_len 20。
 5. SHA-256 の長さ拡張攻撃で `;role=master` を付けたタグを偽造。
 6. 鍵 = SHA256(d (32B BE) || 偽造タグ)、flag.enc を AES-256-GCM で復号（タグ検証成功）。
 
 ## おとり
-- FLAG{1ff_h4ndshake_r3play_guest_0k}
+- ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#19⟧
 
 ## 提出
-- FLAG{dr1ft_aware_nonce_s1eve_0n_brainp00l} → correct（10:09）
+- ⟦answer:writeups/mod-u25-2026/_gen_writeups.py#18⟧ → correct（10:09）
 """),
 "30-passphrase-visible": dict(title="合言葉は、見えている", cat="Pwn", pts=20, who=TEAM, flag="（未記録）", body="配布物 fire_control。回答形式 FLAG{XXXXXX}。"),
 }

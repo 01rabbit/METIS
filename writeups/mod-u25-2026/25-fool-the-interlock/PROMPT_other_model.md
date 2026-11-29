@@ -4,7 +4,7 @@
 対象は大会が用意した演習用サービスだけです。
 
 ## ゴール
-flag は `FLAG{th3ta_s4fety_` + 装置が返す受理コード（`}` で終わる ASCII）です。
+flag は `⟦answer:writeups/mod-u25-2026/25-fool-the-interlock/PROMPT_other_model.md#1⟧` で終わる ASCII）です。
 前半は確定しています。後半の受理コードを得るには、live の装置にチャレンジ応答を正しく返す必要があります。
 **応答の構造は判明しています: `response = ROL32(challenge, 3) XOR g(V)`。**
 V は書き込み成功時の 0x90 応答に付く 4 バイト（接続ごとに固定。ヒント 3「鍵の材料は書き込みに成功したときに返る値」）。
@@ -22,7 +22,7 @@ V は書き込み成功時の 0x90 応答に付く 4 バイト（接続ごとに
 
 ## 守ること
 - ヒント 3（7 点）とヒント 2（5 点）は開封済み（内容は上記と writeup.md）。ヒント 1（3 点）は開かない。
-- 録画にある受理コード `q8n3vx0d7kz2mb}` は使い回せない（提出済みで不正解）。`FLAG{n0t_th3_r34l_0ne}` はおとり。
+- 録画にある受理コード `q8n3vx0d7kz2mb}` は使い回せない（提出済みで不正解）。`⟦answer:writeups/mod-u25-2026/25-fool-the-interlock/PROMPT_other_model.md#2⟧` はおとり。
 - 推測で flag を作らない。live で受理コードを得たときだけ flag 候補とする。
 - 出力は日本語。
 

@@ -17,7 +17,7 @@ targets.txtのi行目(1行目をi=0とする)がぎょぎょぎょAI製(透か�
 
 解答形式:  FLAG{...}({}の中は英小文字・数字・アンダースコア。
 
-(例: FLAG{example_flag})
+(例: ⟦answer:writeups/mod-u25-2026/11-who-wrote-this/statement.md#1⟧)
 
 
 connection_info: None

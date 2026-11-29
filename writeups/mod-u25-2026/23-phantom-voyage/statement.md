@@ -8,9 +8,9 @@
 配布ファイル: **dist.zip　(ais_20261005.nmea / ais_20261006.nmea / README.txt)**
 
 
-解答形式: FLAG{<MMSI>_<偽装が始まった通報の受信時刻HHMMSS>}　
+解答形式: ⟦answer:writeups/mod-u25-2026/23-phantom-voyage/statement.md#1⟧　
 	
-	(例: FLAG{123456789_001530}。MMSIは9桁、時刻は受信時刻(UTC)をHHMMSSの6桁で表す)
+	(例: ⟦answer:writeups/mod-u25-2026/23-phantom-voyage/statement.md#2⟧。MMSIは9桁、時刻は受信時刻(UTC)をHHMMSSの6桁で表す)
 
 
 connection_info: None

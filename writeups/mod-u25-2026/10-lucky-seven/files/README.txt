@@ -30,4 +30,4 @@ python generate.py --digit 7 --seed 1 --out seven.png
 
 ## Flag提出形式
 
-`FLAG{...}` の形式で提出せよ。中括弧の中は英小文字・数字からなり、途中に `_` が1つだけ入る(例: `FLAG{example_flag}`)。
+`FLAG{...}` の形式で提出せよ。中括弧の中は英小文字・数字からなり、途中に `_` が1つだけ入る(例: `⟦answer:writeups/mod-u25-2026/10-lucky-seven/files/README.txt#1⟧`)。

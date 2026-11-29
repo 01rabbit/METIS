@@ -1,7 +1,7 @@
 # ミッション時計の果てに（Forensics / 20 点）
 
 - 解答者: Claude solver（ctf-rev）が独立に取得。提出時は既にチーム正解
-- flag: `FLAG{predictable_state_breaks_the_key}`
+- flag: `⟦answer:writeups/mod-u25-2026/17-end-of-mission-clock/writeup.md#1⟧`
 - 問題文: statement.md / 配布物: files/ / 当方の成果物: artifacts/（ある場合）
 
 ## 解き方（solver、静的解析のみ）
@@ -10,4 +10,4 @@
 - 復号結果は日本語の指令文で、末尾に認証符号として flag。実行はしていない。
 
 ## 提出
-- FLAG{predictable_state_breaks_the_key} → already_solved（10:20）
+- ⟦answer:writeups/mod-u25-2026/17-end-of-mission-clock/writeup.md#1⟧ → already_solved（10:20）

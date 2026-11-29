@@ -11,6 +11,6 @@
 
 解答形式: FLAG{...}の形式で提出せよ
 
-(例: FLAG{EXAMPLE_TEXT}のような形式。半角英数字とアンダースコアのみ)。
+(例: ⟦answer:writeups/mod-u25-2026/06-compressed-secret/statement.md#1⟧のような形式。半角英数字とアンダースコアのみ)。
 
 connection_info: None

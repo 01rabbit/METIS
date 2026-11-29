@@ -1,7 +1,7 @@
 # 合言葉は、いりません（Pwn / 20 点）
 
 - 解答者: Claude solver（ctf-pwn）が独立に取得。提出時は既にチーム正解
-- flag: `flag{r3t2w1n_f1eld_r4d10_c0ns0le}（小文字 flag{}）`
+- flag: `⟦answer:writeups/mod-u25-2026/13-no-passphrase-needed/writeup.md#1⟧（小文字 flag{}）`
 - 問題文: statement.md / 配布物: files/ / 当方の成果物: artifacts/（ある場合）
 
 ## 解き方（solver）
@@ -10,4 +10,4 @@
 - 送信: `1\n` の後に `'A'*72 + p64(0x40130b)`（ret2win、スタック整列の調整不要）。artifacts/a.json が送信スクリプト。
 
 ## 提出
-- flag{r3t2w1n_f1eld_r4d10_c0ns0le} → already_solved（10:24）
+- ⟦answer:writeups/mod-u25-2026/13-no-passphrase-needed/writeup.md#1⟧ → already_solved（10:24）

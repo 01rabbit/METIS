@@ -14,6 +14,6 @@
 
 解答形式: 　FLAG{...}({}の中は英小文字・数字・アンダースコア。
 
-例: FLAG{example_value_0})
+例: ⟦answer:writeups/mod-u25-2026/24-isr-overlay-bay7/statement.md#1⟧)
 
 connection_info: None

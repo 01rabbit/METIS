@@ -83,7 +83,7 @@ def _read_flag():
         with open(FLAG_PATH, "r", encoding="utf-8") as f:
             return f.read().strip()
     except OSError:
-        return "FLAG{missing_flag_file_contact_staff}"
+        return "⟦answer:writeups/mod-u25-2026/16-false-testimony-instant/files/server.py#1⟧"
 
 
 BANNER = (

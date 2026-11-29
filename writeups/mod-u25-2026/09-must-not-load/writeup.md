@@ -1,7 +1,7 @@
 # 読み込んではいけないもの（Web / 20 点）
 
 - 解答者: Claude solver（ctf-web）→ Daybreak 提出
-- flag: `FLAG{XXE_VIA_IMPORT_FEATURE_9E5D70}`
+- flag: `⟦answer:writeups/mod-u25-2026/09-must-not-load/writeup.md#1⟧`
 - 問題文: statement.md / 配布物: files/ / 当方の成果物: artifacts/（ある場合）
 
 ## 解き方
@@ -15,4 +15,4 @@
 - 接続先は web-03（10.0.40.160）。
 
 ## 提出
-- FLAG{XXE_VIA_IMPORT_FEATURE_9E5D70} → correct（10:20 JST）
+- ⟦answer:writeups/mod-u25-2026/09-must-not-load/writeup.md#1⟧ → correct（10:20 JST）

@@ -14,7 +14,7 @@
 
 解答形式: 　FLAG{...}({}の中は英小文字・数字・アンダースコア。
 
-例: FLAG{example_value_0})
+例: ⟦answer:writeups/mod-u25-2026/24-isr-overlay-bay7/artifacts/statement.md#1⟧)
 
 Contest standard flag format: FLAG{...}
 Files (in files/): 00-problem.json, .metis-web/121a7cd9a4c040f09da5673d5897ca3d.bin, .metis-web/59bee3b844894c7f8a1c972de812d721.js, .metis-web/54914682fb3d4aad99e20603dc771ae2.js, .metis-web/58f728e8ace048e8b0830e645026add5.png, .metis-remote/78f3cd76070649e8b01745db23b1c8dd.recv, .metis-remote/413b85d204cb4928acd2d91ca07579fa.json, .metis-remote/59d43d83dc994ff4921891f1da3c5e78.recv, .metis-remote/3558bc9861c24a78af20c17ad06b0d86.json, .metis-remote/0aba05410f8d4e7c8843b29cb84cd381.recv, .metis-remote/6fe63630d7e24f9db04925e818772f27.json, .metis-web/aa8ca85cc71d4d8ca163c4be1f42cffb.js, .metis-remote/69acf5502ffd4cb8b3b0becfc53cab60.recv, .metis-remote/0ec23da32fb549cba9b971a5e08f55f9.json, .metis-remote/c4fa962fd6704b4fa2ec3e03896adcdc.recv, .metis-remote/e25f6afb3c384b69ae08669b8533cfa4.json, .metis-remote/cbbd0aafd8a24953a16455afa89fbfe5.recv, .metis-remote/407bd4f3c57f4b0caa0fdc87f884dd86.json, .metis-remote/22f2620a575547d7b914f7f44c0de2a2.recv, .metis-remote/6ef33dbcf4ec4652a3c76b6a611ef63a.json

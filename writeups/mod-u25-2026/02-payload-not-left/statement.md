@@ -17,6 +17,6 @@
 * **README.txt**: 同梱ファイルの説明
 
 解答形式: FLAG{...}
-(例: FLAG{example_flag} 復元した文字列がそのままFlagである。)
+(例: ⟦answer:writeups/mod-u25-2026/02-payload-not-left/statement.md#1⟧ 復元した文字列がそのままFlagである。)
 
 connection_info: None

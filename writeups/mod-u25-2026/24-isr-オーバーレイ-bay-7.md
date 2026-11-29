@@ -1,5 +1,7 @@
 # ISR オーバーレイ — Bay 7
 
+> 統合時の注記（2026-11-29）: 状態欄の「調査中」は古い。チームとしては UserB が正解した。この記録は最終段を XOR と解釈しているが誤りで、正しくは包みの解除（AES-CTR）と HKDF + AES-256-GCM、calStamp は cal.png の HUD の値。採用する解き方は [24-isr-overlay-bay7/writeup.md](24-isr-overlay-bay7/writeup.md)。
+
 | 項目 | 内容 |
 | --- | --- |
 | 大会 | MOD U-25 2026 本番 |

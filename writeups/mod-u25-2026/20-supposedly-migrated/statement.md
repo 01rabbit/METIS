@@ -18,9 +18,9 @@
 * **audit_criteria.txt**: 監査基準メモ
 
 
-解答形式:  FLAG{受付番号}。
+解答形式:  ⟦answer:writeups/mod-u25-2026/20-supposedly-migrated/statement.md#1⟧。
 
-受付番号は表示どおり(英字は大文字、ハイフンを含む)に記せ (例: 受付番号が R00-0000-ABCDEF なら FLAG{R00-0000-ABCDEF})
+受付番号は表示どおり(英字は大文字、ハイフンを含む)に記せ (例: 受付番号が R00-0000-ABCDEF なら ⟦answer:writeups/mod-u25-2026/20-supposedly-migrated/statement.md#2⟧)
 
 
 【本問題はフィクションである】

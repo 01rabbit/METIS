@@ -7,7 +7,7 @@
 ## 判明していること
 1. ZIP のパスワードは SNS 写真の付箋の `ThetaMaint2026!`（ZipCrypto、deflate）。展開した pcap は artifacts/captures/。
 2. 前半（校正記録の識別コード）: tap2 2026-10-20 のレジスタ 0x0b 読み出し応答を txid 0〜8 の順に並べて `FLAG{th3ta_s4fety_`。
-3. おとり: NOTE 行の `FLAG{n0t_th3_r34l_0ne}`。記録された受理コード `q8n3vx0d7kz2mb}` を使った `FLAG{th3ta_s4fety_q8n3vx0d7kz2mb}` は incorrect（10:37）→ 受理コードは毎回変わる。
+3. おとり: NOTE 行の `⟦answer:writeups/mod-u25-2026/25-fool-the-interlock/writeup.md#1⟧`。記録された受理コード `q8n3vx0d7kz2mb}` を使った `⟦answer:writeups/mod-u25-2026/25-fool-the-interlock/writeup.md#2⟧` は incorrect（10:37）→ 受理コードは毎回変わる。
 4. フレーム: `5a c3 | 0x10 要求/0x12 応答 | 機能 | 長さ(2B BE) | txid | ペイロード | チェック 2B`（全長 = 長さ + 9）。
 5. チェック値は CRC-16/CCITT（poly `0x1021`, MSB first, xorout なし）。初期値は `0xffff ^ (txid * 0x0101)`、格納は big-endian。録画 279 フレーム中 276 フレームと live フレームで一致した。
 6. 本番の手順: センサ B へ範囲外値 `0x23` を書く → status 00 と接続中固定の4バイト token、続けて challenge を取得し、`0f || response32` を送る。成功時だけ `b0 00 || ASCII受理コード` が返る。解除前の challenge はゼロで、解除操作により無効化される。
@@ -53,7 +53,7 @@
 33. 未検査だった HMAC の動的切り出し、通常長の keyed BLAKE2 digest の全4バイト窓、DES/3DES（token/challenge の反復・ゼロ埋め・両エンディアン・暗号化/復号）も全6組不一致。ライブ装置には未一致候補を送っていない。
 
 ## 提出履歴
-- `FLAG{th3ta_s4fety_q8n3vx0d7kz2mb}`（録画の受理コード）: incorrect（10:37）。それ以外は提出していない。
+- `⟦answer:writeups/mod-u25-2026/25-fool-the-interlock/writeup.md#2⟧`（録画の受理コード）: incorrect（10:37）。それ以外は提出していない。
 
 ## 残っている方向（未着手）
 - 応答関数の入力を広げる: txid、センサ B の書き込み 4 バイト全体、func 0x30 の先頭の `0f`、レジスタ 0x0a/0x0c の値を入力に加える。

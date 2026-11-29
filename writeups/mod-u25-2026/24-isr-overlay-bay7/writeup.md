@@ -1,7 +1,7 @@
 # ISR オーバーレイ — Bay 7（Forensics / 30 点）
 
 - 解答者: Daybreak（Claude）
-- flag: `FLAG{parasite_on_regular_values}`（正解）
+- flag: `⟦answer:writeups/mod-u25-2026/24-isr-overlay-bay7/writeup.md#1⟧`（正解）
 - 問題文: statement.md / 配布物: files/ / 当方の成果物: artifacts/（ある場合）
 
 ## 判明していること
@@ -27,7 +27,7 @@
 4. **復号**: key = HKDF-SHA256(IKM = buildFp + session + str(ts) + calStamp, salt "st0601-klv", info "overlay-exfil/v1")、AES-256-GCM(iv = e0 の値、AAD = session + str(ts))。
    - calStamp は worker 内では null を返す関数を通るが、正解は cal.png の HUD にある `b7e2c05139a4f8d6` だった（"null" や空文字では GCM の検証に失敗）。
    - 最も冷たいトラックでも輝度が閾値より高い seq が 2 つ（42、43）残った。2 バイトの総当たり（65536 通り × cal の候補）で GCM が通る値を探し、(0x63, 0xaf) を得た。
-5. 平文が flag `FLAG{parasite_on_regular_values}`。提出して正解した。
+5. 平文が flag `⟦answer:writeups/mod-u25-2026/24-isr-overlay-bay7/writeup.md#1⟧`。提出して正解した。
 
 ## 復号器
 - artifacts/dec24b.py: seq ごとに最も冷たいトラックを採用し、包みの解除と GCM 復号を行う。失敗した場合は、輝度 > 100 の位置を総当たりする。

@@ -1,7 +1,7 @@
 # 急患搬送ルート（OSINT / 20 点）
 
 - 解答者: Daybreak
-- flag: `FLAG{ROUTE_246_CONNECTS_THE_DOTS_FC012F}`
+- flag: `⟦answer:writeups/mod-u25-2026/21-medevac-route/writeup.md#1⟧`
 - 問題文: statement.md / 配布物: files/ / 当方の成果物: artifacts/（ある場合）
 
 ## 解き方
@@ -13,7 +13,7 @@
    - ROUTE = `一般国道246号`（厚木基地 → 広尾病院。東名が通行止めの想定）
 4. cron.log は暗号化の前日分まで、毎日 03:00〜03:05 JST に実行 → 2026-11-15 02:55〜03:10 を総当たり。
 5. 候補（基地名 3 × 病院名 3 × 道路名 7 × 中継地 5 × 900 秒）で PKCS#7 と可読性で判定 → TIMESTAMP 1794679263（03:01:03 JST）で
-   `medevac_training_log_decrypted_ok: FLAG{ROUTE_246_CONNECTS_THE_DOTS_FC012F}`
+   `medevac_training_log_decrypted_ok: ⟦answer:writeups/mod-u25-2026/21-medevac-route/writeup.md#1⟧`
 
 ## 提出
-- FLAG{ROUTE_246_CONNECTS_THE_DOTS_FC012F} → correct（10:15）
+- ⟦answer:writeups/mod-u25-2026/21-medevac-route/writeup.md#1⟧ → correct（10:15）

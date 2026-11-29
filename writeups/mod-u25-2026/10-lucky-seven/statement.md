@@ -22,7 +22,7 @@ Python版の実行にはPython 3.10以上と、torch・safetensors・Pillow・nu
 
 解答形式: FLAG{...}
 
-(例: FLAG{example_flag})
+(例: ⟦answer:writeups/mod-u25-2026/10-lucky-seven/statement.md#1⟧)
 
 
 connection_info: None

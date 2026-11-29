@@ -1,7 +1,7 @@
 # 移行済みのはずだった（Network / 20 点）
 
 - 解答者: Claude solver（ctf-forensics）が独立に取得。提出時は既にチーム正解
-- flag: `FLAG{R25-1007-FJEWRV}`
+- flag: `⟦answer:writeups/mod-u25-2026/20-supposedly-migrated/writeup.md#1⟧`
 - 問題文: statement.md / 配布物: files/ / 当方の成果物: artifacts/（ある場合）
 
 ## 解き方（solver）
@@ -11,4 +11,4 @@
 - api.supplier-gate.jp（curl の自動送信）は対象外。
 
 ## 提出
-- FLAG{R25-1007-FJEWRV} → already_solved（10:20）
+- ⟦answer:writeups/mod-u25-2026/20-supposedly-migrated/writeup.md#1⟧ → already_solved（10:20）

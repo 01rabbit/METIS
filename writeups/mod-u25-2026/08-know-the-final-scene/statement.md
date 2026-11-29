@@ -14,7 +14,7 @@
 
 解答形式： FLAG{...}  (半角英大文字・数字・アンダースコア。
 
-例: FLAG{EXAMPLE_TEXT})
+例: ⟦answer:writeups/mod-u25-2026/08-know-the-final-scene/statement.md#1⟧)
 
 
 

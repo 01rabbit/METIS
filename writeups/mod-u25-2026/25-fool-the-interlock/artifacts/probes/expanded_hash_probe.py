@@ -18,7 +18,7 @@ ALGS = sorted(set(hashlib.algorithms_available) - {"shake_128", "shake_256"})
 WORDS = [
     b"", b"ThetaMaint2026!", b"Theta", b"theta", b"ACP", b"acp",
     b"interlock", b"safety", b"isolation", b"th3ta_s4fety_",
-    b"FLAG{th3ta_s4fety_", b"q8n3vx0d7kz2mb}", b"app", b"mon-01",
+    b"⟦answer:writeups/mod-u25-2026/25-fool-the-interlock/artifacts/probes/expanded_hash_probe.py#1⟧", b"app", b"mon-01",
 ]
 
 

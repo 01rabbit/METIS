@@ -1,7 +1,7 @@
 # 鍵の残滓（Programming / 30 点）
 
 - 解答者: Codex レーン + Claude solver → Daybreak がエスクロー照会・復号・提出
-- flag: `FLAG{cwe14_memset_removed_key_in_tcache}`
+- flag: `⟦answer:writeups/mod-u25-2026/26-key-residue/writeup.md#1⟧`
 - 問題文: statement.md / 配布物: files/ / 当方の成果物: artifacts/（ある場合）
 
 ## 解き方
@@ -14,7 +14,7 @@
 6. 平文は TLV（種別 1B、可変長整数の長さ）。種別 0x04 が flag。
 
 ## おとり
-- 種別 0x03 の FLAG{type_0x3_is_reserved_and_undefined}（監査メモで未使用とされる種別）。
+- 種別 0x03 の ⟦answer:writeups/mod-u25-2026/26-key-residue/writeup.md#2⟧（監査メモで未使用とされる種別）。
 
 ## 提出
-- FLAG{cwe14_memset_removed_key_in_tcache} → correct（10:08）
+- ⟦answer:writeups/mod-u25-2026/26-key-residue/writeup.md#1⟧ → correct（10:08）

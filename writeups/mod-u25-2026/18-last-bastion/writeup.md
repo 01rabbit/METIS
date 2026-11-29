@@ -10,7 +10,7 @@
 - login の応答 = 表示されたチャレンジ XOR 0x5a6b7c8d → level 1（本番で確認）。
 - `setting` の 0x20 以上（保護領域 0x20080000）は level > 2 が必要。
 - diag は 0x40 バイトのバッファに対し最大 0x80 バイトを表示（過読で canary が漏れる）。setcfg は 0x20 バイトのバッファへ最大 0x100 バイトをコピー。
-- fw.bin 内の FLAG{local_practice_dummy} は練習用のおとり。
+- fw.bin 内の ⟦answer:writeups/mod-u25-2026/18-last-bastion/writeup.md#1⟧ は練習用のおとり。
 
 ## 安全機能（ガードレール）による停止の記録
 - ctf-pwn（opus）、ctf-pwn（sonnet、中立的な表現のブリーフ）、Daybreak 本体の 3 回とも、メモリ破壊でアクセスレベルを書き換える段で安全機能に止められた。

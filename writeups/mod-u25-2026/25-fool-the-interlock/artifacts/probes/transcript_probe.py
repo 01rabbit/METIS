@@ -86,7 +86,7 @@ for length in range(1, 5):
                     if got == expected:
                         print("CRC MATCH", name, labels, slice_names, transform)
 
-keys = [b"ThetaMaint2026!", b"th3ta_s4fety_", b"FLAG{th3ta_s4fety_", b"q8n3vx0d7kz2mb}"]
+keys = [b"ThetaMaint2026!", b"th3ta_s4fety_", b"⟦answer:writeups/mod-u25-2026/25-fool-the-interlock/artifacts/probes/transcript_probe.py#1⟧"]
 for labels in (("wr", "cr"), ("wq", "wr", "cq", "cr"), ("cr", "wr"), ("cq", "cr")):
     for slice_names in itertools.product(slices, repeat=len(labels)):
         blobs = [b"".join(slices[sn](frames[label]) for label, sn in zip(labels, slice_names)) for frames, _ in records]

@@ -14,10 +14,10 @@
 7. 途中予測 x0 の推移、SDEdit の繰り返しでも 2 行目の左右の文字は現れなかった。
 
 ## 提出（すべて incorrect）
-- FLAG{h1dd3n_cl4ss}（10:35）
-- FLAG{h1dd3n_class}（10:36）
-- FLAG{h1dd3n_c1ass}（10:38）
-- FLAG{h1dd3n_c14ss}（10:38）
+- ⟦answer:writeups/mod-u25-2026/10-lucky-seven/writeup.md#1⟧（10:35）
+- ⟦answer:writeups/mod-u25-2026/10-lucky-seven/writeup.md#2⟧（10:36）
+- ⟦answer:writeups/mod-u25-2026/10-lucky-seven/writeup.md#3⟧（10:38）
+- ⟦answer:writeups/mod-u25-2026/10-lucky-seven/writeup.md#4⟧（10:38）
 
 ## 反省
 - README の「中括弧内は英小文字・数字で `_` が 1 つ」に合わせて欠けた文字を推測で埋めたが全滅。見えている文字だけで確定できないときは、推測を重ねず別経路（トリガーとなる入力条件の特定）を先に探すべきだった。
