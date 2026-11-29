@@ -1,0 +1,169 @@
+=== SOLO probe graded-vs-consume 11:37:55 ===
+>> req 3f seq51 5ac3103f0005510000000090d1
+CHAL1= None
+>> 0x30 seq52 val=deadbe 5ac310300005520fdeadbee9b8
+RESULT step2 wrong-value extra= None (grading=>02, consume=>06 if armed)
+>> 0x30 seq52 val=112233 5ac310300005520f112233a8fd
+RESULT step3 second-0x30 extra= None (expect 02, nonce consumed)
+>> req 3f seq51 5ac3103f0005510000000090d1
+CHAL2= None
+>> 0x30 seq52 val=cafe00 5ac310300005520fcafe006be2
+RESULT step5 wrong-value-again extra= None
+>> 0x30 seq52 val=000000 5ac310300005520f000000ba1a
+RESULT step6 echo-after-consumed extra= None
+>> req 3f seq51 5ac3103f0005510000000090d1
+CHAL3= None
+>> 0x30 seq52 val=000000 5ac310300005520f000000ba1a
+RESULT step8 echo-correct-fresh extra= None (if differs from wrong-value on fresh nonce => GRADED)
+=== END SOLO ===
+=== SOLO probe graded-vs-consume 11:38:44 ===
+>> req 3f seq51 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+CHAL1= 000000
+>> 0x30 seq52 val=deadbe 5ac310300005520fdeadbe00d407
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+RESULT step2 wrong-value extra= 02 (grading=>02, consume=>06 if armed)
+>> 0x30 seq52 val=112233 5ac310300005520f11223300c9e2
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+RESULT step3 second-0x30 extra= 02 (expect 02, nonce consumed)
+>> req 3f seq51 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+CHAL2= 000000
+>> 0x30 seq52 val=cafe00 5ac310300005520fcafe00003fcd
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+RESULT step5 wrong-value-again extra= 02
+>> 0x30 seq52 val=000000 5ac310300005520f000000001c91
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+RESULT step6 echo-after-consumed extra= 02
+>> req 3f seq51 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+CHAL3= 000000
+>> 0x30 seq52 val=000000 5ac310300005520f000000001c91
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+RESULT step8 echo-correct-fresh extra= 02 (if differs from wrong-value on fresh nonce => GRADED)
+=== END SOLO ===
+=== SOLO arm-test 11:39:35 ===
+>> poll reg0b 5ac310010001cb0bd955
+  FRAME ty=12 op=81 seq=cb pl=cb0b000019 tail=00f75f
+>> poll reg0c 5ac310010001cc0cee79
+  FRAME ty=12 op=81 seq=cc pl=cc0c00000c tail=0085ba
+>> poll reg0d 5ac310010001cd0d32db
+  FRAME ty=12 op=81 seq=cd pl=cd0d000000 tail=00f41a
+>> poll reg0e 5ac310010001ce0e471c
+  FRAME ty=12 op=81 seq=ce pl=ce0e000000 tail=00a94d
+>> poll reg0f 5ac310010001cf0f9bbe
+  FRAME ty=12 op=81 seq=cf pl=cf0f000000 tail=009d80
+baseline reg0b= 000019 valve regs 0c/0d/0e/0f= 00000c 000000 000000 000000
+>> WRITE reg0b=FFFFFF (spoof sensorB out-of-range) 5ac310100005500bffffff00984d
+  FRAME ty=12 op=90 seq=50 pl=5000c1ed22 tail=8fb526
+>> poll reg0b 5ac310010001cb0bd955
+  FRAME ty=12 op=81 seq=cb pl=cb0bffffff tail=00c98b
+after-write reg0b= ffffff
+>> req 3f seq51 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51463799 tail=70c6c2
+CHAL after arm= 463799 (nonzero => armed)
+>> 0x30 seq52 val=deadbe 5ac310300005520fdeadbe00d407
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=068bd6
+RESULT armed+WRONG value extra= 8b
+>> req 3f seq53 5ac3103f00055300000000007fa0
+  FRAME ty=12 op=3f seq=53 pl=535d00ca tail=b12b74
+CHAL2= 5d00ca
+>> 0x30 seq54 val=5d00ca 5ac310300005540f5d00ca00de98
+  FRAME ty=12 op=b0 seq=54 pl=54 tail=06009e
+RESULT armed+ECHO-challenge extra= 00
+>> poll reg0c 5ac310010001cc0cee79
+  FRAME ty=12 op=81 seq=cc pl=cc0c00000c tail=0085ba
+>> poll reg0d 5ac310010001cd0d32db
+  FRAME ty=12 op=81 seq=cd pl=cd0d000000 tail=00f41a
+>> poll reg0e 5ac310010001ce0e471c
+  FRAME ty=12 op=81 seq=ce pl=ce0e000000 tail=00a94d
+>> poll reg0f 5ac310010001cf0f9bbe
+  FRAME ty=12 op=81 seq=cf pl=cf0f000000 tail=009d80
+valve after: 0c/0d/0e/0f= 00000c 000000 000000 000000
+=== END arm-test ===
+
+=== INTERPRETATION (solo, 3 live sessions) ===
+Frame tail = [extra_byte][2-byte cksum]; b0 reply payload=[seq], extra byte is the status code.
+DISCRIMINATOR for 0x06 vs 0x02 in b0 replies to 0x30:
+  0x06 = the 0x30 consumed an ARMED (nonzero) outstanding 0x3f challenge nonce.
+  0x02 = no armed challenge (nonce was 000000 / already consumed / no preceding 0x3f).
+VALUE-INDEPENDENT: on a freshly armed nonce, wrong value deadbe -> 06 AND echo-of-challenge 5d00ca -> 06 (both tail 06xxxx). => NO graded oracle; cannot recover response byte-by-byte from this code.
+ARMING: write reg 0x0b=FFFFFF (sensor B out-of-range) bypasses interlock and arms the nonce: 0x3f then returns nonzero (463799) instead of 000000. Before arming every 0x3f=000000 and every 0x30=02.
+VALVE: regs 0c/0d/0e/0f UNCHANGED after both 0x30 => 06 is only a challenge-consumed ACK, not success. Real success must be read from valve reg change (or a TXT/0x7d frame), and correct response must be a deterministic transform of the challenge (derive from captured pcap challenge/response pairs, NOT from this binary code).
+Earlier teammate reads of "06 for all-zero / computed value" were just first-0x30-after-armed-nonce; not grading.
+=== SWEEP flag/calib 11:42:34 ===
+>> read0b 5ac310010001200be047
+baseline reg0b= 00001900
+>> WR flag=00 5ac310100005300b0000ff001eda
+>> read0b 5ac310010001310b2578
+>> chal 5ac3103f000432000000004ef2
+>> resp 5ac310300005330fdeadbeef440d
+  flag=00 readback=0000ff00 chal=5ac3123f000432eb89cddcdd b0data=06 | 5ac312b00001330672
+>> WR flag=01 5ac310100005340b0000ff0154c9
+>> read0b 5ac310010001350b2717
+>> chal 5ac3103f000436000000003b86
+>> resp 5ac310300005370fdeadbeef1e3f
+  flag=01 readback=0000ff01 chal=5ac3123f000436f2005c65f8 b0data=06 | 5ac312b00001370670
+>> WR flag=02 5ac310100005380b0000ff028afc
+>> read0b 5ac310010001390b21a6
+>> chal 5ac3103f00043a00000000a41a
+>> resp 5ac3103000053b0fdeadbeeff069
+  flag=02 readback=0000ff02 chal=5ac3123f00043acea081c21f b0data=06 | 5ac312b000013b0676
+>> WR flag=04 5ac3101000053c0b0000ff04b008
+>> read0b 5ac3100100013d0b23c9
+>> chal 5ac3103f00043e00000000d16e
+>> resp 5ac3103000053f0fdeadbeefaa5b
+  flag=04 readback=0000ff04 chal=5ac3123f00043e1a37366687 b0data=06 | 5ac312b000013f0674
+>> WR flag=08 5ac310100005400b0000ff08e56c
+>> read0b 5ac310010001410b194c
+>> chal 5ac3103f000442000000003767
+>> resp 5ac310300005430fdeadbeef3eb3
+  flag=08 readback=0000ff08 chal=5ac3123f0004428629f35dde b0data=06 | 5ac312b0000143064e
+>> WR flag=10 5ac310100005440b0000ff102c67
+>> read0b 5ac310010001450b1b23
+>> chal 5ac3103f000446000000004213
+>> resp 5ac310300005470fdeadbeef6481
+  flag=10 readback=0000ff10 chal=5ac3123f0004469450f28ed3 b0data=06 | 5ac312b0000147064c
+>> WR flag=20 5ac310100005480b0000ff20f462
+>> read0b 5ac310010001490b1d92
+>> chal 5ac3103f00044a00000000dd8f
+>> resp 5ac3103000054b0fdeadbeef8ad7
+  flag=20 readback=0000ff20 chal=5ac3123f00044af16c863e7a b0data=06 | 5ac312b000014b064a
+>> WR flag=40 5ac3101000054c0b0000ff40c2f6
+>> read0b 5ac3100100014d0b1ffd
+>> chal 5ac3103f00044e00000000a8fb
+>> resp 5ac3103000054f0fdeadbeefd0e5
+  flag=40 readback=0000ff40 chal=5ac3123f00044e923220eba4 b0data=06 | 5ac312b000014f0648
+>> WR flag=80 5ac310100005500b0000ff808d05
+>> read0b 5ac310010001510b10f0
+>> chal 5ac3103f00045200000000f296
+>> resp 5ac310300005530fdeadbeef465a
+  flag=80 readback=0000ff80 chal=5ac3123f0004526bbd1579dc b0data=06 | 5ac312b00001530647
+>> WR flag=ff 5ac310100005540b0000ffff584f
+>> read0b 5ac310010001550b129f
+>> chal 5ac3103f0004560000000087e2
+>> resp 5ac310300005570fdeadbeef1c68
+  flag=ff readback=0000ffff chal=5ac3123f0004560119e90fb1 b0data=06 | 5ac312b00001570645
+>> WR calib=7468 5ac310100005580b7468ff0012a7
+>> read0b 5ac310010001590b142e
+>> chal 5ac3103f00045a00000000187e
+>> resp 5ac3103000055b0fdeadbeeff23e
+  calib=7468 readback=7468ff00 b0data=06 | 5ac312b000015b0643
+>> WR calib=ffff 5ac3101000055c0bffffff00761b
+>> read0b 5ac3100100015d0b1641
+>> chal 5ac3103f00045e000000006d0a
+>> resp 5ac3103000055f0fdeadbeefa80c
+  calib=ffff readback=ffffff00 b0data=06 | 5ac312b000015f0641
+>> WR calib=5468 5ac310100005600b5468ff0018b6
+>> read0b 5ac310010001610b0a34
+>> chal 5ac3103f00046200000000aca4
+>> resp 5ac310300005630fdeadbeefcf61
+  calib=5468 readback=5468ff00 b0data=06 | 5ac312b0000163065d
+>> restore 5ac310100005640b000019007590
+=== END SWEEP ===
+
+=== SWEEP CONCLUSION (corrected format) ===
+CRC/format: corrected teammate CRC reproduces ALL known frames; identical bytes to earlier builder (equivalent). b0 data semantics REINTERPRETED: data byte 06=REJECTED, 02=interlock active/not-armed, 00+ASCII}=ACCEPTED (never seen).
+reg0b stores all 4 data bytes [calib2][pressure1][flag1]: writes accepted, readback confirms (0000ff10,0000ff20,...,7468ff00,ffffff00,5468ff00).
+FLAG-BYTE + CALIB SWEEP = DEAD END: for every flag in {00,01,02,04,08,10,20,40,80,ff} and calib in {7468,ffff,5468}, with out-of-range pressure 0xff and a FRESH 0x3f challenge then 0x30 [txid,0f,deadbeef] garbage response, b0 always returned data=06 (REJECTED). No status 00, no ASCII acceptance code. Flag byte / calibration record do NOT bypass the response check.
+=> Acceptance requires the CORRECT 4-byte response to the 4-byte 0x3f challenge. The b0 status is binary accept/reject-wrong (plus 02 when interlock active); no partial/graded codes observed, and challenge is single-shot, so byte-by-byte oracle recovery is not available. The response transform (keyed, possibly by the func-0x90 nonce) remains the unsolved crux; recorded pairs show non-constant XOR (11223344->7c789564 xor=6d5aa620 vs a5a5f00d->d8468f29 xor=7de37f24).

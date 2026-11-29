@@ -1470,6 +1470,131 @@
    "ctf": "ksnctf",
    "problem": "9",
    "writeup": "ksnctf/9-digest-is-secure.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "10",
+   "writeup": "mod-u-25-2026-本番/10-ラッキーセブン.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "11",
+   "writeup": "mod-u-25-2026-本番/11-これ誰書いたん.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "12",
+   "writeup": "mod-u-25-2026-本番/12-公表前に消し忘れたもの.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "13",
+   "writeup": "mod-u-25-2026-本番/13-合言葉は-いりません.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "14",
+   "writeup": "mod-u-25-2026-本番/14-装備品調達ライフサイクル最適化.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "15",
+   "writeup": "mod-u-25-2026-本番/15-観察と狙撃.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "16",
+   "writeup": "mod-u-25-2026-本番/16-刹那の偽証.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "17",
+   "writeup": "mod-u-25-2026-本番/17-ミッション時計の果てに.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "18",
+   "writeup": "mod-u-25-2026-本番/18-最後の砦.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "19",
+   "writeup": "mod-u-25-2026-本番/19-通ってしまった指示.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "2",
+   "writeup": "mod-u-25-2026-本番/2-ペイロードは残らない.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "20",
+   "writeup": "mod-u-25-2026-本番/20-移行済みのはずだった.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "21",
+   "writeup": "mod-u-25-2026-本番/21-急患搬送ルート.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "23",
+   "writeup": "mod-u-25-2026-本番/23-虚航.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "24",
+   "writeup": "mod-u-25-2026-本番/24-isr-オーバーレイ-bay-7.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "25",
+   "writeup": "mod-u-25-2026-本番/25-インターロックを騙せ.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "27",
+   "writeup": "mod-u-25-2026-本番/27-部隊の残像.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "28",
+   "writeup": "mod-u-25-2026-本番/28-蜃楼海市.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "3",
+   "writeup": "mod-u-25-2026-本番/3-監査対象-ある投稿写真.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "30",
+   "writeup": "mod-u-25-2026-本番/30-合言葉は-見えている.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "4",
+   "writeup": "mod-u-25-2026-本番/4-ドローンどこ行った.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "5",
+   "writeup": "mod-u-25-2026-本番/5-引かれたはずの国境線.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "6",
+   "writeup": "mod-u-25-2026-本番/6-圧縮されただけの秘密.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "8",
+   "writeup": "mod-u-25-2026-本番/8-終の景を識る.md"
+  },
+  {
+   "ctf": "mod-u-25-2026-本番",
+   "problem": "9",
+   "writeup": "mod-u-25-2026-本番/9-読み込んではいけないもの.md"
   }
  ],
  "heldout": []

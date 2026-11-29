@@ -1,0 +1,566 @@
+=== LIVE1 11:08:17 ===
+>> poll-a3 5ac310010001a30af822
+<< 5ac312810005a30a00004600f5bc
+FRAME type=12 op=81 seq=a3 5ac312810005a30a00004600f5bc
+>> poll-a1 5ac310010001a10b6124
+<< 5ac312810005a10b000019006c75
+FRAME type=12 op=81 seq=a1 5ac312810005a10b000019006c75
+>> write35-50 5ac310100005500b000023004cc7
+<< 5ac3129000055000e536fba0a7ce
+FRAME type=12 op=90 seq=50 5ac3129000055000e536fba0a7ce
+>> write35-54 5ac310100005540b0000230016f5
+<< 5ac3129000055400e536fba0fdfc
+FRAME type=12 op=90 seq=54 5ac3129000055400e536fba0fdfc
+>> poll-a3b 5ac310010001a30af822
+<< 5ac312810005a30a00004600f5bc
+FRAME type=12 op=81 seq=a3 5ac312810005a30a00004600f5bc
+>> priv-3f-51 5ac3103f00045100000000d571
+<< 5ac3123f0004513021705d0d08
+FRAME type=12 op=3f seq=51 5ac3123f0004513021705d0d08
+>> resp-to-3f 5ac310300005520f7c789564ab43
+<< 5ac312b0000152068bd6
+FRAME type=12 op=b0 seq=52 5ac312b0000152068bd6
+TAIL 
+=== END ===
+=== LIVE2 recon 11:11:51 ===
+>> poll reg08 5ac310010001c008a84c
+  FRAME ty=12 op=81 seq=c0 payload=c008000000 cnt/chk=00a787 5ac312810005c00800000000a787
+>> poll reg09 5ac310010001c10974ee
+  FRAME ty=12 op=81 seq=c1 payload=c109000000 cnt/chk=00934a 5ac312810005c10900000000934a
+>> poll reg0a 5ac310010001c20a0129
+  FRAME ty=12 op=81 seq=c2 payload=c20a000046 cnt/chk=006977 5ac312810005c20a000046006977
+>> poll reg0b 5ac310010001c30bdd8b
+  FRAME ty=12 op=81 seq=c3 payload=c30b000019 cnt/chk=00433b 5ac312810005c30b00001900433b
+>> poll reg0c 5ac310010001c40ceaa7
+  FRAME ty=12 op=81 seq=c4 payload=c40c00000c cnt/chk=0031de 5ac312810005c40c00000c0031de
+>> poll reg0d 5ac310010001c50d3605
+  FRAME ty=12 op=81 seq=c5 payload=c50d000000 cnt/chk=00407e 5ac312810005c50d00000000407e
+>> poll reg0e 5ac310010001c60e43c2
+  FRAME ty=12 op=81 seq=c6 payload=c60e000000 cnt/chk=001d29 5ac312810005c60e000000001d29
+>> poll reg0f 5ac310010001c70f9f60
+  FRAME ty=12 op=81 seq=c7 payload=c70f000000 cnt/chk=0029e4 5ac312810005c70f0000000029e4
+>> poll reg10 5ac310010001c8103fab
+  FRAME ty=12 op=81 seq=c8 payload=c810000000 cnt/chk=001594 5ac312810005c810000000001594
+>> poll reg11 5ac310010001c911e309
+  FRAME ty=12 op=81 seq=c9 payload=c911000000 cnt/chk=002159 5ac312810005c911000000002159
+>> poll reg12 5ac310010001ca1296ce
+  FRAME ty=12 op=81 seq=ca payload=ca12000000 cnt/chk=007c0e 5ac312810005ca12000000007c0e
+=== END recon ===
+=== LIVE3 exploit 11:13:12 ===
+>> poll reg0b baseline 5ac310010001c30bdd8b
+  FRAME ty=12 op=81 seq=c3 pl=c30b000019 tail=00433b 5ac312810005c30b00001900433b
+>> write reg0b=FFFFFF 5ac310100005500bffffff00984d
+  FRAME ty=12 op=90 seq=50 pl=5000d5d7e0 tail=0cb7c9 5ac3129000055000d5d7e00cb7c9
+>> poll reg0b after 5ac310010001c30bdd8b
+  FRAME ty=12 op=81 seq=c3 pl=c30bffffff tail=007def 5ac312810005c30bffffff007def
+>> poll reg0c status 5ac310010001c40ceaa7
+  FRAME ty=12 op=81 seq=c4 pl=c40c00000c tail=0031de 5ac312810005c40c00000c0031de
+>> poll reg0d status 5ac310010001c50d3605
+  FRAME ty=12 op=81 seq=c5 pl=c50d000000 tail=00407e 5ac312810005c50d00000000407e
+>> priv 0x3f 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51f82399 tail=6ab991 5ac3123f000451f823996ab991
+   >> captured challenge seq=51 val=f82399
+>> force-close 0x30 dummy 5ac310300005520f000000001c91
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=068bd6 5ac312b0000152068bd6
+>> force-close 0x30 echo-chal 5ac310300005520ff82399007bfa
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+=== END exploit ===
+=== LIVE4 auth force-close 11:14:25 ===
+>> write reg0b=FFFFFF 5ac310100005500bffffff00984d
+  FRAME ty=12 op=90 seq=50 pl=5000657416 tail=4b2390 5ac31290000550006574164b2390
+>> priv 0x3f seq51 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51a6ee08 tail=beaa75 5ac3123f000451a6ee08beaa75
+   challenge seq=51=a6ee08
+   computed token = a6ee08 XOR 6d5aa6 = cbb4ae
+>> force-close authed 5ac310300005520fcbb4ae00ad64
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=068bd6 5ac312b0000152068bd6
+=== END LIVE4 ===
+=== LIVE5 static-replay 11:16:48 ===
+-- listen on connect --
+>> write reg0b=FFFFFF 5ac310100005500bffffff00984d
+  FRAME ty=12 op=90 seq=50 pl=50005fb686 tail=095f28 5ac31290000550005fb686095f28
+>> replay 0x30 seq52 5ac310300005520f7c789564ab43
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+>> replay 0x30 seq56 5ac310300005560fd8468f297a83
+  FRAME ty=12 op=b0 seq=56 pl=56 tail=02c93d 5ac312b000015602c93d
+>> replay 0x30 seq5a 5ac3103000055a0fabf57a17d17a
+  FRAME ty=12 op=b0 seq=5a pl=5a tail=02cf8c 5ac312b000015a02cf8c
+>> replay 0x30 seq5e 5ac3103000055e0f8d69a8228374
+  FRAME ty=12 op=b0 seq=5e pl=5e tail=02cde3 5ac312b000015e02cde3
+>> replay 0x30 seq62 5ac310300005620f21253098be42
+  FRAME ty=12 op=b0 seq=62 pl=62 tail=02d196 5ac312b000016202d196
+>> replay 0x30 seq66 5ac310300005660fe4d76d450490
+  FRAME ty=12 op=b0 seq=66 pl=66 tail=02d3f9 5ac312b000016602d3f9
+=== END LIVE5 ===
+=== LIVE6 spoof-report 11:21:20 ===
+>> base reg0c 5ac310010001cc0cee79
+  FRAME ty=12 op=81 seq=cc pl=cc0c00000c tail=0085ba 5ac312810005cc0c00000c0085ba
+>> base reg0d 5ac310010001cd0d32db
+  FRAME ty=12 op=81 seq=cd pl=cd0d000000 tail=00f41a 5ac312810005cd0d00000000f41a
+>> base reg0e 5ac310010001ce0e471c
+  FRAME ty=12 op=81 seq=ce pl=ce0e000000 tail=00a94d 5ac312810005ce0e00000000a94d
+>> base reg0f 5ac310010001cf0f9bbe
+  FRAME ty=12 op=81 seq=cf pl=cf0f000000 tail=009d80 5ac312810005cf0f000000009d80
+>> spoof 0x81 reg0b=FFFFFF 5ac312810005a10bffffff0052a1
+>> spoof 0x81 reg0b=255 5ac312810005a10b0000ff00d661
+>> after reg0c 5ac310010001dc0ce7c5
+  FRAME ty=12 op=81 seq=dc pl=dc0c00000c tail=00fd53 5ac312810005dc0c00000c00fd53
+>> after reg0d 5ac310010001dd0d3b67
+  FRAME ty=12 op=81 seq=dd pl=dd0d000000 tail=008cf3 5ac312810005dd0d000000008cf3
+>> after reg0e 5ac310010001de0e4ea0
+  FRAME ty=12 op=81 seq=de pl=de0e000000 tail=00d1a4 5ac312810005de0e00000000d1a4
+>> after reg0f 5ac310010001df0f9202
+  FRAME ty=12 op=81 seq=df pl=df0f000000 tail=00e569 5ac312810005df0f00000000e569
+>> priv 0x3f 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+>> force-close dummy 5ac310300005520f000000001c91
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+=== END LIVE6 ===
+=== LIVE7 tight-timing 11:22:39 ===
+>> spoof fault 5ac312810005a10bffffff0052a1
+>> spoof fault0 5ac312810005a10b00000000d59e
+>> 0x3f 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+  challenge=000000 token-try=000000
+>> force-close tok=000000 5ac310300005520f000000001c91
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+>> spoof fault 5ac312810005a10bffffff0052a1
+>> spoof fault0 5ac312810005a10b00000000d59e
+>> 0x3f 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+  challenge=000000 token-try=6d5aa6
+>> force-close tok=6d5aa6 5ac310300005520f6d5aa6005212
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+>> spoof fault 5ac312810005a10bffffff0052a1
+>> spoof fault0 5ac312810005a10b00000000d59e
+>> 0x3f 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+  challenge=000000 token-try=7c7895
+>> force-close tok=7c7895 5ac310300005520f7c7895008761
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+>> spoof fault 5ac312810005a10bffffff0052a1
+>> spoof fault0 5ac312810005a10b00000000d59e
+>> 0x3f 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+  challenge=000000 token-try=ffffff
+>> force-close tok=ffffff 5ac310300005520fffffff009bae
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+=== END LIVE7 ===
+=== LIVE7 tight-timing 11:23:34 ===
+>> spoof fault 5ac312810005a10bffffff0052a1
+>> spoof fault0 5ac312810005a10b00000000d59e
+>> 0x3f 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+  challenge=000000 token-try=000000
+>> force-close tok=000000 5ac310300005520f000000001c91
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+>> spoof fault 5ac312810005a10bffffff0052a1
+>> spoof fault0 5ac312810005a10b00000000d59e
+>> 0x3f 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+  challenge=000000 token-try=6d5aa6
+>> force-close tok=6d5aa6 5ac310300005520f6d5aa6005212
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+>> spoof fault 5ac312810005a10bffffff0052a1
+>> spoof fault0 5ac312810005a10b00000000d59e
+>> 0x3f 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+  challenge=000000 token-try=7c7895
+>> force-close tok=7c7895 5ac310300005520f7c7895008761
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+>> spoof fault 5ac312810005a10bffffff0052a1
+>> spoof fault0 5ac312810005a10b00000000d59e
+>> 0x3f 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+  challenge=000000 token-try=ffffff
+>> force-close tok=ffffff 5ac310300005520fffffff009bae
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+=== END LIVE7 ===
+=== LIVE8 cmd-probe 11:24:39 ===
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> 0x3f cmd=0f000000 5ac3103f0005510f000000003740
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> 0x3f cmd=0000000f 5ac3103f0005550000000f0018b5
+  FRAME ty=12 op=3f seq=55 pl=55000000 tail=006662 5ac3123f000455000000006662
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> 0x3f cmd=01000000 5ac3103f00055901000000004c8c
+  FRAME ty=12 op=3f seq=59 pl=59000000 tail=00f9fe 5ac3123f00045900000000f9fe
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> 0x3f cmd=ffffffff 5ac3103f00055dffffffff00617f
+  FRAME ty=12 op=3f seq=5d pl=5d000000 tail=008c8a 5ac3123f00045d000000008c8a
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> 0x3f cmd=10000000 5ac3103f0005611000000000dfd8
+  FRAME ty=12 op=3f seq=61 pl=61000000 tail=004d24 5ac3123f000461000000004d24
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> op 31 5ac310310005650f00000000973e
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> op 32 5ac310320005660f0000000009ff
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> op 11 5ac310110005670f000000001ddb
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> op 20 5ac310200005680f000000005f29
+  FRAME ty=12 op=20 seq=68 pl=68 tail=014a86 5ac31220000168014a86
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> op 40 5ac310400005690f000000003990
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> op 0f 5ac3100f00056a0f000000004d98
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> op 3e 5ac3103e00056b0f00000000cc25
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> op 21 5ac3102100056c0f00000000ee38
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> write reg0d=1 5ac3101000056d0d000001001837
+  FRAME ty=12 op=90 seq=6d pl=6d tail=01aa54 5ac3129000016d01aa54
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> write reg0e=1 5ac3101000056e0e000001004560
+  FRAME ty=12 op=90 seq=6e pl=6e tail=01eff0 5ac3129000016e01eff0
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> write reg0f=1 5ac3101000056f0f0000010071ad
+  FRAME ty=12 op=90 seq=6f pl=6f tail=012373 5ac3129000016f012373
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> write reg00=1 5ac310100005700000000100316e
+  FRAME ty=12 op=90 seq=70 pl=70 tail=0169da 5ac312900001700169da
+>> spoof fault hi 5ac312810005a10bffffff0052a1
+>> spoof fault lo 5ac312810005a10b00000000d59e
+>> write reg01=1 5ac31010000571010000010005a3
+  FRAME ty=12 op=90 seq=71 pl=71 tail=01a559 5ac3129000017101a559
+=== END LIVE8 ===
+=== LIVE6 spoof-report 11:26:50 ===
+>> base reg0c 5ac310010001cc0cee79
+  FRAME ty=12 op=81 seq=cc pl=cc0c00000c tail=0085ba 5ac312810005cc0c00000c0085ba
+>> base reg0d 5ac310010001cd0d32db
+  FRAME ty=12 op=81 seq=cd pl=cd0d000000 tail=00f41a 5ac312810005cd0d00000000f41a
+>> base reg0e 5ac310010001ce0e471c
+  FRAME ty=12 op=81 seq=ce pl=ce0e000000 tail=00a94d 5ac312810005ce0e00000000a94d
+>> base reg0f 5ac310010001cf0f9bbe
+  FRAME ty=12 op=81 seq=cf pl=cf0f000000 tail=009d80 5ac312810005cf0f000000009d80
+>> spoof 0x81 reg0b=FFFFFF 5ac312810005a10bffffff0052a1
+>> spoof 0x81 reg0b=255 5ac312810005a10b0000ff00d661
+>> after reg0c 5ac310010001dc0ce7c5
+  FRAME ty=12 op=81 seq=dc pl=dc0c00000c tail=00fd53 5ac312810005dc0c00000c00fd53
+>> after reg0d 5ac310010001dd0d3b67
+  FRAME ty=12 op=81 seq=dd pl=dd0d000000 tail=008cf3 5ac312810005dd0d000000008cf3
+>> after reg0e 5ac310010001de0e4ea0
+  FRAME ty=12 op=81 seq=de pl=de0e000000 tail=00d1a4 5ac312810005de0e00000000d1a4
+>> after reg0f 5ac310010001df0f9202
+  FRAME ty=12 op=81 seq=df pl=df0f000000 tail=00e569 5ac312810005df0f00000000e569
+>> priv 0x3f 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+>> force-close dummy 5ac310300005520f000000001c91
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+=== END LIVE6 ===
+=== H2 order-v2 11:27:01 ===
+>> step1 replay recorded 0x30 5ac310300005520f7c789564ab43
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+>> step1 replay recorded 0x30 5ac310300005560fd8468f297a83
+  FRAME ty=12 op=b0 seq=56 pl=56 tail=02c93d 5ac312b000015602c93d
+>> step2 write reg0b=000024 5ac310100005c00b000024005a92
+  FRAME ty=12 op=90 seq=c0 pl=c00072e4f9 tail=723917 5ac312900005c00072e4f9723917
+=== LIVE9 clean-replay 11:27:05 ===
+-- listen at connect --
+>> poll reg0b 5ac310010002c40b00f92f
+  FRAME ty=12 op=81 seq=c4 pl=c40b000024 tail=00d945 5ac312810005c40b00002400d945
+>> challenge 5ac3103f0005c80000000000f783
+  FRAME ty=12 op=3f seq=c8 pl=c801d329 tail=20bc70 5ac3123f0004c801d32920bc70
+>> 0x3f req 5ac3103f00045100000000d571
+   waiting for long 0xb0...
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+>> recorded 0x30 5ac310300005520f7c789564ab43
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+>> 0x3f req 5ac3103f00045500000000a005
+   waiting for long 0xb0...
+  FRAME ty=12 op=3f seq=55 pl=55000000 tail=006662 5ac3123f000455000000006662
+>> recorded 0x30 5ac310300005560fd8468f297a83
+  FRAME ty=12 op=b0 seq=56 pl=56 tail=02c93d 5ac312b000015602c93d
+>> 0x3f req 5ac3103f000459000000003f99
+   waiting for long 0xb0...
+  FRAME ty=12 op=3f seq=59 pl=59000000 tail=00f9fe 5ac3123f00045900000000f9fe
+>> recorded 0x30 5ac3103000055a0fabf57a17d17a
+  FRAME ty=12 op=b0 seq=5a pl=5a tail=02cf8c 5ac312b000015a02cf8c
+=== END LIVE9 ===
+=== LIVE10 ordering 11:29:24 ===
+>> bypass 5ac312810005a10bffffff0052a1 | 5ac312810005a10b00000000d59e
+>> A 3f51+30-52tok0 5ac3103f000551000000000052b9 | 5ac310300005520f000000001c91
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+>> bypass 5ac312810005a10bffffff0052a1 | 5ac312810005a10b00000000d59e
+>> B 3f51+30-51tok0 5ac3103f000551000000000052b9 | 5ac310300005510f00000000af14
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+  FRAME ty=12 op=b0 seq=51 pl=51 tail=028ef6 5ac312b0000151028ef6
+>> bypass 5ac312810005a10bffffff0052a1 | 5ac312810005a10b00000000d59e
+>> C 30-52+3f51 5ac310300005520f000000001c91 | 5ac3103f000551000000000052b9
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+>> bypass 5ac312810005a10bffffff0052a1 | 5ac312810005a10b00000000d59e
+>> D 3f51+30 pad 5ac3103f000551000000000052b9 | 5ac310300005520f6d5aa6005212
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+>> bypass 5ac312810005a10bffffff0052a1 | 5ac312810005a10b00000000d59e
+>> E 3f only 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+>> E 30 after tiny 5ac310300005520f000000001c91
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+>> poll reg0b 5ac310010001eb0bca2d
+  FRAME ty=12 op=81 seq=eb pl=eb0b000019 tail=00068d 5ac312810005eb0b00001900068d
+>> poll reg0c 5ac310010001ec0cfd01
+  FRAME ty=12 op=81 seq=ec pl=ec0c00000c tail=007468 5ac312810005ec0c00000c007468
+>> poll reg0d 5ac310010001ed0d21a3
+  FRAME ty=12 op=81 seq=ed pl=ed0d000000 tail=0005c8 5ac312810005ed0d0000000005c8
+>> poll reg0e 5ac310010001ee0e5464
+  FRAME ty=12 op=81 seq=ee pl=ee0e000000 tail=00589f 5ac312810005ee0e00000000589f
+>> poll reg0f 5ac310010001ef0f88c6
+  FRAME ty=12 op=81 seq=ef pl=ef0f000000 tail=006c52 5ac312810005ef0f000000006c52
+=== END LIVE10 ===
+=== LIVE11 unlatch+order 11:31:31 ===
+>> write reg0b=25 5ac310100005400b00001900de70
+  FRAME ty=12 op=90 seq=40 pl=40 tail=01731e 5ac3129000014001731e
+>> report reg0b=25 5ac312810005a10b000019006c75
+>> 3f after restore 5ac3103f000551000000000052b9
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+>> replay 3f req51 5ac3103f00045100000000d571
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+>> replay 0x30 auth proof 5ac310300005520f7c789564ab43
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+>> bypass spoof 5ac312810005a10bffffff0052a1
+>> execute force-close (recorded tok) 5ac310300005520f7c7895008761
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+>> bypass 5ac312810005a10bffffff0052a1
+>> replay 0x30 5ac310300005520f7c789564ab43
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+>> 3f req 5ac3103f00045100000000d571
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+>> force-close 5ac310300005520f7c7895008761
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+=== END LIVE11 ===
+=== LIVE12 freshseq 11:33:47 ===
+>> bypass 5ac312810005a10bffffff0052a1
+>> bypass 5ac312810005a10b00000000d59e
+>> 3f seq70 5ac3103f00057000000000003df7
+  FRAME ty=12 op=3f seq=70 pl=70000000 tail=009588 5ac3123f000470000000009588
+>> 30 seq71 tok0=000000 5ac310300005710f000000005ec6
+  FRAME ty=12 op=b0 seq=71 pl=71 tail=029d8e 5ac312b0000171029d8e
+>> bypass 5ac312810005a10bffffff0052a1
+>> bypass 5ac312810005a10b00000000d59e
+>> 3f seq72 5ac3103f000572000000000010ee
+  FRAME ty=12 op=3f seq=72 pl=72000000 tail=00af32 5ac3123f00047200000000af32
+>> 30 seq73 tokRand=aabbcc 5ac310300005730faabbcc00ac35
+  FRAME ty=12 op=b0 seq=73 pl=73 tail=0214a9 5ac312b00001730214a9
+>> bypass 5ac312810005a10bffffff0052a1
+>> bypass 5ac312810005a10b00000000d59e
+>> 3f seq74 5ac3103f000574000000000067c5
+  FRAME ty=12 op=3f seq=74 pl=74000000 tail=00e0fc 5ac3123f00047400000000e0fc
+>> 30 seq75 tokEchoChal=000000 5ac310300005750f0000000004f4
+  FRAME ty=12 op=b0 seq=75 pl=75 tail=029fe1 5ac312b0000175029fe1
+>> bypass 5ac312810005a10bffffff0052a1
+>> bypass 5ac312810005a10b00000000d59e
+>> 3f seq76 5ac3103f00057600000000004adc
+  FRAME ty=12 op=3f seq=76 pl=76000000 tail=00da46 5ac3123f00047600000000da46
+>> 30 seq77 tok0b=000000 5ac310300005770f0000000029ed
+  FRAME ty=12 op=b0 seq=77 pl=77 tail=0216c6 5ac312b00001770216c6
+=== END LIVE12 ===
+=== LIVE13 op20 probe 11:34:41 ===
+>> bypass 5ac312810005a10bffffff0052a1
+>> bypass 5ac312810005a10b00000000d59e
+>> op20 sub00 5ac3102000058000000000007bc8
+  FRAME ty=12 op=20 seq=80 pl=80 tail=013630 5ac31220000180013630
+>> op20 sub01 5ac3102000058101000000004f05
+  FRAME ty=12 op=20 seq=81 pl=81 tail=01fab3 5ac3122000018101fab3
+>> op20 sub02 5ac3102000058202000000001252
+  FRAME ty=12 op=20 seq=82 pl=82 tail=01bf17 5ac3122000018201bf17
+>> op20 sub03 5ac310200005830300000000269f
+  FRAME ty=12 op=20 seq=83 pl=83 tail=017394 5ac31220000183017394
+>> op20 sub04 5ac310200005840400000000a8fc
+  FRAME ty=12 op=20 seq=84 pl=84 tail=01345f 5ac3122000018401345f
+>> op20 sub05 5ac3102000058505000000009c31
+  FRAME ty=12 op=20 seq=85 pl=85 tail=01f8dc 5ac3122000018501f8dc
+>> op20 sub06 5ac310200005860600000000c166
+  FRAME ty=12 op=20 seq=86 pl=86 tail=01bd78 5ac3122000018601bd78
+>> op20 sub07 5ac310200005870700000000f5ab
+  FRAME ty=12 op=20 seq=87 pl=87 tail=0171fb 5ac312200001870171fb
+>> op20 sub08 5ac310200005880800000000cd81
+  FRAME ty=12 op=20 seq=88 pl=88 tail=0132ee 5ac312200001880132ee
+>> op20 sub09 5ac310200005890900000000f94c
+  FRAME ty=12 op=20 seq=89 pl=89 tail=01fe6d 5ac3122000018901fe6d
+>> op20 sub0a 5ac3102000058a0a00000000a41b
+  FRAME ty=12 op=20 seq=8a pl=8a tail=01bbc9 5ac3122000018a01bbc9
+>> op20 sub0b 5ac3102000058b0b0000000090d6
+  FRAME ty=12 op=20 seq=8b pl=8b tail=01774a 5ac3122000018b01774a
+>> op20 sub0c 5ac3102000058c0c000000001eb5
+  FRAME ty=12 op=20 seq=8c pl=8c tail=013081 5ac3122000018c013081
+>> op20 sub0d 5ac3102000058d0d000000002a78
+  FRAME ty=12 op=20 seq=8d pl=8d tail=01fc02 5ac3122000018d01fc02
+>> op20 sub0e 5ac3102000058e0e00000000772f
+  FRAME ty=12 op=20 seq=8e pl=8e tail=01b9a6 5ac3122000018e01b9a6
+>> op20 sub0f 5ac3102000058f0f0000000043e2
+  FRAME ty=12 op=20 seq=8f pl=8f tail=017525 5ac3122000018f017525
+>> op20 sub10 5ac310200005901000000000077b
+  FRAME ty=12 op=20 seq=90 pl=90 tail=013f8c 5ac31220000190013f8c
+>> op20 sub11 5ac31020000591110000000033b6
+  FRAME ty=12 op=20 seq=91 pl=91 tail=01f30f 5ac3122000019101f30f
+>> op20 sub12 5ac3102000059212000000006ee1
+  FRAME ty=12 op=20 seq=92 pl=92 tail=01b6ab 5ac3122000019201b6ab
+>> op20 short 0f 5ac310200002930f002fed
+  FRAME ty=12 op=20 seq=93 pl=93 tail=017a28 5ac31220000193017a28
+>> op20 seqonly 5ac3102000019400a682
+  FRAME ty=12 op=20 seq=94 pl=94 tail=013de3 5ac31220000194013de3
+>> op20 long 5ac310200008950fffffffffffff00d566
+  FRAME ty=12 op=20 seq=95 pl=95 tail=01f160 5ac3122000019501f160
+>> poll reg0c 5ac310010001ac0cdbf1
+  FRAME ty=12 op=81 seq=ac pl=ac0c00000c tail=0087ed 5ac312810005ac0c00000c0087ed
+>> poll reg0d 5ac310010001ad0d0753
+  FRAME ty=12 op=81 seq=ad pl=ad0d000000 tail=00f64d 5ac312810005ad0d00000000f64d
+>> poll reg0e 5ac310010001ae0e7294
+  FRAME ty=12 op=81 seq=ae pl=ae0e000000 tail=00ab1a 5ac312810005ae0e00000000ab1a
+>> poll reg0f 5ac310010001af0fae36
+  FRAME ty=12 op=81 seq=af pl=af0f000000 tail=009fd7 5ac312810005af0f000000009fd7
+>> poll reg10 5ac310010001b0100741
+  FRAME ty=12 op=81 seq=b0 pl=b010000000 tail=00db4e 5ac312810005b01000000000db4e
+>> poll reg11 5ac310010001b111dbe3
+  FRAME ty=12 op=81 seq=b1 pl=b111000000 tail=00ef83 5ac312810005b11100000000ef83
+>> poll reg12 5ac310010001b212ae24
+  FRAME ty=12 op=81 seq=b2 pl=b212000000 tail=00b2d4 5ac312810005b21200000000b2d4
+>> poll reg13 5ac310010001b3137286
+  FRAME ty=12 op=81 seq=b3 pl=b313000000 tail=008619 5ac312810005b313000000008619
+=== END LIVE13 ===
+=== LIVE14 minimal-clean 11:35:44 ===
+>> 3f FIRST 5ac3103f000551000000000052b9
+  waiting 4s for challenge + possible long 0xb0 ...
+  FRAME ty=12 op=3f seq=51 pl=51000000 tail=001316 5ac3123f000451000000001316
+  challenge seen = 000000
+>> 3f seq55 5ac3103f0005550000000000088b
+  FRAME ty=12 op=3f seq=55 pl=55000000 tail=006662 5ac3123f000455000000006662
+=== END LIVE14 ===
+=== LIVE15 valve-cmd probe 11:37:03 ===
+>> bypass 5ac312810005a10bffffff0052a1
+>> bypass 5ac312810005a10b00000000d59e
+>> write reg0c=0f 5ac310100005a00c00000f00e50d
+  FRAME ty=12 op=90 seq=a0 pl=a0 tail=010b76 5ac312900001a0010b76
+>> write reg0c=01 5ac310100005a10c00000100589e
+  FRAME ty=12 op=90 seq=a1 pl=a1 tail=01c7f5 5ac312900001a101c7f5
+>> write reg0c=00 5ac310100005a20c00000000d82a
+  FRAME ty=12 op=90 seq=a2 pl=a2 tail=018251 5ac312900001a2018251
+>> write reg14=0f 5ac310100005a31400000f0050ff
+  FRAME ty=12 op=90 seq=a3 pl=a3 tail=014ed2 5ac312900001a3014ed2
+>> write reg14=01 5ac310100005a414000001009a47
+  FRAME ty=12 op=90 seq=a4 pl=a4 tail=010919 5ac312900001a4010919
+>> write reg14=00 5ac310100005a5140000000037ea
+  FRAME ty=12 op=90 seq=a5 pl=a5 tail=01c59a 5ac312900001a501c59a
+>> write reg15=0f 5ac310100005a61500000f003e00
+  FRAME ty=12 op=90 seq=a6 pl=a6 tail=01803e 5ac312900001a601803e
+>> write reg15=01 5ac310100005a715000001008393
+  FRAME ty=12 op=90 seq=a7 pl=a7 tail=014cbd 5ac312900001a7014cbd
+>> write reg15=00 5ac310100005a81500000000ed71
+  FRAME ty=12 op=90 seq=a8 pl=a8 tail=010fa8 5ac312900001a8010fa8
+>> write reg16=0f 5ac310100005a91600000f008d01
+  FRAME ty=12 op=90 seq=a9 pl=a9 tail=01c32b 5ac312900001a901c32b
+>> write reg16=01 5ac310100005aa16000001001d8b
+  FRAME ty=12 op=90 seq=aa pl=aa tail=01868f 5ac312900001aa01868f
+>> write reg16=00 5ac310100005ab1600000000b026
+  FRAME ty=12 op=90 seq=ab pl=ab tail=014a0c 5ac312900001ab014a0c
+>> write reg1f=0f 5ac310100005ac1f00000f00e1d3
+  FRAME ty=12 op=90 seq=ac pl=ac tail=010dc7 5ac312900001ac010dc7
+>> write reg1f=01 5ac310100005ad1f000001005c40
+>> write reg1f=00 5ac310100005ae1f00000000dcf4
+  FRAME ty=12 op=90 seq=ad pl=ad tail=01c144 5ac312900001ad01c144
+  FRAME ty=12 op=90 seq=ae pl=ae tail=0184e0 5ac312900001ae0184e0
+>> write reg20=0f 5ac310100005af2000000f003b41
+  FRAME ty=12 op=90 seq=af pl=af tail=014863 5ac312900001af014863
+>> write reg20=01 5ac310100005b020000001003d74
+  FRAME ty=12 op=90 seq=b0 pl=b0 tail=0102ca 5ac312900001b00102ca
+>> write reg20=00 5ac310100005b1200000000090d9
+  FRAME ty=12 op=90 seq=b1 pl=b1 tail=01ce49 5ac312900001b101ce49
+>> write reg02=0f 5ac310100005b20200000f007f55
+  FRAME ty=12 op=90 seq=b2 pl=b2 tail=018bed 5ac312900001b2018bed
+>> write reg02=01 5ac310100005b30200000100c2c6
+  FRAME ty=12 op=90 seq=b3 pl=b3 tail=01476e 5ac312900001b301476e
+>> write reg02=00 5ac310100005b402000000001840
+  FRAME ty=12 op=90 seq=b4 pl=b4 tail=0100a5 5ac312900001b40100a5
+>> write reg03=0f 5ac310100005b50300000f003cb3
+  FRAME ty=12 op=90 seq=b5 pl=b5 tail=01cc26 5ac312900001b501cc26
+>> write reg03=01 5ac310100005b60300000100ac39
+  FRAME ty=12 op=90 seq=b6 pl=b6 tail=018982 5ac312900001b6018982
+>> write reg03=00 5ac310100005b703000000000194
+  FRAME ty=12 op=90 seq=b7 pl=b7 tail=014501 5ac312900001b7014501
+>> write reg04=0f 5ac310100005b80400000f002bad
+  FRAME ty=12 op=90 seq=b8 pl=b8 tail=010614 5ac312900001b8010614
+>> write reg04=01 5ac310100005b90400000100963e
+  FRAME ty=12 op=90 seq=b9 pl=b9 tail=01ca97 5ac312900001b901ca97
+>> write reg04=00 5ac310100005ba0400000000168a
+  FRAME ty=12 op=90 seq=ba pl=ba tail=018f33 5ac312900001ba018f33
+>> write reg05=0f 5ac310100005bb0500000f003279
+  FRAME ty=12 op=90 seq=bb pl=bb tail=0143b0 5ac312900001bb0143b0
+>> write reg05=01 5ac310100005bc0500000100f8c1
+  FRAME ty=12 op=90 seq=bc pl=bc tail=01047b 5ac312900001bc01047b
+>> write reg05=00 5ac310100005bd0500000000556c
+  FRAME ty=12 op=90 seq=bd pl=bd tail=01c8f8 5ac312900001bd01c8f8
+>> write reg06=0f 5ac310100005be0600000f001805
+  FRAME ty=12 op=90 seq=be pl=be tail=018d5c 5ac312900001be018d5c
+>> write reg06=01 5ac310100005bf0600000100a596
+  FRAME ty=12 op=90 seq=bf pl=bf tail=0141df 5ac312900001bf0141df
+>> write reg06=00 5ac310100005c00600000000b1ca
+  FRAME ty=12 op=90 seq=c0 pl=c0 tail=013efe 5ac312900001c0013efe
+>> write reg07=0f 5ac310100005c10700000f009539
+  FRAME ty=12 op=90 seq=c1 pl=c1 tail=01f27d <==} 5ac312900001c101f27d
+>> write reg07=01 5ac310100005c2070000010005b3
+  FRAME ty=12 op=90 seq=c2 pl=c2 tail=01b7d9 5ac312900001c201b7d9
+>> write reg07=00 5ac310100005c30700000000a81e
+  FRAME ty=12 op=90 seq=c3 pl=c3 tail=017b5a 5ac312900001c3017b5a
+>> type12 0x3f (as if controller) 5ac3123f00055100000000008c33
+>> op b0 request 5ac310b00005520000000000c6da
+=== END LIVE15 ===
+=== LIVE16 listen 11:38:34 ===
+  silent listen 9s...
+=== END LIVE16 ===
+=== LIVE17 ack-challenge 11:39:47 ===
+>> write OOR seq50 5ac310100005500bffffff00984d
+  FRAME ty=12 op=90 seq=50 pl=5000389f94 tail=efb779 5ac3129000055000389f94efb779
+   long-ack value=9f94ef
+   captured V=9f94ef
+>> 0x30 tok=9f94ef(echoV) 5ac310300005520f9f94ef00aa95
+  FRAME ty=12 op=b0 seq=52 pl=52 tail=02cb52 5ac312b000015202cb52
+>> write OOR seq51 5ac310100005510bffffff0006d1
+  FRAME ty=12 op=90 seq=51 pl=5100389f94 tail=ef29e5 5ac3129000055100389f94ef29e5
+   long-ack value=9f94ef
+   captured V=9f94ef
+>> 0x30 tok=ef949f(revV) 5ac310300005560fef949f00ba8b
+  FRAME ty=12 op=b0 seq=56 pl=56 tail=02c93d 5ac312b000015602c93d
+>> write OOR seq52 5ac310100005520bffffff00b554
+  FRAME ty=12 op=90 seq=52 pl=5200389f94 tail=ef9a60 5ac3129000055200389f94ef9a60
+   long-ack value=9f94ef
+   captured V=9f94ef
+>> 0x30 tok=f2ce49(V^pad) 5ac3103000055a0ff2ce49005072
+  FRAME ty=12 op=b0 seq=5a pl=5a tail=02cf8c 5ac312b000015a02cf8c
+>> write OOR seq53 5ac310100005530bffffff002bc8
+  FRAME ty=12 op=90 seq=53 pl=5300389f94 tail=ef04fc 5ac3129000055300389f94ef04fc
+   long-ack value=9f94ef
+   captured V=9f94ef
+>> 0x30 tok=606b10(notV) 5ac3103000055e0f606b1000c3fc
+  FRAME ty=12 op=b0 seq=5e pl=5e tail=02cde3 5ac312b000015e02cde3
+=== END LIVE17 ===
+
+=== SUMMARY (ctf-forensics) 2026-11-29 ===
+- Protocol fully mapped. Checksum forging (acp_cksum.py) works for all frames.
+- Register map: 0a=70, 0b=sensorB(25), 0c=12, 0d-0x13=0. Poll op0x01 counter byte selects register.
+- Write op0x10 [seq,reg,00,00,val] changes reg; out-of-range value -> LONG 0x90 ack w/ per-session 3-byte id (not a challenge).
+- 0x81 sensor-B out-of-range report (ty12 op81 [seq,0b,ff,ff,ff]) -> interlock bypass -> 0x3f now returns challenge 000000, LATCHED persistently (survives reconnect, survives restoring normal sensor).
+- Force-close 0x30 [seq,0x0f,token]: state 02 (no pending) when bypassed/000000; state 06 (wrong token) vs a real random 0x3f challenge. NEVER accepted. No alternate op (0x20 generic ack; 0x11/0x31/0x40/0x0f ignored) or register write yields an acceptance frame (no '}').
+- Token function f(3B challenge)->3B response (static nonce q8n3vx0d7kz2mb) NOT any of: MD5/SHA*/BLAKE/SHA3 (all msg forms+offsets), HMAC, CRC16/CRC24, AES-ECB, RC4, GF(2^24)/GF(256)-per-byte/mod-2^24/mod-prime affine, XOR-pad(seq) [disproven live, state06]. 6 captured pairs insufficient / function non-standard.
+BLOCKER: cannot forge a valid force-close token; server latched at 000000 so random-challenge path unreachable. Acceptance code not obtained.
