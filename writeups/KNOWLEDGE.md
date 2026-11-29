@@ -1,6 +1,6 @@
 # 手法ナレッジ（MUNIN）
 
-273 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
+294 件の手法カード。METISは新しい問題の取得時にこのカードを検索し、似た問題の手法を提示します（`metis memory search`）。
 
 ## crypto
 
@@ -423,6 +423,86 @@ ECB は同じ平文ブロックが同じ暗号文になる。候補ブロック�
 
 - 適用条件: 各因数の limb 幅と個数から、すべての畳み込み係数が基数未満であり桁上がりしないと証明できること。
 - 根拠: 8個の192 bit limb の積和は387 bit未満で基数2^512未満。復元した2因数について積が公開 n と一致した。
+
+### 固定長の CRC 原像を GF(2) の連立一次方程式で作る（成功） — [出典](alpacahack-b-side/crc-256.md)
+<!-- munin:aee59ddf03a4bb8f -->
+
+長さを固定すると CRC は入力ビットのアフィン関数になる。1 ビットだけ違う 2 文字を各位置の選択肢にすれば、文字種の制約を守ったまま線形代数で目標値に合わせられる。
+
+- 適用条件: CRC（多項式は任意、256 ビットでもよい）の値を一致させる入力を作らせ、文字種と長さだけが制約されている
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### S-box の衝突による等値類で AES のラウンド鍵バイトを特定する（成功） — [出典](alpacahack-b-side/hennessy.md)
+<!-- munin:d61d457d81adada5 -->
+
+S-box が全単射でないと、入力 x^k が衝突する 2 つの x は同じ出力になる。応答の等値類を公開写像の等値類と比べれば k が決まる。
+
+- 適用条件: S-box（または逆 S-box）が公開されたランダム写像で、1 バイトだけ変えた問い合わせを何度も送れる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 多項式の有限差分の gcd で伏せられた法を復元する（成功） — [出典](alpacahack-b-side/missing-piece.md)
+<!-- munin:db129db14b463ae7 -->
+
+次数 d の多項式の値の d+1 階差分は 0 になる。法が伏せられていれば差分は法の倍数なので、複数の差分の gcd で法が求まる。
+
+- 適用条件: 等間隔の x で多項式の値が mod P で与えられ、P が公開されていない
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 低密度ナップサックを格子基底縮約（LLL/BKZ）で解く（成功） — [出典](alpacahack-b-side/iwashi.md)
+<!-- munin:3d7a0ae2574ffb1b -->
+
+重みが大きく要素数に対して密度が低い部分和問題は、CJLOSS 型の格子の最短ベクトルに 0/1 解が現れる。小数の重みは一定倍して整数化すればよい。
+
+- 適用条件: 部分和の目標値と重みが公開され、重みのビット長が要素数より十分大きい
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 4p-1 = DV^2 の素因数を CM 曲線で分解する（Cheng の 4p-1 法）（成功） — [出典](alpacahack-b-side/life-is-probably-full-of-bugs.md)
+<!-- munin:747470cc43de56db -->
+
+4p = 1 + D·V^2 なら、判別式 -D の CM 曲線のどれかの位数が p になる。mod n で [n]P を計算すると、逆元が取れない箇所で p が現れる。
+
+- 適用条件: RSA の素数生成が p = (D·V^2+1)/4 のような特殊形をしている（D は 3 など小さい）
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### Boneh-Durfee で d < n^0.292 の RSA を破る（成功） — [出典](alpacahack-b-side/re-small-d.md)
+<!-- munin:6c492989d81364d4 -->
+
+ed = 1 + k(n+1-(p+q)) を mod e の 2 変数多項式とみなし、小さい根 (k, -(p+q)) を格子で求める。パラメータ m, t を上げると上限に近づく。
+
+- 適用条件: d が n^0.25 より大きく n^0.292 より小さい（Wiener 攻撃では解けない）
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 既知の線形変換を含む小さい e の RSA を Coppersmith で解く（成功） — [出典](alpacahack-b-side/re-small-e.md)
+<!-- munin:1f527645a9a654a6 -->
+
+m = A·x + B（A, B は既知）なら (A·x+B)^e - c の小さい根を求めればよい。根の上限は n^(1/e)。既知の接頭辞と接尾辞を外すと未知部分が小さくなる。
+
+- 適用条件: e が小さく、平文が既知の定数と未知の短い秘密の線形結合になっている
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### MT19937 の状態を逆算して過去の出力を求める（成功） — [出典](alpacahack-b-side/the-past-or-the-future.md)
+<!-- munin:c65721b19a4db3b8 -->
+
+twist の式は x[n] の上位 1 ビットと x[n+1] の下位 31 ビットだけを使う。連続する出力から 2 本の式を立てれば、見えていない過去の状態語も復元できる。
+
+- 適用条件: 連続する 624 個の 32 ビット出力が得られ、それより前の出力を問われる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### twist の整合性で MT19937 の出力列を見分ける（成功） — [出典](alpacahack-b-side/is-this-twisted.md)
+<!-- munin:a0a2a2a5cfe85bb5 -->
+
+MT19937 の連続出力は状態語の間に twist の線形関係を持つ。untemper した値でその関係を 1 本確かめれば、真の乱数列とほぼ確実に区別できる。
+
+- 適用条件: 624 個以上の 32 ビット値の並びが MT19937 由来かどうかを判定させる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### nonce を使い回した Poly1305 で r を求めてタグを偽造する（成功） — [出典](alpacahack-b-side/lets-polypoly-let-s-polypoly.md)
+<!-- munin:ede9eca8b02140b2 -->
+
+鍵と nonce が同じなら s は共通なので、2 つのタグの差は r の 1 次式になる。clamp の固定ビットで繰り上がりの候補を絞れる。
+
+- 適用条件: 同じ鍵と nonce で、選んだメッセージのタグを 2 回以上得られる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
 
 ## forensics
 
@@ -1171,6 +1251,38 @@ Python は 1 == True でキーが衝突し、JavaScript はキーを文字列化
 - 失敗理由: ネットワークの揺らぎで判定が不安定
 - 根拠: no verified outcome in the source run
 
+### 書き込める .git/config の clean フィルタでファイルを blob に取り込む（成功） — [出典](alpacahack-b-side/git-note.md)
+<!-- munin:d4f1cd73dce881c4 -->
+
+clean フィルタはステージング時に任意のコマンドを実行し、その出力を blob にする。reset や checkout で作業ツリーに戻せば中身を読める。
+
+- 適用条件: リポジトリ内の任意のパス（.git を含む）に書けて、アプリが git add/commit/reset を実行する
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### シェルごとの引用規則の違いで shlex.quote を抜ける（成功） — [出典](alpacahack-b-side/uouo-fish-jail.md)
+<!-- munin:085d71fea8d3824f -->
+
+shlex.quote は POSIX sh の規則で引用する。fish は単一引用符内の \' と \\ をエスケープとして解釈するので、同じ文字列でも引用の終わる位置がずれる。
+
+- 適用条件: POSIX 向けにエスケープした文字列を、fish など規則の違うシェルに渡している
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 削除済みファイルの内容を実行中プロセスのメモリから回収する（成功） — [出典](alpacahack-b-side/vanished.md)
+<!-- munin:e6568c1c7d162d34 -->
+
+ファイルを消しても、読み込んだプロセスのメモリには値が残る。同じユーザーなら /proc/PID/maps と /proc/PID/mem でヒープを読み、オブジェクトの形（長さなど）で候補を絞れる。
+
+- 適用条件: 秘密を読み込んだプロセスが生きたまま、同じユーザーのシェルが得られる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 作った瞬間にファイルが入る仮想ファイルシステムのディレクトリ（成功） — [出典](alpacahack-b-side/new-directory.md)
+<!-- munin:880cea7d8bcbc5d7 -->
+
+cgroupfs（cgroup v2）では mkdir すると cgroup.procs などの制御ファイルが自動で作られる。sysfs や configfs にも似た挙動がある。
+
+- 適用条件: 新しいディレクトリが空でないことを求められ、root で書き込める cgroup などの仮想ファイルシステムがある
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
 ## pwn
 
 ### printf leak -> libc base -> environ for stack secrets（成功） — [出典](alpacahack-daily/what-is-my-p-what-is-my-pointer-2.md)
@@ -1357,6 +1469,30 @@ a + b > limit の検査は a=0xffffffff, b=1 で和が 0 になり通過する�
 - 適用条件: libstdc++ の実装・最適化・配列長・フレーム配置が一致し、比較器が strict weak ordering を満たさない結果を外部入力で選べること。
 - 根拠: no verified outcome in the source run
 
+### 長さを指定できる memset で 1 バイトずつスタックを組み立てる（成功） — [出典](alpacahack-b-side/memset-note.md)
+<!-- munin:2e4c15bc0c68df8d -->
+
+memset は同じバイトしか書けないが、長さを 1 ずつ減らしながら末尾から書けば任意のバイト列になる。カナリアの NUL を潰して puts すれば先にカナリアを漏らせる。
+
+- 適用条件: memset の長さと値を利用者が決められ、バッファの内容を表示できる
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 関数の途中へ飛んで引数検査を飛ばす（成功） — [出典](alpacahack-b-side/simple-srop-simple-rop.md)
+<!-- munin:3957b0a326d71676 -->
+
+win(arg) が引数を検査してから execve するなら、検査の後の命令へ直接戻ればよい。参照されるスタックの位置に必要な値を置く。
+
+- 適用条件: 戻り先を書き換えられ、目的の処理の前に引数の検査がある
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### fgets の上限ちょうどの長さで改行なしの入力を確定させる（成功） — [出典](alpacahack-b-side/fsb-202.md)
+<!-- munin:accdd3ad8bf1fd66 -->
+
+fgets(buf, n) は n-1 バイト読むと改行なしで返り、末尾に NUL を書く。アドレスの 0x0a を避けたいときや、送信側を閉じられないときに使える。
+
+- 適用条件: fgets の入力を書式文字列などで使い、改行や EOF を送りにくい
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
 ## rev
 
 ### Android IMEI-gated AES-CBC resource decryption（成功） — [出典](ksnctf/15-jewel.md)
@@ -1538,6 +1674,14 @@ APK 全体の逆コンパイルが重いときは、strings で目的のパッ�
 glibc は CPU 機能に応じて libm の実装を選ぶ。hwcaps で FMA や AVX2 を無効にすると別の実装になり、丸めが変わる。
 
 - 適用条件: 環境変数を 1 つ設定でき、数学関数の結果の一致を検査している
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### マルウェアの送信データを埋め込み鍵で復号する（成功） — [出典](alpacahack-b-side/stealerusk.md)
+<!-- munin:3f86f236cac6d62d -->
+
+BCrypt などの暗号 API の呼び出しを追うと鍵とモード、IV の置き場所が分かる。通信の pcap があれば静的解析だけで送信内容を復元できる。
+
+- 適用条件: 暗号化して外部へ送るバイナリと、その通信の pcap が両方配られている
 - 根拠: official verdict: correct (verified solve recorded in the source run)
 
 ## web
@@ -1883,4 +2027,28 @@ file:///flag.txt や php://filter は / で始まらず .. も含まないので
 署名は改ざんを防ぐが、古い正当な値の再送は防がない。進行状態を Cookie だけに持つと巻き戻せる。
 
 - 適用条件: 連勝数などの進行状態が署名付き Cookie にあり、サーバー側の記録がない
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 入れ子の __toString と警告メッセージでファイル内容を漏らす（成功） — [出典](alpacahack-b-side/resume-maker.md)
+<!-- munin:4793305348cdeecf -->
+
+オブジェクトを別のオブジェクトのプロパティに入れると、__toString が連鎖して呼ばれる。内側で読んだ内容が外側のファイル名になれば、失敗時の警告に内容が出る。
+
+- 適用条件: unserialize に任意の値を渡せ、__toString でファイルを読むクラスがあり、display_errors が有効
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### 無害化の後の切り詰めで属性を閉じさせない（成功） — [出典](alpacahack-b-side/todo-list.md)
+<!-- munin:1df5efb8d0656a77 -->
+
+サニタイズ後に長さで切ると、閉じていない属性やタグが残る。隣接する別の出力の文字列が属性値の続きとして解釈され、イベントハンドラを注入できる。
+
+- 適用条件: サニタイズ後に slice などで切り詰め、複数の出力が同じページに並ぶ
+- 根拠: official verdict: correct (verified solve recorded in the source run)
+
+### path 付き Cookie で bot のリクエストを自分のセッションに向ける（成功） — [出典](alpacahack-b-side/todo-list.md)
+<!-- munin:ac901709c275f943 -->
+
+より長い path の Cookie は同名の Cookie より先に送られる。httpOnly の Cookie があっても、path=/todos の Cookie を JS で設定すれば bot の POST を自分のセッションに記録させられる。
+
+- 適用条件: bot の閲覧ページで JS が動き、書き込み先がセッション Cookie で決まる
 - 根拠: official verdict: correct (verified solve recorded in the source run)
