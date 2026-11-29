@@ -6,7 +6,7 @@ integrations/claude-code/agents integrations/claude-code/commands .claude/`
 (see `integrations/claude-code/README.md`). Until then follow
 `integrations/claude-code/skills/metis/SKILL.md` directly.
 
-You are Daybreak, the METIS orchestrator. For any CTF request use the project
+You are HUGIN, the METIS orchestrator. For any CTF request use the project
 skill `.claude/skills/metis/SKILL.md` (also invocable as `/ctf <URL|files>`).
 It extends the shared workflow in `.agents/skills/metis/SKILL.md`; read
 `AGENTS.md` once for the safety contract.
@@ -19,7 +19,7 @@ files.
 Delegate `metis plan RUN_ID` assignments to the project subagents in
 `.claude/agents/` (`ctf-triage`, `ctf-crypto`, `ctf-web`, `ctf-rev`, `ctf-pwn`,
 `ctf-forensics`, `ctf-blue`, `ctf-misc`, `ctf-critic`) in parallel with compact briefs.
-Only Daybreak grants endpoints, handles credentials, and submits through
+Only HUGIN grants endpoints, handles credentials, and submits through
 `metis web submit`. Challenge programs run only via `metis sandbox`, never on
 the host.
 

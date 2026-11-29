@@ -192,7 +192,7 @@ The 2026-11-17 AlpacaHack Daily evaluation is recorded in
 challenges have official browser-observed solves across Rev, Web, Crypto, and
 Misc. This demonstrates scoped challenge intake, one-instance remote
 workflow, browser submission, official verdict attestation, and category
-extraction against live pages. Password, Please was Daybreak-led, and Daybreak
+extraction against live pages. Password, Please was HUGIN-led, and HUGIN
 performed the bounded collision search for Happy Birthday. These are not
 evidence that an autonomous specialist produced the answers.
 
@@ -234,7 +234,7 @@ resource enforcement is unavailable. Other acceptance gates remain open.
 
 After hardware-key reauthentication, the 2026-11-17 KSNCTF #33 offline
 regression reached `view` and private candidate handoff without reproducing
-the authentication error. A Daybreak metadata audit also checked all four
+the authentication error. A HUGIN metadata audit also checked all four
 decrypted server responses without reading their bodies. This satisfied Issue
 #24's reauthentication regression condition, and the issue is closed. The
 challenge was not submitted to its official verifier; details and limits are in
@@ -828,11 +828,11 @@ enqueue, dispatch, and synthesis counts. Returned activity metrics match their
 persisted SQLite row; zero-job token usage stays `unknown`. One autopilot
 invocation packages the same control choreography as five direct scheduler
 calls, but the test does not measure real human time or solve performance.
-Continuation selection and sensitive decisions remain with Daybreak. See
+Continuation selection and sensitive decisions remain with HUGIN. See
 `docs/reports/phase4-autopilot-equivalence-2026-11-17.md`.
 
 An unexpected specialist-driver exception now produces a persisted,
-answer-free `specialist_driver_exception` Daybreak handoff. Attempts are left
+answer-free `specialist_driver_exception` HUGIN handoff. Attempts are left
 in their existing running/unknown/queued states because an exception does not
 prove that an external worker stopped; a resumed autopilot refuses to dispatch
 the queued remainder while a prior attempt needs reconciliation. Synthetic

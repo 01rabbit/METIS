@@ -628,7 +628,7 @@ class AgentScheduler:
                 "tool": f"metis agent intent {run_id} {assignment['assignment_id']} {prefix} --file INTENT.json",
                 "report": f"metis agent complete {run_id} {assignment['assignment_id']} {prefix} --file REPORT.json",
                 "give_up": f"metis agent fail {run_id} {assignment['assignment_id']} {prefix} --reason TEXT",
-                "candidate": "never in reports; tell Daybreak which recorded transformation produces it",
+                "candidate": "never in reports; tell HUGIN which recorded transformation produces it",
                 # Templates so lower-tier workers do not guess the contracts (fields per
                 # agent_contracts.ProposedAction / CompactReport; unknown keys are rejected).
                 "intent_examples": [
@@ -736,7 +736,7 @@ class AgentScheduler:
         return {"assignment_id": assignment_id, "attempt_id": attempt_id, "state": state, "reason": failure}
 
     def cancel(self, *, assignment_id: str | None = None, wave_id: str | None = None,
-               reason: str = "cancelled by Daybreak") -> list[dict[str, Any]]:
+               reason: str = "cancelled by HUGIN") -> list[dict[str, Any]]:
         target_runs = sorted({job["run_id"] for job in self.jobs() if
                               (assignment_id and job["assignment_id"] == assignment_id)
                               or (wave_id and job["wave_id"] == wave_id)})
@@ -807,7 +807,7 @@ class AgentScheduler:
             if job is None or job["state"] not in {"failed", "timed_out", "cancelled"}:
                 raise ValueError("only failed, timed-out or cancelled jobs can be retried")
             if job["attempt_no"] >= MAX_ATTEMPTS:
-                raise ValueError("attempt limit reached; reassign or hand over to Daybreak")
+                raise ValueError("attempt limit reached; reassign or hand over to HUGIN")
             with self._db() as db:
                 db.execute("UPDATE agent_jobs SET state='queued', failure=NULL, finished=NULL WHERE assignment_id=?",
                            (assignment_id,))
@@ -910,7 +910,7 @@ class AgentScheduler:
         if kind in FORBIDDEN_INTENTS:
             with self._db() as db:
                 self._log(db, assignment_id, attempt_id, "intent_refused", kind)
-            raise ValueError(f"{FORBIDDEN_INTENTS[kind]} is Daybreak-only; specialists cannot request it")
+            raise ValueError(f"{FORBIDDEN_INTENTS[kind]} is HUGIN-only; specialists cannot request it")
         try:
             intent = ToolIntent.model_validate(raw)
         except ValidationError:
@@ -1095,7 +1095,7 @@ class AgentScheduler:
                 self._log(db, assignment_id, attempt_id, refusal[0], refusal[1])
             raise ValueError(refusal[2])
 
-    # -- private candidate hand-off (spec 6.1: never in reports, only to Daybreak) -----------------
+    # -- private candidate hand-off (spec 6.1: never in reports, only to HUGIN) -----------------
     def candidate_dir(self, run_id: str) -> Path:
         return self.database.parent / ".metis-candidates" / run_id
 
@@ -1144,7 +1144,7 @@ class AgentScheduler:
         return {"candidate_id": identity, "stored": "private", "digest": digest[:12]}
 
     def candidates(self, run_id: str, *, purge: str | None = None) -> list[dict[str, Any]]:
-        """List candidates for Daybreak (paths and digests only). ``purge`` deletes one or 'all'."""
+        """List candidates for HUGIN (paths and digests only). ``purge`` deletes one or 'all'."""
         with self._db() as db:
             db.row_factory = sqlite3.Row
             rows = [dict(row) for row in db.execute("SELECT * FROM agent_candidates WHERE run_id=? ORDER BY rowid",

@@ -75,7 +75,7 @@ Blue Team CTF で Splunk や Elasticsearch の読み取り権限が配られた�
 接続先、トークンを読む環境変数、使ってよい索引と列、件数と期間の上限を決める。
 
 ```sh
-metis lease task RUN hunt-1 splunk=1                       # Daybreak がタスクに枠を貸す
+metis lease task RUN hunt-1 splunk=1                       # HUGIN がタスクに枠を貸す
 metis siem search --run RUN --task hunt-1 --profiles configs/blue/siem.json \
   --profile splunk-read --request request.json             # 結果は stdout の JSON
 metis lease finish RUN hunt-1                              # 停止を確認できていれば枠を返す
@@ -102,7 +102,7 @@ RDP・VNC のデスクトップ、SOCKS、OpenVPN を、プロファイル（例
   RDP のパスワードは標準入力で渡し、引数に置かない。RDP は証明書の SHA-256 を固定するか拒否する。
 - OpenVPN の設定は、デーモン化・外部スクリプト・管理ポートなどの指示を含むと拒否する。
 - RDP の操作、VNC の `control`、SOCKS と VPN の `start` は外部の状態を変えうるため、`metis permit` の
-  完全一致の許可が要る。許可の発行には所有者鍵が要る（Daybreak が `metis permit init` を一度実行する）。クライアントは独自のプロセスグループで動かし、終了時はグループごと止める。
+  完全一致の許可が要る。許可の発行には所有者鍵が要る（HUGIN が `metis permit init` を一度実行する）。クライアントは独自のプロセスグループで動かし、終了時はグループごと止める。
 - 出力は最後の 1 MiB だけを残し、環境変数経由の秘密と資格情報の形を伏せる。
 - `scripts/connection_lab.py` は、使い捨ての Docker 環境（`tests/blue_lab/`）で SSH・RDP・VNC・SOCKS・
   VPN を実際に試す。生成した鍵は、停止を確認できた場合だけ消す。この環境では Docker が無いため未実行。

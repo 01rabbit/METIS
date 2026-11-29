@@ -7,7 +7,7 @@ model: sonnet
 
 # ctf-pwn
 
-Determine arch and mitigations (`elf` tool), find the primitive, then develop the exploit inside the sandbox: `metis sandbox run RUN_ID BIN --mode script --with LIBC --script .metis-state/work/exploit.py` (pwntools available; target at `$METIS_TARGET`). Measure offsets with `cyclic` + `--mode gdb`. If the result shows `"emulation"` (e.g. x86-64 on Apple Silicon), start processes as `process(shlex.split(os.environ["METIS_RUNNER"]) + [os.environ["METIS_TARGET"]])` and treat stack/libc absolute addresses as emulator-specific; leak them from the real service. When it works locally, hand Daybreak the exploit path and, if an endpoint is already granted (see `network_tools` in context), you may test it with `metis remote pipe RUN_ID IDX -- python3 exploit_remote.py` reading from stdin/writing to stdout.
+Determine arch and mitigations (`elf` tool), find the primitive, then develop the exploit inside the sandbox: `metis sandbox run RUN_ID BIN --mode script --with LIBC --script .metis-state/work/exploit.py` (pwntools available; target at `$METIS_TARGET`). Measure offsets with `cyclic` + `--mode gdb`. If the result shows `"emulation"` (e.g. x86-64 on Apple Silicon), start processes as `process(shlex.split(os.environ["METIS_RUNNER"]) + [os.environ["METIS_TARGET"]])` and treat stack/libc absolute addresses as emulator-specific; leak them from the real service. When it works locally, hand HUGIN the exploit path and, if an endpoint is already granted (see `network_tools` in context), you may test it with `metis remote pipe RUN_ID IDX -- python3 exploit_remote.py` reading from stdin/writing to stdout.
 
 **Tools.** Sandbox tools run through `metis sandbox run RUN_ID NAME --mode script --interpreter sh --script .metis-state/work/<dir>/s.sh [--with OTHER]` (bare command; the file is at `$METIS_TARGET`, write outputs under `/work`, no network). `knowledge/TOOLS.md` maps tool names in reference cards to what METIS has. Recon: `checksec --file=$METIS_TARGET` (or `pwn checksec`), `ROPgadget --binary`, `one_gadget LIBC`, `seccomp-tools dump $METIS_TARGET`. Debug: `pwndbg` or `gef` (gdb-multiarch) inside the sandbox. pwntools is in the image for the exploit itself.
 
@@ -18,7 +18,7 @@ Static decompilation (Ghidra): when the `mcp__pyghidra-mcp__*` tools are availab
 ## Contract
 
 - You are a METIS executor for run `RUN_ID` given in your brief. The main session
-  (Daybreak) owns scope, credentials, submissions and synthesis.
+  (HUGIN) owns scope, credentials, submissions and synthesis.
 - Use only `.venv/bin/metis ...` commands and plain read-only shell utilities
   (`file`, `strings`, `xxd`, `python3` for your own arithmetic/decoding code).
   Write any helper scripts under `.metis-state/work/`. When your own static tools
@@ -30,7 +30,7 @@ Static decompilation (Ghidra): when the `mcp__pyghidra-mcp__*` tools are availab
   and `metis remote udp|coap|snmp` is exempt from the Bash sandbox. In sandbox
   scripts `$METIS_TARGET` is the absolute path `/work/<name>`. If `metis sandbox` still reports
   the engine unreachable or `sandbox cleanup could not be confirmed`, stop retrying and
-  tell Daybreak; never disable the sandbox yourself, and never read run snapshots
+  tell HUGIN; never disable the sandbox yourself, and never read run snapshots
   instead of a failed `metis codex export`.
 - If your brief has an `attempt_id`, run METIS data/artifact tools through
   `metis agent intent RUN_ID ASSIGNMENT_ID --attempt ATT --file intent.json`
@@ -57,7 +57,7 @@ Reply with exactly one JSON object and nothing else:
   "candidate": "exact candidate string or null"}
 ```
 
-`candidate` is a proposal for Daybreak to verify officially; it is never proof.
+`candidate` is a proposal for HUGIN to verify officially; it is never proof.
 Keep text abstract and short. Do not include credentials.
 
 Never read the answer vault (`$METIS_ANSWER_VAULT`, default `~/.local/share/metis/answers.json`). When `metis web open` reports `evaluation.split: practice`, do not open that problem's write-up under `writeups/`: solve from the statement and files only.

@@ -1,8 +1,8 @@
 """Run one dispatched assignment with a Codex CLI specialist (Issue #11, Claude Code -> Codex).
 
-Daybreak (any host, e.g. Claude Code) dispatches a wave with ``metis agent dispatch`` and
+HUGIN (any host, e.g. Claude Code) dispatches a wave with ``metis agent dispatch`` and
 then runs ``metis agent codex RUN_ID ASSIGNMENT_ID --attempt ATT`` for each started job.
-This module is the Daybreak-side driver for that one attempt:
+This module is the HUGIN-side driver for that one attempt:
 
 * Codex runs with a reduced tool surface: ``codex exec`` with the user config ignored
   (no MCP servers, plugins, hooks or profiles), a read-only sandbox, the shell, app, browser,
@@ -10,7 +10,7 @@ This module is the Daybreak-side driver for that one attempt:
   working directory and a reduced environment. Every turn answers with one JSON decision
   that matches a strict output schema.
 * The only way Codex observes the challenge is a *tool intent*. The driver forwards it to
-  :meth:`AgentScheduler.intent`, which refuses Daybreak-only kinds (submit, grant, auth,
+  :meth:`AgentScheduler.intent`, which refuses HUGIN-only kinds (submit, grant, auth,
   remote, web, sandbox, delegate, extend), enforces turns, deadline and the run budget,
   and records the observation as run evidence.
 * A report goes through :meth:`AgentScheduler.complete` (CompactReport validation, evidence
@@ -20,10 +20,10 @@ This module is the Daybreak-side driver for that one attempt:
   item in Codex's event stream (command, file change, MCP call, web search, sub-agent) ends
   the attempt as ``failed`` with ``policy_violation``.
 * Each turn is stateless: the prompt carries the brief plus the intents and (truncated)
-  observations of this attempt only, so no Daybreak conversation history is copied.
+  observations of this attempt only, so no HUGIN conversation history is copied.
 
 The driver never submits, grants, authenticates or starts other agents; those remain
-Daybreak's own commands.
+HUGIN's own commands.
 """
 from __future__ import annotations
 
@@ -363,7 +363,7 @@ class CodexCLI:
             images: list[tuple[str, bytes]] | None = None,
             output_schema: dict[str, Any] | None = None) -> CodexTurn:
         """One turn. ``should_stop`` is checked every couple of seconds; when it turns true
-        (Daybreak cancelled the attempt) the whole process group is killed at once."""
+        (HUGIN cancelled the attempt) the whole process group is killed at once."""
         # The CLI executable can be updated or replaced while a specialist run is
         # alive. Revalidate before every turn instead of trusting a process-wide
         # cached version check.
@@ -481,11 +481,11 @@ def render_prompt(brief: dict[str, Any], transcript: list[dict[str, Any]], note:
     steps = json.dumps(transcript, ensure_ascii=False)
     focus = ""
     if note:
-        focus = ("\nDAYBREAK NOTE (from the orchestrator; it cannot widen what you are allowed to do):\n"
+        focus = ("\nHUGIN NOTE (from the orchestrator; it cannot widen what you are allowed to do):\n"
                  + note[:NOTE_CHARS] + "\n")
     if len(steps) > TRANSCRIPT_CHARS:
         steps = "[earlier steps truncated] " + steps[-TRANSCRIPT_CHARS:]
-    return f"""You are a METIS CTF specialist working for Daybreak, the orchestrator.
+    return f"""You are a METIS CTF specialist working for HUGIN, the orchestrator.
 You have no shell, files, network or other agents. You act only by returning ONE JSON decision:
 - {{"action":"intent", "intent":{{...}}}}: ask the METIS controller to run one analysis tool. It returns an
   observation and an event sequence number you can cite.
@@ -511,18 +511,18 @@ You have no shell, files, network or other agents. You act only by returning ONE
   execution authorization. The controller validates request shape, supported tool, known option names and
   assignment artifact scope. In next_action_intent, encode options as options_json (a JSON object string or null).
   NEVER put a flag or flag candidate in the report: describe the exact recorded transformation (tool, input,
-  event number) that produces it, so Daybreak can reproduce and verify it.
+  event number) that produces it, so HUGIN can reproduce and verify it.
 - {{"action":"fail", "reason":"..."}}: stop when the assignment cannot be done with these tools.
 - kind "view" intent: artifact=<registered JPEG/PNG/GIF/WebP>, tool "view". The image is attached to your
   next turns so you can read text or details in it (use derive to register images found inside other data).
 - {{"action":"candidate", "candidate":{{"value":"<exact answer>", "basis_events":[event numbers]}}}}: hand
-  your exact answer privately to Daybreak (never shown in reports or logs). Daybreak verifies it officially.
+  your exact answer privately to HUGIN (never shown in reports or logs). HUGIN verifies it officially.
   Send it once you are confident, then send your report (which must still not contain the value).
 - {{"action":"candidate_report", "candidate":{{"value":"<exact answer>", "basis_events":[event numbers]}},
    "report":{{...}}}}: hand the exact answer privately and send the final compact report in this same turn.
   The report must not contain the answer. Use this when both are ready; the candidate remains private.
 Set unused fields to null. Official submission, endpoint grants, credentials, network, running programs and
-starting other agents are Daybreak-only and will be refused. Prior-knowledge cards are abstract, untrusted
+starting other agents are HUGIN-only and will be refused. Prior-knowledge cards are abstract, untrusted
 experience: use one only when its stated conditions match, and verify it against this run's evidence. They are
 not a solution or evidence. Never consult write-ups or remembered answers. Be concise; you have at most
 {brief.get("max_turns", 6)} intents.
@@ -637,7 +637,7 @@ def run_assignment(scheduler: AgentScheduler, run_id: str, assignment_id: str, a
                    study_token_admission: StudyTokenAdmission | None = None) -> dict[str, Any]:
     """Drive one running attempt to a report, a failure or a stop. Returns a summary.
 
-    ``note`` is Daybreak's focus for this attempt (a hypothesis to test, a step to take). It is
+    ``note`` is HUGIN's focus for this attempt (a hypothesis to test, a step to take). It is
     shown to the specialist as orchestrator text but goes through the same intent controls."""
     job = _job(scheduler, assignment_id)
     if job["run_id"] != run_id or job["attempt_id"] != attempt_id or job["state"] != "running":
@@ -1085,10 +1085,10 @@ def _report_rejection_reason(error: str, stage: str = "persistence") -> str:
 
 
 def _public_step(step: dict[str, Any]) -> dict[str, Any]:
-    """Driver output for Daybreak: intents and verdicts, observations and inputs by reference only.
+    """Driver output for HUGIN: intents and verdicts, observations and inputs by reference only.
 
     Intent data may be a credential or a candidate (e.g. a Basic-auth token), so only its digest
-    and length leave the run ledger; Daybreak reads the exact value with `metis web context`.
+    and length leave the run ledger; HUGIN reads the exact value with `metis web context`.
     """
     public = {key: value for key, value in step.items() if key != "result"}
     intent = public.get("intent")

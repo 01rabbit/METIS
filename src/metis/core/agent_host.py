@@ -3,9 +3,9 @@
 METIS cannot call the inference host's own subagent API (Codex/Claude subagents are
 tools of the calling session). Adapters therefore isolate what the host can do:
 
-* ``BridgeHost``     - the default. ``spawn`` hands the brief back to Daybreak, which runs
+* ``BridgeHost``     - the default. ``spawn`` hands the brief back to HUGIN, which runs
                        it with its own host tools and reports through `metis agent ...`.
-* ``SequentialHost`` - for hosts without subagents: one assignment at a time, Daybreak
+* ``SequentialHost`` - for hosts without subagents: one assignment at a time, HUGIN
                        plays the role itself.
 * ``FakeHost``       - deterministic executor for tests (scripted outputs, hangs, failures).
 
@@ -47,7 +47,7 @@ class AgentHost(Protocol):
 
 
 class BridgeHost:
-    """Daybreak is the host: spawned jobs are briefs it must run with its own tools."""
+    """HUGIN is the host: spawned jobs are briefs it must run with its own tools."""
 
     name = "bridge"
 
@@ -57,8 +57,8 @@ class BridgeHost:
     def capabilities(self) -> HostCapabilities:
         return HostCapabilities(name=self.name, can_spawn=True, max_parallel=self.max_parallel, can_send=False,
                                 cancel_confirmed=True, reports_models=False, reports_usage=False,
-                                note="Daybreak runs each brief with its host's subagent tool and reports via "
-                                     "`metis agent complete|fail`. Cancel = Daybreak stops that subagent.")
+                                note="HUGIN runs each brief with its host's subagent tool and reports via "
+                                     "`metis agent complete|fail`. Cancel = HUGIN stops that subagent.")
 
     def spawn(self, assignment: dict[str, Any], brief: dict[str, Any], model: ModelSelection,
               *, timeout: float = 30.0) -> str:
@@ -71,7 +71,7 @@ class BridgeHost:
         return False
 
     def cancel(self, job_id: str, *, timeout: float = 10.0) -> bool:
-        return True  # The caller is Daybreak itself, which owns the host subagent.
+        return True  # The caller is HUGIN itself, which owns the host subagent.
 
     def collect(self, job_id: str, *, timeout: float = 5.0) -> dict[str, Any] | None:
         return None
@@ -86,7 +86,7 @@ class SequentialHost(BridgeHost):
     def capabilities(self) -> HostCapabilities:
         return HostCapabilities(name=self.name, can_spawn=False, max_parallel=1, can_send=False,
                                 cancel_confirmed=True, reports_models=False, reports_usage=False,
-                                note="No subagents: Daybreak takes the assignments one at a time itself.")
+                                note="No subagents: HUGIN takes the assignments one at a time itself.")
 
 
 Behaviour = Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]]

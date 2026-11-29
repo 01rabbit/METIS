@@ -1,4 +1,4 @@
-"""Autopilot drives only scheduler-authorized work and leaves decisions to Daybreak."""
+"""Autopilot drives only scheduler-authorized work and leaves decisions to HUGIN."""
 import json
 import sqlite3
 from pathlib import Path
@@ -41,11 +41,11 @@ def test_drives_batches_and_resumes_completed_wave_without_new_attempts(tmp_path
             "event_sequences": [seq], "status": "inconclusive"})
 
     first = autopilot(scheduler, run, BudgetedTestRunner(), max_waves=2, drive=drive)
-    assert first["stop"] == "continuation_for_daybreak"
+    assert first["stop"] == "continuation_for_hugin"
     assert first["waves"][0]["complete"]
     assert all(j["attempt_no"] == 1 for j in scheduler.jobs(run))
     second = autopilot(scheduler, run, BudgetedTestRunner(), max_waves=2, drive=drive)
-    assert second["stop"] == "continuation_for_daybreak"
+    assert second["stop"] == "continuation_for_hugin"
     assert all(j["attempt_no"] == 1 for j in scheduler.jobs(run))
 
 
@@ -67,7 +67,7 @@ def test_driver_exception_persists_handoff_and_preserves_attempts_for_reconcilia
 
     result = autopilot(scheduler, run, BudgetedTestRunner(), max_waves=1, drive=crash)
     assert result["stop"] == "specialist_driver_exception"
-    assert result["metrics"]["daybreak_handoffs"] == 1
+    assert result["metrics"]["hugin_handoffs"] == 1
     assert result["metrics"]["specialist_turns"] == 0
     assert result["metrics"]["specialist_outcomes"] == {"driver_exception": 2}
     assert "private worker output" not in str(result)
@@ -75,7 +75,7 @@ def test_driver_exception_persists_handoff_and_preserves_attempts_for_reconcilia
     assert jobs and any(job["state"] in {"running", "unknown"} for job in jobs)
     assert all(job["state"] in {"running", "unknown", "queued"} for job in jobs)
     with sqlite3.connect(scheduler.database) as db:
-        row = db.execute("SELECT stop_reason,daybreak_handoffs FROM agent_autopilot_runs WHERE invocation_id=?",
+        row = db.execute("SELECT stop_reason,hugin_handoffs FROM agent_autopilot_runs WHERE invocation_id=?",
                          (result["metrics"]["invocation_id"],)).fetchone()
     assert row == ("specialist_driver_exception", 1)
 
@@ -102,7 +102,7 @@ def test_mixed_completed_and_crashed_batch_keeps_spent_turn_and_reconciliation_s
 
     result = autopilot(scheduler, run, BudgetedTestRunner(), max_waves=1, drive=mixed_drive)
     assert result["stop"] == "specialist_driver_exception"
-    assert result["metrics"]["daybreak_handoffs"] == 1
+    assert result["metrics"]["hugin_handoffs"] == 1
     assert result["metrics"]["specialist_turns"] == 1
     assert result["metrics"]["specialist_outcomes"] == {"none": 1, "driver_exception": 1}
     assert "private interrupted specialist output" not in str(result)
@@ -114,7 +114,7 @@ def test_mixed_completed_and_crashed_batch_keeps_spent_turn_and_reconciliation_s
     assert scheduler.model_turn_budget(run) == {"limit": 24, "reserved": 1, "remaining": 23}
     with sqlite3.connect(scheduler.database) as db:
         reservations = db.execute("SELECT COUNT(*) FROM agent_turn_reservations WHERE run_id=?", (run,)).fetchone()[0]
-        persisted = db.execute("SELECT stop_reason,daybreak_handoffs,specialist_turns,specialist_outcomes "
+        persisted = db.execute("SELECT stop_reason,hugin_handoffs,specialist_turns,specialist_outcomes "
                                "FROM agent_autopilot_runs WHERE invocation_id=?",
                                (result["metrics"]["invocation_id"],)).fetchone()
     assert reservations == 1
@@ -133,10 +133,10 @@ def test_bounds_and_failed_attempt_stops_without_retry(tmp_path):
         autopilot(scheduler, run, BudgetedTestRunner(), max_waves=0)
 
     def fail(scheduler, run_id, assignment, attempt, runner):
-        return scheduler.fail(assignment, attempt, "specialist needs Daybreak")
+        return scheduler.fail(assignment, attempt, "specialist needs HUGIN")
 
     result = autopilot(scheduler, run, BudgetedTestRunner(), max_waves=1, drive=fail)
-    assert result["stop"] == "failed_attempt_for_daybreak"
+    assert result["stop"] == "failed_attempt_for_hugin"
     assert all(j["attempt_no"] == 1 for j in scheduler.jobs(run))
 
 
@@ -154,7 +154,7 @@ def test_specialist_outcomes_use_only_fixed_categories_across_batches(tmp_path):
         return categories[assignment.rsplit(":", 1)[-1]]
 
     result = autopilot(scheduler, run, BudgetedTestRunner(), max_waves=1, drive=drive)
-    assert result["stop"] == "failed_attempt_for_daybreak"
+    assert result["stop"] == "failed_attempt_for_hugin"
     assert result["operations"]["dispatch"] == 2
     assert result["metrics"]["specialist_outcomes"] == {
         "provider_failure": 1, "missing_or_invalid_category": 3,
@@ -165,13 +165,36 @@ def test_specialist_outcomes_use_only_fixed_categories_across_batches(tmp_path):
     assert json.loads(stored) == result["metrics"]["specialist_outcomes"]
 
 
-def test_specialist_outcome_schema_preserves_legacy_invocation_rows(tmp_path):
+def test_handoff_column_from_before_the_role_rename_is_migrated(tmp_path):
+    """Databases written while the orchestrator role was called Daybreak keep their rows."""
     scheduler, run = setup_run(tmp_path)
     with sqlite3.connect(scheduler.database) as db:
         db.execute("""CREATE TABLE agent_autopilot_runs (
             invocation_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, started REAL NOT NULL, finished REAL NOT NULL,
             elapsed_seconds REAL NOT NULL, max_waves INTEGER NOT NULL, waves_inspected INTEGER NOT NULL,
             stop_reason TEXT NOT NULL, daybreak_handoffs INTEGER NOT NULL, operations TEXT NOT NULL,
+            specialist_turns INTEGER NOT NULL, tokens TEXT NOT NULL, cost TEXT NOT NULL,
+            specialist_outcomes TEXT)""")
+        db.execute("INSERT INTO agent_autopilot_runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                   ("before-rename", run, 1, 2, 1, 1, 0, "candidate_for_daybreak", 1, "{}", 0, "{}", "unknown",
+                    "{}"))
+
+    result = autopilot(scheduler, run, object(), max_waves=1)
+    with sqlite3.connect(scheduler.database) as db:
+        rows = db.execute("SELECT invocation_id,stop_reason,hugin_handoffs FROM agent_autopilot_runs")
+        assert {invocation: (stop, handoffs) for invocation, stop, handoffs in rows} == {
+            "before-rename": ("candidate_for_daybreak", 1),
+            result["metrics"]["invocation_id"]: ("host_model_turn_budget_unenforced", 1),
+        }
+
+
+def test_specialist_outcome_schema_preserves_legacy_invocation_rows(tmp_path):
+    scheduler, run = setup_run(tmp_path)
+    with sqlite3.connect(scheduler.database) as db:
+        db.execute("""CREATE TABLE agent_autopilot_runs (
+            invocation_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, started REAL NOT NULL, finished REAL NOT NULL,
+            elapsed_seconds REAL NOT NULL, max_waves INTEGER NOT NULL, waves_inspected INTEGER NOT NULL,
+            stop_reason TEXT NOT NULL, hugin_handoffs INTEGER NOT NULL, operations TEXT NOT NULL,
             specialist_turns INTEGER NOT NULL, tokens TEXT NOT NULL, cost TEXT NOT NULL)""")
         db.execute("INSERT INTO agent_autopilot_runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                    ("legacy", run, 1, 2, 1, 1, 0, "legacy stop", 0, "{}", 0, "{}", "unknown"))
@@ -186,7 +209,7 @@ def test_specialist_outcome_schema_preserves_legacy_invocation_rows(tmp_path):
         }
 
 
-def test_daybreak_continuation_requires_matching_inconclusive_report(tmp_path):
+def test_hugin_continuation_requires_matching_inconclusive_report(tmp_path):
     scheduler, run = setup_run(tmp_path)
     seq = CodexSession(scheduler.database).store.read(run)[-1].sequence
 
@@ -208,9 +231,9 @@ def test_daybreak_continuation_requires_matching_inconclusive_report(tmp_path):
                         continuations=[{**selection, "reason": "unrelated assumption"}])
     assert invalid["stop"] == "invalid_or_repeated_continuation"
     result = autopilot(scheduler, run, BudgetedTestRunner(), max_waves=2, continuations=[selection],
-                       drive=lambda s, r, a, t, runner: s.fail(a, t, "requires Daybreak"))
+                       drive=lambda s, r, a, t, runner: s.fail(a, t, "requires HUGIN"))
     assert len(result["waves"]) == 2
-    assert result["stop"] == "failed_attempt_for_daybreak"
+    assert result["stop"] == "failed_attempt_for_hugin"
     assert result["waves"][1]["wave_id"] != wave["wave_id"]
 
 
@@ -224,7 +247,7 @@ def test_candidate_stops_before_next_batch(tmp_path):
         return scheduler.fail(assignment, attempt, "candidate handed over")
 
     result = autopilot(scheduler, run, BudgetedTestRunner(), max_waves=2, drive=candidate)
-    assert result["stop"] == "candidate_for_daybreak"
+    assert result["stop"] == "candidate_for_hugin"
     assert sum(j["attempt_no"] for j in scheduler.jobs(run)) == 1
     assert "private synthetic answer" not in str(result)
 
@@ -268,7 +291,7 @@ def test_autopilot_matches_manual_one_wave_control_flow_and_persists_metrics(tmp
 
     auto_result = autopilot(automatic, auto_run, BudgetedTestRunner(), max_waves=1, drive=drive)
     assert auto_result["stop"] == "wave_limit"
-    assert auto_result["metrics"]["daybreak_handoffs"] == 1
+    assert auto_result["metrics"]["hugin_handoffs"] == 1
     expected_operations = {"plan_created": 1, "enqueue": 1, "dispatch": 2, "spawn_retry": 0,
                            "synthesize": 1, "continuation_created": 0, "specialists_started": 4}
     assert manual_operations == expected_operations
@@ -283,7 +306,7 @@ def test_autopilot_matches_manual_one_wave_control_flow_and_persists_metrics(tmp
     metrics = auto_result["metrics"]
     with sqlite3.connect(automatic.database) as db:
         row = db.execute("SELECT run_id,started,finished,elapsed_seconds,max_waves,waves_inspected,stop_reason,"
-                         "daybreak_handoffs,operations,specialist_turns,tokens,cost FROM agent_autopilot_runs "
+                         "hugin_handoffs,operations,specialist_turns,tokens,cost FROM agent_autopilot_runs "
                          "WHERE invocation_id=?", (metrics["invocation_id"],)).fetchone()
     assert row is not None
     (stored_run, started, finished, elapsed, max_waves, waves_inspected, stop, handoffs,
@@ -294,7 +317,7 @@ def test_autopilot_matches_manual_one_wave_control_flow_and_persists_metrics(tmp
     assert max_waves == metrics["max_waves"]
     assert waves_inspected == metrics["waves_inspected"]
     assert stop == metrics["stop_reason"] == auto_result["stop"]
-    assert handoffs == metrics["daybreak_handoffs"]
+    assert handoffs == metrics["hugin_handoffs"]
     assert json.loads(operations) == metrics["operations"]
     assert specialist_turns == metrics["specialist_turns"]
     assert json.loads(tokens) == metrics["tokens"]
@@ -307,7 +330,7 @@ def test_zero_job_autopilot_records_token_usage_as_unknown(tmp_path):
                                           categories=["crypto"], paths=[])["run_id"]
     scheduler = AgentScheduler(database, BridgeHost())
     result = autopilot(scheduler, run_id, None, max_waves=1)
-    assert result["stop"] == "sequential_work_for_daybreak"
+    assert result["stop"] == "sequential_work_for_hugin"
     assert set(result["metrics"]["tokens"].values()) == {"unknown"}
     with sqlite3.connect(database) as db:
         tokens = db.execute("SELECT tokens FROM agent_autopilot_runs WHERE invocation_id=?",
@@ -324,4 +347,4 @@ def test_autopilot_fails_closed_without_model_turn_reservations(tmp_path):
     assert result["operations"]["dispatch"] == 0
     assert scheduler.model_turn_budget(run) is None
     assert scheduler.jobs(run) == []
-    assert result["metrics"]["daybreak_handoffs"] == 1
+    assert result["metrics"]["hugin_handoffs"] == 1

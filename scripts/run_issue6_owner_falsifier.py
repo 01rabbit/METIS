@@ -108,7 +108,7 @@ def _wave(ledger: AgentLedger, run_id: str, artifact: str, max_turns: int,
         chosen["objective"] = "Reconstruct or check an ordering using only the assigned public constraints."
         plan["assignments"] = [chosen]
         plan["decision"]["required_roles"] = [role]
-        plan["daybreak_covers"] = []
+        plan["hugin_covers"] = []
         return plan
 
     return ledger.create_wave(run_id, mode="delegated", reason=reason, plan_policy=study_plan)

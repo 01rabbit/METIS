@@ -658,7 +658,7 @@ class Sandbox:
             if not reachable:
                 raise ValueError("container engine unreachable; nothing was started or charged "
                                  f"({reason}). Inside Claude Code run `metis sandbox` as a bare command "
-                                 "(no pipes/redirects); if it persists, ask Daybreak to run it")
+                                 "(no pipes/redirects); if it persists, ask HUGIN to run it")
             with run_lock(self.session.database, run_id):
                 with sqlite3.connect(self.session.database) as db:
                     if db.execute("SELECT 1 FROM codex_active_operations WHERE run_id=?", (run_id,)).fetchone():

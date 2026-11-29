@@ -17,16 +17,16 @@ flag format only when they are not inferable and would change the next action.
 Never ask the user to paste a credential; direct them to masked `metis web auth`
 input or an existing environment variable.
 
-## Daybreak orchestration
+## HUGIN orchestration
 
 The user has explicitly authorized multi-agent work for CTF solving. Use
-Daybreak as the orchestrator and delegate independent work to available
+HUGIN as the orchestrator and delegate independent work to available
 lower-tier subagent models. Prefer the smallest capable model for mechanical
 inspection, format identification, documentation lookup, and bounded decoding;
 reserve stronger models for ambiguous exploit reasoning or synthesis. Do not
 hardcode a model name that is absent from the active Codex model catalog.
 
-For a multi-challenge event, Daybreak owns one `metis contest` board. Import a
+For a multi-challenge event, HUGIN owns one `metis contest` board. Import a
 CTFd catalog when available, dispatch only to the configured parallel limit, and
 reassess after every solve, blocker, score change, or service-health change.
 Prefer expected points per minute while retaining category diversity. A linked
@@ -48,16 +48,16 @@ scope, and expected output. Inherit the parent history only when the assignment
 cannot be understood safely from a compact brief. If no lower-tier override is
 available, use the inherited model sparingly rather than fabricating a model ID.
 
-`metis plan` decides `sequential` (simple problem: Daybreak covers the roles,
+`metis plan` decides `sequential` (simple problem: HUGIN covers the roles,
 nothing is spawned) or `delegated` (2-4 distinct roles). Delegated waves run
 through `metis agent dispatch` (slots, attempts, deadlines, max turns), specialist
 tool use goes through `metis agent intent`, and reports through
 `metis agent complete`; see docs/ORCHESTRATION_RUNTIME.md.
 
-Daybreak owns the run state, scope, budgets, credential handling, official
+HUGIN owns the run state, scope, budgets, credential handling, official
 submissions, verdict interpretation, and final synthesis. Subagents may propose
 candidates but must not race submissions or independently broaden network scope.
-Daybreak alone leases shared resources to tasks (`metis lease`), issues scoped
+HUGIN alone leases shared resources to tasks (`metis lease`), issues scoped
 permits for state-changing actions (`metis permit`), and launches connection
 profiles (`metis connect --execute`, `metis siem`); see docs/BLUE_TEAM.md.
 Batch independent reads and tool work, then reconcile evidence before the next
@@ -105,7 +105,7 @@ the run budget. Never call a regex match or HTTP 200 a verified solve.
 
 `metis swarm run CONTEST_ID --workers N` starts N independent agent sessions.
 Each worker leases exactly one challenge from the contest board, works it in a
-fresh session, and is the Daybreak for that challenge only: it may submit
+fresh session, and is the HUGIN for that challenge only: it may submit
 official candidates for that challenge (same replay, revision and cap rules),
 write its write-up, and release it as blocked. It never claims, dispatches or
 submits for other challenges, never asks the user questions, and stops on

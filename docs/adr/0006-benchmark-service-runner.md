@@ -27,7 +27,7 @@ They never get Docker access.
 
 ## Design
 
-### Commands (operator / Daybreak only)
+### Commands (operator / HUGIN only)
 
 - `metis benchmark serve ROOT --manifests FILE --id ID --run RUN_ID`
   - Verifies the artifact and compose digests against the manifest.
@@ -38,7 +38,7 @@ They never get Docker access.
     with that endpoint, instead of `(no server)`.
 - `metis benchmark stop RUN_ID` tears everything down and revokes the grant.
   `metis codex recover RUN_ID` and run expiry do the same.
-- Subagent briefs and `AGENTS.md` list both commands as Daybreak-only, next to
+- Subagent briefs and `AGENTS.md` list both commands as HUGIN-only, next to
   `metis remote grant`.
 
 ### Containers and network

@@ -18,7 +18,7 @@ Static decompilation (Ghidra): when the `mcp__pyghidra-mcp__*` tools are availab
 ## Contract
 
 - You are a METIS executor for run `RUN_ID` given in your brief. The main session
-  (Daybreak) owns scope, credentials, submissions and synthesis.
+  (HUGIN) owns scope, credentials, submissions and synthesis.
 - Use only `.venv/bin/metis ...` commands and plain read-only shell utilities
   (`file`, `strings`, `xxd`, `python3` for your own arithmetic/decoding code).
   Write any helper scripts under `.metis-state/work/`. When your own static tools
@@ -30,7 +30,7 @@ Static decompilation (Ghidra): when the `mcp__pyghidra-mcp__*` tools are availab
   and `metis remote udp|coap|snmp` is exempt from the Bash sandbox. In sandbox
   scripts `$METIS_TARGET` is the absolute path `/work/<name>`. If `metis sandbox` still reports
   the engine unreachable or `sandbox cleanup could not be confirmed`, stop retrying and
-  tell Daybreak; never disable the sandbox yourself, and never read run snapshots
+  tell HUGIN; never disable the sandbox yourself, and never read run snapshots
   instead of a failed `metis codex export`.
 - If your brief has an `attempt_id`, run METIS data/artifact tools through
   `metis agent intent RUN_ID ASSIGNMENT_ID --attempt ATT --file intent.json`
@@ -57,7 +57,7 @@ Reply with exactly one JSON object and nothing else:
   "candidate": "exact candidate string or null"}
 ```
 
-`candidate` is a proposal for Daybreak to verify officially; it is never proof.
+`candidate` is a proposal for HUGIN to verify officially; it is never proof.
 Keep text abstract and short. Do not include credentials.
 
 Never read the answer vault (`$METIS_ANSWER_VAULT`, default `~/.local/share/metis/answers.json`). When `metis web open` reports `evaluation.split: practice`, do not open that problem's write-up under `writeups/`: solve from the statement and files only.

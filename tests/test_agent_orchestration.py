@@ -51,7 +51,7 @@ def test_simple_problem_is_sequential_without_missing_assignments(state, tmp_pat
     ledger = AgentLedger(state)
     wave = ledger.create_wave(run_id)
     assert wave["execution_mode"] == "sequential" and wave["assignments"] == []
-    assert "crypto-specialist" in wave["daybreak_covers"]
+    assert "crypto-specialist" in wave["hugin_covers"]
     synthesis = ledger.synthesize(run_id, wave["wave_id"])
     assert synthesis["missing_assignments"] == [] and synthesis["decision"]["ready_for_synthesis"]
     scheduler = AgentScheduler(state, FakeHost())
@@ -860,7 +860,7 @@ def test_specialists_cannot_submit_grant_auth_or_delegate(state, tmp_path):
     scheduler.enqueue(run_id, wave["wave_id"])
     job = scheduler.dispatch(run_id)["started"][0]
     for kind in ("submit", "grant", "auth", "delegate", "remote", "extend"):
-        with pytest.raises(ValueError, match="Daybreak-only"):
+        with pytest.raises(ValueError, match="HUGIN-only"):
             scheduler.intent(run_id, job["assignment_id"], job["attempt_id"], {"kind": kind, "tool": "x"})
     with pytest.raises(ValueError, match="intent must be"):
         scheduler.intent(run_id, job["assignment_id"], job["attempt_id"],

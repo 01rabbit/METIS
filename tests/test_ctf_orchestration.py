@@ -9,7 +9,7 @@ from metis.core.ctf_orchestration import AgentLedger, plan_agent_wave
 from metis.core.models import ToolRequest
 
 
-def test_wave_is_bounded_distinct_and_keeps_submission_with_daybreak():
+def test_wave_is_bounded_distinct_and_keeps_submission_with_hugin():
     wave = plan_agent_wave({
         "run_id": "run-1",
         "challenge": {"categories": ["crypto", "forensics", "misc"],
@@ -20,13 +20,13 @@ def test_wave_is_bounded_distinct_and_keeps_submission_with_daybreak():
     assert len({item["role"] for item in assignments}) == len(assignments)
     assert all(item["context_policy"].startswith("no-history") for item in assignments)
     assert all(not item["may_submit"] and not item["may_expand_scope"] for item in assignments)
-    assert wave["synthesis_gate"]["official_submission_owner"] == "Daybreak"
+    assert wave["synthesis_gate"]["official_submission_owner"] == "HUGIN"
 
 
 def test_empty_problem_is_sequential_and_forced_delegation_keeps_legacy_roles():
     wave = plan_agent_wave({"run_id": "run-2", "challenge": {"categories": [], "artifacts": []}})
     assert wave["execution_mode"] == "sequential" and wave["assignments"] == []
-    assert set(wave["daybreak_covers"]) == {"misc-specialist", "independent-critic"}
+    assert set(wave["hugin_covers"]) == {"misc-specialist", "independent-critic"}
     legacy = plan_agent_wave({"run_id": "run-2", "challenge": {"categories": [], "artifacts": []}},
                              force_mode="delegated")
     roles = {item["role"] for item in legacy["assignments"]}

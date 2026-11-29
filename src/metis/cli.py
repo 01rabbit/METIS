@@ -152,7 +152,7 @@ def agent_scheduler_command(args: argparse.Namespace) -> Any:
                               runner, model=args.model, turn_timeout=args.turn_timeout)
     if command == "candidates":
         return {"candidates": scheduler.candidates(args.run_id, purge=args.purge),
-                "submit": "metis web submit RUN_ID --candidate-file <candidate_file> (Daybreak only)"}
+                "submit": "metis web submit RUN_ID --candidate-file <candidate_file> (HUGIN only)"}
     if command == "codex-probe":
         return codex_probe(args)
     catalog = None
@@ -358,11 +358,11 @@ def build_parser() -> argparse.ArgumentParser:
     synthesis.add_argument("run_id")
     synthesis.add_argument("wave_id")
     agent.add_argument("--host", choices=("bridge", "sequential"), default="bridge",
-                       help="bridge: Daybreak runs briefs with its own subagents; sequential: one at a time")
+                       help="bridge: HUGIN runs briefs with its own subagents; sequential: one at a time")
     agent_auto = agent_commands.add_parser("autopilot", help="drive a bounded wave through Codex specialists")
     agent_auto.add_argument("run_id")
     agent_auto.add_argument("--max-waves", type=int, required=True)
-    agent_auto.add_argument("--continuations", type=Path, help="Daybreak-selected wave/report/reason JSON array")
+    agent_auto.add_argument("--continuations", type=Path, help="HUGIN-selected wave/report/reason JSON array")
     agent_auto.add_argument("--codex", help="path to the Codex CLI")
     agent_dispatch = agent_commands.add_parser("dispatch", help="queue a wave's assignments and start what slots allow")
     agent_dispatch.add_argument("run_id")
@@ -385,20 +385,20 @@ def build_parser() -> argparse.ArgumentParser:
     agent_cancel = agent_commands.add_parser("cancel", help="cancel queued/running jobs of an assignment or wave")
     agent_cancel.add_argument("--assignment")
     agent_cancel.add_argument("--wave")
-    agent_cancel.add_argument("--reason", default="cancelled by Daybreak")
+    agent_cancel.add_argument("--reason", default="cancelled by HUGIN")
     for name, text in (("retry", "requeue a failed/timed-out/cancelled job (new attempt)"),
                        ("release", "free the slot of an 'unknown' job after confirming it stopped")):
         agent_sub = agent_commands.add_parser(name, help=text)
         agent_sub.add_argument("assignment_id")
     agent_codex = agent_commands.add_parser(
-        "codex", help="run one started attempt with a tool-less Codex CLI specialist (Daybreak-side driver)")
+        "codex", help="run one started attempt with a tool-less Codex CLI specialist (HUGIN-side driver)")
     agent_codex.add_argument("run_id")
     agent_codex.add_argument("assignment_id")
     agent_codex.add_argument("--attempt", required=True)
     agent_codex.add_argument("--model", help="model id from the active catalog (default: the job's selection)")
     agent_codex.add_argument("--turn-timeout", type=float, default=300.0)
     agent_codex.add_argument("--codex", help="path to the Codex CLI (default: codex on PATH)")
-    agent_codex.add_argument("--note", help="Daybreak's focus for this attempt (shown to the specialist)")
+    agent_codex.add_argument("--note", help="HUGIN's focus for this attempt (shown to the specialist)")
     agent_codex.add_argument("--note-file", type=Path, help="read the note from a file")
     agent_codex.add_argument("--isolation", choices=("required", "none"), default="required",
                              help="required: OS isolation (macOS sandbox-exec + egress allow-list); none: flags only")
@@ -814,7 +814,7 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--evaluation-split", choices=("practice", "competition", "heldout", "unlisted"),
                        default="unlisted")
     commands.add_parser("tools", help="list inline and read-only artifact tools")
-    plan = commands.add_parser("plan", help="create a bounded Daybreak subagent wave")
+    plan = commands.add_parser("plan", help="create a bounded HUGIN subagent wave")
     plan.add_argument("run_id")
     plan.add_argument("--mode", choices=("auto", "sequential", "delegated"), default="auto")
     plan.add_argument("--reason")
@@ -1035,7 +1035,7 @@ def main() -> int:
             mode = None if args.mode == "auto" else args.mode
             wave = AgentLedger(args.database).create_wave(args.run_id, mode=mode, reason=args.reason)
             if wave.get("execution_mode") == "sequential" and not wave.get("assignments"):
-                wave["next"] = ("sequential: Daybreak covers the roles itself; to delegate, re-run with "
+                wave["next"] = ("sequential: HUGIN covers the roles itself; to delegate, re-run with "
                                 "--mode delegated --reason '<unresolved, different hypothesis>'")
             print(json.dumps(wave))
             return 0

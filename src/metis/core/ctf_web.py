@@ -1044,7 +1044,7 @@ class WebWorkflow:
         remaining submission budget, and the exact `prepare-browser`/`attest`
         commands. It never submits and never changes run state, so the one-send
         reservation gate in `prepare_browser`/`attest` stays authoritative and
-        "only Daybreak submits" is unaffected.
+        "only HUGIN submits" is unaffected.
         """
         config, _, forms, _, _, paused = self._load(run_id)
         submission_mode = ("api" if config["adapter"] in {"ctfd", "ksnctf", "rctf"} or config.get("submission")
@@ -1085,7 +1085,7 @@ class WebWorkflow:
                 "verdicts": verdicts, "cooldown_active": paused > time.time(),
             },
             "notes": [
-                "Only Daybreak submits; do not let subagents or Codex race the browser form.",
+                "Only HUGIN submits; do not let subagents or Codex race the browser form.",
                 "Submit each evidence-backed candidate once, through the page's own flag form; never call the site API directly.",
                 "If the page shows a login screen or CAPTCHA, stop and ask the user.",
             ],

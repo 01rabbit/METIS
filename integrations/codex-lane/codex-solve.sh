@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run Codex as an independent solver on one prepared problem directory (Daybreak only).
+# Run Codex as an independent solver on one prepared problem directory (HUGIN only).
 #
 #   [METIS_KB_PROFILE=mod|jp|beginner|intl] sh integrations/codex-lane/codex-solve.sh DIR [low|medium|high]
 #
