@@ -747,7 +747,7 @@ class WebWorkflow:
             if not isinstance(identity, int) or not 1 <= identity <= 1_000_000 \
                     or not isinstance(title, str) or not title:
                 raise ValueError("invalid CTFd challenge identity")
-            solves = item.get("solves", 0)
+            solves = item.get("solves") or 0  # CTFd hides solve counts as null
             value = item.get("value", 1)
             if not isinstance(solves, int) or solves < 0 or not isinstance(value, (int, float)):
                 raise ValueError("invalid CTFd score metadata")
