@@ -155,7 +155,22 @@ attach both (`prior_knowledge`, `reference_knowledge`) for practice and competit
 runs; held-out and unlisted runs receive no reference cards. Before writing a
 brief, run `.venv/bin/metis memory brief RUN_ID --text [--contest mod|jp|beginner|intl]`
 and paste it: leaving card lookup to the solver made results vary between runs in
-rehearsal. With `METIS_CVE_SEARCH` set to a local CVE index, the brief also lists
+rehearsal. **This applies to every hand-written brief** — a subagent launched
+without `metis plan`/`agent dispatch`, a Codex or second-model retry, a
+re-brief after a stall. On 2026-11-29 (MOD U-25) Daybreak wrote all 22 briefs by
+hand, none carried the cards, and no `ref-used` verdict was recorded, so the
+knowledge layer played no part in the solves.
+
+- **Open runs with a category** (`--category` on `codex intake` / `web open`).
+  Without one the brief falls back to the contest board's category; with neither,
+  ranking is by words alone and a word such as パスワード can pull unrelated cards.
+- **Re-query when stuck.** When two hypotheses have failed on a problem, or it has
+  gone 30 minutes without progress, run
+  `metis memory search "<what you now observe>" --run RUN_ID --reference` with the
+  observed structure (protocol and field names, error strings, the shape of the
+  data), not the title, and add the hits to the next brief.
+- **Before moving on from a problem**, record `ref-used` verdicts for its offered
+  cards (`metis memory usage RUN_ID` lists them), so post-contest curation has data. With `METIS_CVE_SEARCH` set to a local CVE index, the brief also lists
 CVE leads for product names in the statement. Check the reference layer with
 `metis memory reference stats|eval`. To rehearse on problems a reference file already solves (published examples, past problems), withhold that file when opening the run (`metis codex intake ... --exclude-reference FILE.md` or `metis web open URL --exclude-reference FILE.md`, so even the first brief omits it; later additions use `metis memory reference exclude --run RUN_ID --source FILE.md`); this is stored in METIS, so subagents that fetch their own brief respect it (an environment variable set only in Daybreak's shell does not reach them).
 
