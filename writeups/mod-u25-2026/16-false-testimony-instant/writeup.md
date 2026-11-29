@@ -1,5 +1,7 @@
 # 刹那の偽証（Misc. / 20 点）
 
+> 公式解答例と照合（2026-11-30）: この問題は解答例 p.88–91 を採用した。チームの説明（確認後に状態を書き換える）は仕組みの説明がずれている。解答例は 2 接続の二重通過を barrier で揃える。解答例は [official/](../official/README.md) にある。
+
 - 解答者: Daybreak が独立に取得。提出時は既にチーム正解
 - flag: `⟦answer:writeups/mod-u25-2026/16-false-testimony-instant/writeup.md#1⟧`
 - 問題文: statement.md / 配布物: files/ / 当方の成果物: analysis/（ある場合）

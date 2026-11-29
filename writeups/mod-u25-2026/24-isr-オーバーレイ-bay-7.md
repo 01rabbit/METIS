@@ -1,5 +1,7 @@
 # ISR オーバーレイ — Bay 7
 
+> 公式解答例と照合（2026-11-30）: この問題は解答例 p.56–76 を採用した。UserB の「最も冷たい枠」は解答例の判定（3×3 平均輝度としきい値 80）と違い、2 バイトを総当たりで補った。UserA は最終段を XOR と誤読した。解答例は [official/](official/README.md) にある。
+
 > 統合時の注記（2026-11-29）: 状態欄の「調査中」は古い。チームとしては UserB が正解した。この記録は最終段を XOR と解釈しているが誤りで、正しくは包みの解除（AES-CTR）と HKDF + AES-256-GCM、calStamp は cal.png の HUD の値。採用する解き方は [24-isr-overlay-bay7/writeup.md](24-isr-overlay-bay7/writeup.md)。
 
 | 項目 | 内容 |

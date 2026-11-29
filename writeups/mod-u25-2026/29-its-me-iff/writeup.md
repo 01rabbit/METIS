@@ -1,5 +1,7 @@
 # おれだよオレオレ（Crypto / 30 点）
 
+> 公式解答例と照合（2026-11-30）: この問題は解答例 p.19–34 を採用した。UserB は囮を「タグが合わない」で判断したと書くが、秘密を知らずに確かめられない。解答例は GCM の検証で決め、格子も LLL だけで解く。解答例は [official/](../official/README.md) にある。
+
 - 解答者: Claude solver（ctf-crypto）→ Daybreak 提出（Codex も並走、途中停止）
 - flag: `⟦answer:writeups/mod-u25-2026/29-its-me-iff/writeup.md#1⟧`
 - 問題文: statement.md / 配布物: files/ / 当方の成果物: analysis/（ある場合）

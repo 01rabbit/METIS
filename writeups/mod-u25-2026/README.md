@@ -5,7 +5,7 @@
 - UserB の記録: 問題ごとのディレクトリ `NN-<slug>/` に statement.md（問題文）、files/（配布物）、analysis/（解析スクリプトと中間成果物）、writeup.md（解き方・おとり・提出履歴）。
 - UserA の記録: 直下の `<番号>-<題名>.md`（`metis writeup save` の形式）と、その解析スクリプト `files/<番号>/`。
 - リポジトリの検査（`scripts/check_repo.py`）に合わせ、UserB の `artifacts/` は `analysis/` に改名した。flag の形の文字列を含む配布物と記録（18 の fw.bin、19 の orders.jsonl と codex-answer.json、25 の tap2_sensorb_hmi__2026-10-20.pcap、27 の record_dist.zip、30 の fire_control）は git から外した。統合したマシンの `.metis-state/mod-u25-2026-dist/` に同じ相対パスで残してある。
-- どちらの解き方を採用するかは [docs/contests/modcc-u25-2026-team-merge.md](../../docs/contests/modcc-u25-2026-team-merge.md) の 2 章で決めた。下の解答状況の表の WriteUp 欄に「採用」と示す。UserA の記録のうち状態欄が古い 9・21・24・25 には、冒頭に注記を付けた。
+- 運営配布の解答例（v1.0、282 ページ）を [official/](official/README.md) に受け取ったまま保管した。下の表の WriteUp 欄で「採用」と示したものが、解答例と見比べて最も適切と判断した記録である。チームの記録が解答例と一致するか正しい別解であればチームの記録を採り、誤りや未解決、根拠の弱さがあれば解答例を採った。問題ごとの判断理由は [official/README.md](official/README.md) にある。
 
 - 採点サイト: CTFd（https://c.contest2627.mod.go.jp/）。全 28 問（Welcome は採点外）、配点 10 / 20 / 30 固定、flag は FLAG{...}（問題ごとの指定を優先。13 は小文字 flag{}）。
 - 誤答の減点なし。短時間の誤答連発で 5 分間の提出停止。ヒントは減点制で、参加者の指示により Claude 側は一切開いていない。
@@ -46,34 +46,34 @@
 
 | ID | 問題 | 分野 | 点 | 結果 | 解答者 | WriteUp |
 |---|---|---|---|---|---|---|
-| 2 | ペイロードは残らない | Network | 20 | 正解 | チーム | [UserA](2-ペイロードは残らない.md)（採用）・[UserB](02-payload-not-left/writeup.md) |
-| 3 | 監査対象:ある投稿写真 | OSINT | 20 | 正解 | チーム | [UserA](3-監査対象-ある投稿写真.md)（採用）・[UserB](03-audit-post-photo/writeup.md) |
-| 4 | ドローンどこ行った？ | Forensics | 20 | 正解 | チーム | [UserA](4-ドローンどこ行った.md)（採用）・[UserB](04-where-did-the-drone-go/writeup.md) |
-| 5 | 引かれたはずの国境線 | Network | 10 | 正解 | チーム | [UserA](5-引かれたはずの国境線.md)（採用）・[UserB](05-border-line/writeup.md) |
-| 6 | 圧縮されただけの秘密 | Web | 10 | 正解 | チーム | [UserA](6-圧縮されただけの秘密.md)（採用）・[UserB](06-compressed-secret/writeup.md) |
-| 8 | 終の景を識る | Web | 10 | 正解 | チーム | [UserA](8-終の景を識る.md)（採用）・[UserB](08-know-the-final-scene/writeup.md) |
-| 9 | 読み込んではいけないもの | Web | 20 | 正解 | Claude solver | [UserA](9-読み込んではいけないもの.md)・[UserB](09-must-not-load/writeup.md)（採用） |
-| 10 | ラッキーセブン | Misc. | 10 | 正解 | チーム（Claude は誤答 4） | [UserA](10-ラッキーセブン.md)（採用）・[UserB](10-lucky-seven/writeup.md) |
-| 11 | これ誰書いたん？ | Crypto | 10 | 正解 | チーム | [UserA](11-これ誰書いたん.md)（採用）・[UserB](11-who-wrote-this/writeup.md) |
-| 12 | 公表前に消し忘れたもの | Forensics | 10 | 正解 | チーム | [UserA](12-公表前に消し忘れたもの.md)（採用）・[UserB](12-forgot-to-erase/writeup.md) |
-| 13 | 合言葉は、いりません | Pwn | 20 | 正解 | チーム（Claude solver も独立に取得） | [UserA](13-合言葉は-いりません.md)・[UserB](13-no-passphrase-needed/writeup.md)・両方を残す |
-| 14 | 装備品調達ライフサイクル最適化 | Programming | 10 | 正解 | チーム | [UserA](14-装備品調達ライフサイクル最適化.md)（採用）・[UserB](14-procurement-lifecycle/writeup.md) |
-| 15 | 観察と狙撃 | Programming | 20 | 正解 | チーム | [UserA](15-観察と狙撃.md)（採用）・[UserB](15-observe-and-snipe/writeup.md) |
-| 16 | 刹那の偽証 | Misc. | 20 | 正解 | チーム（Daybreak も独立に取得） | [UserA](16-刹那の偽証.md)・[UserB](16-false-testimony-instant/writeup.md)・両方を残す |
-| 17 | ミッション時計の果てに | Forensics | 20 | 正解 | チーム（Claude solver も独立に取得） | [UserA](17-ミッション時計の果てに.md)・[UserB](17-end-of-mission-clock/writeup.md)・両方を残す |
-| 18 | 最後の砦 | Pwn | 30 | 正解 | 参加者本人（Claude は安全機能で停止） | [UserA](18-最後の砦.md)（採用）・[UserB](18-last-bastion/writeup.md) |
-| 19 | 通ってしまった指示 | Crypto | 20 | 正解 | チーム（Codex も独立に取得） | [UserA](19-通ってしまった指示.md)・[UserB](19-instruction-passed/writeup.md)・両方を残す |
-| 20 | 移行済みのはずだった | Network | 20 | 正解 | チーム（Claude solver も独立に取得） | [UserA](20-移行済みのはずだった.md)・[UserB](20-supposedly-migrated/writeup.md)・両方を残す |
-| 21 | 急患搬送ルート | OSINT | 20 | 正解 | Daybreak | [UserA](21-急患搬送ルート.md)・[UserB](21-medevac-route/writeup.md)（採用） |
-| 22 | Welcome! | OSINT | 20 | 正解（採点外） | チーム | [UserB](22-welcome/writeup.md) |
-| 23 | 虚航 | Programming | 20 | 正解 | チーム | [UserA](23-虚航.md)（採用）・[UserB](23-phantom-voyage/writeup.md) |
-| 24 | ISR オーバーレイ — Bay 7 | Forensics | 30 | 正解 | Daybreak | [UserA](24-isr-オーバーレイ-bay-7.md)・[UserB](24-isr-overlay-bay7/writeup.md)（採用） |
-| 25 | インターロックを騙せ | Network | 30 | 未解決で確定（ヒント 2・3 開封） | — | [UserA](25-インターロックを騙せ.md)・[UserB](25-fool-the-interlock/writeup.md)・両方を残す |
-| 26 | 鍵の残滓 | Programming | 30 | 正解 | Codex + solver + Daybreak | [UserB](26-key-residue/writeup.md)（採用） |
-| 27 | 部隊の残像 | Pwn | 20 | 正解 | チーム | [UserA](27-部隊の残像.md)（採用）・[UserB](27-afterimage-of-unit/writeup.md) |
-| 28 | 蜃楼海市 | Web | 30 | 正解 | チーム | [UserA](28-蜃楼海市.md)（採用）・[UserB](28-mirage-city/writeup.md) |
-| 29 | おれだよオレオレ | Crypto | 30 | 正解 | Claude solver | [UserB](29-its-me-iff/writeup.md)（採用） |
-| 30 | 合言葉は、見えている | Pwn | 20 | 正解 | チーム | [UserA](30-合言葉は-見えている.md)（採用）・[UserB](30-passphrase-visible/writeup.md) |
+| 2 | ペイロードは残らない | Network | 20 | 正解 | チーム | [UserA](2-ペイロードは残らない.md)（採用）・[UserB](02-payload-not-left/writeup.md)・[公式 p.97–103](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf) |
+| 3 | 監査対象:ある投稿写真 | OSINT | 20 | 正解 | チーム | [UserA](3-監査対象-ある投稿写真.md)・[UserB](03-audit-post-photo/writeup.md)・[公式 p.141–144](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf)（採用） |
+| 4 | ドローンどこ行った？ | Forensics | 20 | 正解 | チーム | [UserA](4-ドローンどこ行った.md)・[UserB](04-where-did-the-drone-go/writeup.md)・[公式 p.44–51](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf)（採用） |
+| 5 | 引かれたはずの国境線 | Network | 10 | 正解 | チーム | [UserA](5-引かれたはずの国境線.md)（採用）・[UserB](05-border-line/writeup.md)・[公式 p.93–96](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf) |
+| 6 | 圧縮されただけの秘密 | Web | 10 | 正解 | チーム | [UserA](6-圧縮されただけの秘密.md)（採用）・[UserB](06-compressed-secret/writeup.md)・[公式 p.260–263](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf) |
+| 8 | 終の景を識る | Web | 10 | 正解 | チーム | [UserA](8-終の景を識る.md)（採用）・[UserB](08-know-the-final-scene/writeup.md)・[公式 p.264–268](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf) |
+| 9 | 読み込んではいけないもの | Web | 20 | 正解 | Claude solver | [UserA](9-読み込んではいけないもの.md)・[UserB](09-must-not-load/writeup.md)（採用）・[公式 p.269–276](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf) |
+| 10 | ラッキーセブン | Misc. | 10 | 正解 | チーム（Claude は誤答 4） | [UserA](10-ラッキーセブン.md)・[UserB](10-lucky-seven/writeup.md)・[公式 p.78–87](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf)（採用） |
+| 11 | これ誰書いたん？ | Crypto | 10 | 正解 | チーム | [UserA](11-これ誰書いたん.md)・[UserB](11-who-wrote-this/writeup.md)・[公式 p.5–12](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf)（採用） |
+| 12 | 公表前に消し忘れたもの | Forensics | 10 | 正解 | チーム | [UserA](12-公表前に消し忘れたもの.md)・[UserB](12-forgot-to-erase/writeup.md)・[公式 p.52–55](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf)（採用） |
+| 13 | 合言葉は、いりません | Pwn | 20 | 正解 | チーム（Claude solver も独立に取得） | [UserA](13-合言葉は-いりません.md)（採用）・[UserB](13-no-passphrase-needed/writeup.md)・[公式 p.213–216](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf) |
+| 14 | 装備品調達ライフサイクル最適化 | Programming | 10 | 正解 | チーム | [UserA](14-装備品調達ライフサイクル最適化.md)（採用）・[UserB](14-procurement-lifecycle/writeup.md)・[公式 p.165–182](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf) |
+| 15 | 観察と狙撃 | Programming | 20 | 正解 | チーム | [UserA](15-観察と狙撃.md)・[UserB](15-observe-and-snipe/writeup.md)・[公式 p.199–204](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf)（採用） |
+| 16 | 刹那の偽証 | Misc. | 20 | 正解 | チーム（Daybreak も独立に取得） | [UserA](16-刹那の偽証.md)・[UserB](16-false-testimony-instant/writeup.md)・[公式 p.88–91](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf)（採用） |
+| 17 | ミッション時計の果てに | Forensics | 20 | 正解 | チーム（Claude solver も独立に取得） | [UserA](17-ミッション時計の果てに.md)（採用）・[UserB](17-end-of-mission-clock/writeup.md)・[公式 p.36–43](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf) |
+| 18 | 最後の砦 | Pwn | 30 | 正解 | 参加者本人（Claude は安全機能で停止） | [UserA](18-最後の砦.md)（採用）・[UserB](18-last-bastion/writeup.md)・[公式 p.225–242](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf) |
+| 19 | 通ってしまった指示 | Crypto | 20 | 正解 | チーム（Codex も独立に取得） | [UserA](19-通ってしまった指示.md)・[UserB](19-instruction-passed/writeup.md)・[公式 p.13–18](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf)（採用） |
+| 20 | 移行済みのはずだった | Network | 20 | 正解 | チーム（Claude solver も独立に取得） | [UserA](20-移行済みのはずだった.md)（採用）・[UserB](20-supposedly-migrated/writeup.md)・[公式 p.126–139](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf) |
+| 21 | 急患搬送ルート | OSINT | 20 | 正解 | Daybreak | [UserA](21-急患搬送ルート.md)・[UserB](21-medevac-route/writeup.md)・[公式 p.145–159](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf)（採用） |
+| 22 | Welcome! | OSINT | 20 | 正解（採点外） | チーム | [UserB](22-welcome/writeup.md)・[公式 p.160–163](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf)（採用） |
+| 23 | 虚航 | Programming | 20 | 正解 | チーム | [UserA](23-虚航.md)（採用）・[UserB](23-phantom-voyage/writeup.md)・[公式 p.205–211](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf) |
+| 24 | ISR オーバーレイ — Bay 7 | Forensics | 30 | 正解 | Daybreak | [UserA](24-isr-オーバーレイ-bay-7.md)・[UserB](24-isr-overlay-bay7/writeup.md)・[公式 p.56–76](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf)（採用） |
+| 25 | インターロックを騙せ | Network | 30 | 未解決で確定（ヒント 2・3 開封） | — | [UserA](25-インターロックを騙せ.md)・[UserB](25-fool-the-interlock/writeup.md)・[公式 p.104–125](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf)（採用） |
+| 26 | 鍵の残滓 | Programming | 30 | 正解 | Codex + solver + Daybreak | [UserB](26-key-residue/writeup.md)（採用）・[公式 p.183–198](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf) |
+| 27 | 部隊の残像 | Pwn | 20 | 正解 | チーム | [UserA](27-部隊の残像.md)・[UserB](27-afterimage-of-unit/writeup.md)・[公式 p.243–258](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf)（採用） |
+| 28 | 蜃楼海市 | Web | 30 | 正解 | チーム | [UserA](28-蜃楼海市.md)・[UserB](28-mirage-city/writeup.md)・[公式 p.277–282](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf)（採用） |
+| 29 | おれだよオレオレ | Crypto | 30 | 正解 | Claude solver | [UserB](29-its-me-iff/writeup.md)・[公式 p.19–34](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf)（採用） |
+| 30 | 合言葉は、見えている | Pwn | 20 | 正解 | チーム | [UserA](30-合言葉は-見えている.md)（採用）・[UserB](30-passphrase-visible/writeup.md)・[公式 p.217–224](official/防衛省サイバーコンテストU-25学生大会_解答例_v1.0.pdf) |
 
 得点の推移: 330（10:2x）→ 450（10:29）→ 480（18 解答後）→ 490（10 解答後）→ 520（24 解答後）。未解決は 25 のみ。
 

@@ -1,5 +1,7 @@
 # ISR オーバーレイ — Bay 7（Forensics / 30 点）
 
+> 公式解答例と照合（2026-11-30）: この問題は解答例 p.56–76 を採用した。UserB の「最も冷たい枠」は解答例の判定（3×3 平均輝度としきい値 80）と違い、2 バイトを総当たりで補った。UserA は最終段を XOR と誤読した。解答例は [official/](../official/README.md) にある。
+
 - 解答者: Daybreak（Claude）
 - flag: `⟦answer:writeups/mod-u25-2026/24-isr-overlay-bay7/writeup.md#1⟧`（正解）
 - 問題文: statement.md / 配布物: files/ / 当方の成果物: analysis/（ある場合）
