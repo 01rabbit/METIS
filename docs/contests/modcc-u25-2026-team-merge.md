@@ -14,6 +14,8 @@
 
 ## 2. 問題ごとの対応
 
+2026-11-30 に公式解答例と照合し、採用する記録を改めた。最新の採用は [writeups/mod-u25-2026/official/README.md](../../writeups/mod-u25-2026/official/README.md) を正とし、下の表は統合時点の判断として残す。
+
 | ID | 問題 | 点 | UserA | UserB | 統合時の扱い |
 |---|---|---|---|---|---|
 | 2 | ペイロードは残らない | 20 | 解決・WriteUp あり | チーム解答として記録 | UserA の WriteUp を採用 |

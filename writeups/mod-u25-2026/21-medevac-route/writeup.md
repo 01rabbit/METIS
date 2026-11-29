@@ -1,5 +1,7 @@
 # 急患搬送ルート（OSINT / 20 点）
 
+> 公式解答例と照合（2026-11-30）: この問題は解答例 p.145–159 を採用した。UserA は IV を LCG から作ると誤記し、UserB は表記の揺れを総当たりした。解答例はメモの表記規則で値を 1 つに決める。解答例は [official/](../official/README.md) にある。
+
 - 解答者: Daybreak
 - flag: `⟦answer:writeups/mod-u25-2026/21-medevac-route/writeup.md#1⟧`
 - 問題文: statement.md / 配布物: files/ / 当方の成果物: analysis/（ある場合）

@@ -1,1 +1,4 @@
 integrations/llama-server-work-trace/*.patch whitespace=-blank-at-eol,-blank-at-eof
+
+# 解答例 PDF は運営配布のまま保管する（改行変換・差分表示をしない）
+writeups/mod-u25-2026/official/*.pdf binary
