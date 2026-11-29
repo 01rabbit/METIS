@@ -249,6 +249,10 @@ class SafeHTTP:
         addresses = self._addresses(url)
         port = parsed.port or (443 if parsed.scheme == "https" else 80)
         connection = http.client.HTTPConnection(parsed.hostname or "", port, timeout=self.timeout)
+        if parsed.scheme == "https":
+            # HTTPConnection's default port is 80, so without this the Host header
+            # carries ":443", which breaks host-signed URLs such as S3 presigned links.
+            connection.default_port = 443
         connection.sock = socket.create_connection((addresses[0], port), timeout=self.timeout)
         if parsed.scheme == "https":
             try:
