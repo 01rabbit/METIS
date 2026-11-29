@@ -79,3 +79,19 @@ UserB 側の 25 の作業は、安全機能に 3 回止められたため中断�
 - `writeups/mod-u25-2026/25-fool-the-interlock/artifacts/probes/`: 否定済み仮説の検証スクリプト
 - `docs/contests/modcc-u25-2026-retro-userB.md`: UserB の振り返り
 - `docs/contests/modcc-u25-2026-team-merge.md`: チーム突き合わせ
+
+## 6. 追記: UserB の配布物再点検の結果（UserA の了承後）
+
+分担どおり、g(V) の手がかりを配布物から探した。新しい手がかりは見つからなかった。
+
+| 配布物 | 確認した内容 | 結果 |
+|---|---|---|
+| operations_manual.md | 全文を読み直した。応答の記述は「所定の方法で応答を返す」「応答には時間制限がある」だけ | 算法・定数・鍵の記述なし |
+| network_diagram.svg | 表示テキスト、XML コメント、id/class/metadata 属性を全部抽出 | 構成の説明だけ。隠しテキスト・属性なし |
+| sns_post.jpg | 画像の目視、JPEG の全セグメント（APP/COM）、EOI 以降の付加データ | 付箋のパスワード（user: app / pw: ThetaMaint2026!）と投稿日 2026/09/29 03:12 だけ。メタデータ・付加データなし |
+| mon-01_maint_export.zip | アーカイブコメント、収録ファイル一覧 | コメントは `maint-log export / host: mon-01 / user: app`。pcap 12 本のみ |
+| pcap（tap2/tap3） | 読み出し以外のフレーム | 10/20 の保守回だけ。g(V) に使えそうな値の露出なし |
+
+結論:
+- 配布物から g(V) は導けない。g を特定するには、3 組の (V, mask) を使ってオフラインで探索するか、ヒント 1 を開くかのどちらかになる。
+- 探索は UserA に任せる（了承済み）。UserB は、UserA の結果を受けて WriteUp の統合を担当する。
