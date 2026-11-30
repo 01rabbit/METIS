@@ -551,6 +551,10 @@ class AgentScheduler:
 
     def brief(self, run_id: str, assignment: dict[str, Any], attempt_id: str) -> dict[str, Any]:
         """Minimal no-history brief (spec 5.1): only references, never raw data or candidates."""
+        from metis.core.ctf_knowledge import KnowledgeBase
+
+        knowledge = KnowledgeBase(self.database)
+        split_error = knowledge.ensure_split(run_id)  # before reading the context, so the split is current
         context = self.session.context(run_id)
         declared_artifacts = context["challenge"].get("artifacts", [])[:32]
         artifact_scope = assigned_artifact_scope(assignment, set(declared_artifacts))
@@ -559,13 +563,14 @@ class AgentScheduler:
         prior_knowledge: list[dict[str, Any]] = []
         related_writeups: list[dict[str, Any]] = []
         reference_knowledge: list[dict[str, Any]] = []
+        shared: dict[str, Any] = {}
         from metis.evaluation.heldout_arm import binding
         heldout = binding(self.database, run_id)
         memory_enabled = (heldout["arm_config"]["memory_enabled"] if heldout is not None
                           else self.config()["memory_retrieval"])
         if memory_enabled:
-            from metis.core.ctf_knowledge import KnowledgeBase
-
+            # Board findings follow the same switch, so no-memory comparison arms get none.
+            shared = knowledge.findings_for_run(run_id)
             challenge = context["challenge"]
             categories = challenge.get("categories", [])
             if not categories:
@@ -574,7 +579,6 @@ class AgentScheduler:
                 categories = [inferred] if isinstance(inferred, str) and inferred else []
             query = " ".join([challenge.get("title", ""), *[str(item) for item in categories],
                               challenge.get("description", "")[:512]])
-            knowledge = KnowledgeBase(self.database)
             prior_knowledge = knowledge.search_for_run(
                 run_id, query, category=str(categories[0]) if categories else None, limit=3,
                 source="agent_brief",
@@ -606,7 +610,7 @@ class AgentScheduler:
         profile = PROFILES[assignment["role"]]
         prefix = f"--attempt {attempt_id}"
         turn_budget = self.model_turn_budget(run_id)
-        return {
+        brief: dict[str, Any] = {
             "run_id": run_id, "wave_id": assignment["assignment_id"].split(":")[0],
             "assignment_id": assignment["assignment_id"], "attempt_id": attempt_id, "role": assignment["role"],
             "objective": assignment["objective"], "deliverable": assignment["deliverable"],
@@ -644,6 +648,18 @@ class AgentScheduler:
                 "tool_options": "metis codex tools",
             },
         }
+        if split_error:
+            brief["split_error"] = split_error
+        if shared.get("findings"):
+            from metis.core.contest_findings import FIXED_LINE
+
+            brief["findings_notice"] = FIXED_LINE
+            brief["findings"] = [{key: item[key] for key in ("kind", "author", "origin", "text")}
+                                 for item in shared["findings"]]
+        for key in ("findings_import_error", "warnings"):
+            if shared.get(key):
+                brief[key] = shared[key]
+        return brief
 
     def _running(self, assignment_id: str, attempt_id: str) -> dict[str, Any]:
         rows = [job for job in self.jobs() if job["assignment_id"] == assignment_id]

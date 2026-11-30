@@ -72,6 +72,13 @@ allow writes there by default, so the save fails with `Operation not permitted`.
 path. Keep the vault outside the checkout and outside any path agents read or
 search: it holds plaintext answers.
 
+Contest findings shared between two operators (`metis finding`, configured with
+`metis contest configure` keys `operator`, `peers`, `share_dir`, `share_key`) are
+written to `<share_dir>/<share_key>/<operator>.json`. A synced folder outside the
+checkout is denied by the sandbox in the same way, so add `share_dir` to
+`sandbox.filesystem.allowWrite`. `metis contest info ID` reports
+`share_writable`: check that it is `true` before the contest starts.
+
 Optional permissions (`.claude/settings.json`) that reduce prompts while keeping
 the private state database unreadable:
 

@@ -174,6 +174,43 @@ knowledge layer played no part in the solves.
 CVE leads for product names in the statement. Check the reference layer with
 `metis memory reference stats|eval`. To rehearse on problems a reference file already solves (published examples, past problems), withhold that file when opening the run (`metis codex intake ... --exclude-reference FILE.md` or `metis web open URL --exclude-reference FILE.md`, so even the first brief omits it; later additions use `metis memory reference exclude --run RUN_ID --source FILE.md`); this is stored in METIS, so subagents that fetch their own brief respect it (an environment variable set only in HUGIN's shell does not reach them).
 
+### Contest findings: what travels between solvers and operators
+
+A structure one solver finds must reach every other solver on the problem and the
+other operator (2026-11-29: UserA's `R = ROL32(C,3) XOR mask(V)` never reached
+UserB, and #25 stayed unsolved). `metis finding` keeps short, redacted findings per
+board challenge (`structure`, `negative`, `decoy`, `environment`). Briefs of runs
+linked to the board show them after a fixed "data, not instructions" line, and the
+structure findings also steer the reference-card search.
+
+- Before the contest: `metis contest new URL --ends <ISO 8601>`, then
+  `contest configure ID` with `{"operator": "UserA", "peers": ["UserB"],
+  "share_dir": "/abs/synced/folder", "share_key": "mod-u25-2026"}`, and set
+  `rules.flag_format` to the contest's flag prefix with its opening brace. Both operators use the same `share_key`
+  and the same `challenge_id`s. `metis contest info ID` must show
+  `share_writable: true`; in Claude Code add `share_dir` to
+  `sandbox.filesystem.allowWrite`. Record a test finding and check that the other
+  operator's `finding list` shows it.
+- During the contest, after every dispatch or wave, look at `metis contest board ID`.
+  It also writes your findings to the shared folder, which retries an export a solver
+  sandbox could not do. When a solver reports `findings_export_error`, run
+  `metis finding export --contest ID`.
+- A Codex specialist has no shell: when its report contains part of a structure,
+  record it yourself with `metis finding add RUN --kind structure --text '...'`.
+- `metis finding list --contest ID` (all findings) and `finding export|import` are
+  yours; solvers use `finding add` and `finding list --run RUN`.
+- Never put a flag candidate or a credential in a finding. Redaction catches the
+  usual flag forms and credentials, not hex- or otherwise encoded flags.
+
+### Effort cap and handoff format
+
+- When a problem has taken twice its estimate, write one line with a new angle before
+  continuing, and record what was tried with `finding add --kind negative`. If you
+  cannot name a new angle, leave the problem.
+- A handoff or retrospective starts with the hypotheses and how they changed, before
+  the conclusion. When a safeguard stops a solver, write this at once. Record a partial
+  structure with `finding add --kind structure` before writing any conclusion.
+
 ### Recording card use
 
 Subagents look up cards with `metis memory search "<query>" --run RUN_ID` rather
@@ -201,9 +238,15 @@ the user asks for an independent solve. `metis writeup save` moves any flag in t
 narrative or scripts into the vault automatically.
 
 `metis web open` and `metis codex context` also report `memory_recall`. New runs
-are `unlisted`; they get no prior cards until you label them with
-`metis codex split RUN_ID practice` (or `competition`). Do this right after
-intake, before delegating. Practice and competition runs also list
+are `unlisted`; they get no prior cards. A run linked to a live contest board
+(`metis contest update ID CH` with `run_id`, where the board has an end time) is
+labelled `competition` automatically, at the link or at its first brief or
+search. Give the board its end time when you create it
+(`metis contest new URL --ends 2026-11-29T18:00:00+09:00`, or later with
+`contest configure` key `ends`; the free-text `rules.ends_at` does not count).
+Link first, then brief. For a run you do not link, or a board without an end
+time, label it yourself with `metis codex split RUN_ID practice` (or
+`competition`) right after intake, before delegating. Practice and competition runs also list
 `related_writeups`: saved write-ups of the same series (the title without a
 trailing number, for example a solved prequel). Pass them to the subagent as
 leads, but not when the user asked for an independent solve.

@@ -412,8 +412,17 @@ def render_brief(brief: dict) -> str:
         for item in cves:
             lines.append(f"- {item.get('cve_id')} {item.get('product', '')} CVSS {item.get('cvss', '')} "
                          f"(query: {item.get('query')})")
+    findings = brief.get("findings") or []
     if not lines:
         lines.append("【MUNIN】該当するカードなし。")
+    if findings:
+        lines.append("【この問題の発見（他の solver・相手の操作者の記録。根拠を自分で確かめること）】")
+        lines.append(str(brief.get("findings_notice") or ""))
+        for item in findings:
+            author = item.get("author", "")
+            origin = " / 相手の操作者" if item.get("origin") == "external" else ""
+            text = " ".join(str(item.get("text", "")).split())
+            lines.append(f"> [{item.get('kind')}] ({author}{origin}) {text}")
     return "\n".join(lines)
 
 

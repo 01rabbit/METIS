@@ -7,6 +7,7 @@ each session. Rules are defaults for the operator to confirm, not legal advice.
 """
 from __future__ import annotations
 
+import re
 import urllib.parse
 from typing import Any
 
@@ -39,7 +40,7 @@ PLATFORMS: dict[str, dict[str, Any]] = {
     },
 }
 GENERIC_RULES = {"submission": "unknown", "instance_limit": None, "writeup_publish": "unknown", "notes": ""}
-RULE_KEYS = {"submission", "instance_limit", "writeup_publish", "notes", "ends_at", "starts_at"}
+RULE_KEYS = {"submission", "instance_limit", "writeup_publish", "notes", "ends_at", "starts_at", "flag_format"}
 SUBMISSION = {"api", "browser", "unknown"}
 PUBLISH = {"anytime", "after_end", "never", "unknown"}
 
@@ -72,6 +73,10 @@ def validate_rules(rules: dict[str, Any]) -> dict[str, Any]:
     limit = rules.get("instance_limit")
     if limit is not None and (not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 64):
         raise ValueError("instance_limit must be null or 1..64")
+    flag_format = rules.get("flag_format")
+    if flag_format is not None and (not isinstance(flag_format, str)
+                                    or not re.fullmatch(r"[A-Za-z0-9_]{1,16}\{", flag_format)):
+        raise ValueError("flag_format must be the flag prefix with its opening brace, e.g. FLAG{")
     for key in ("notes", "ends_at", "starts_at"):
         if key in rules and rules[key] is not None and (not isinstance(rules[key], str) or len(rules[key]) > 1000):
             raise ValueError(f"{key} must be text up to 1000 characters")

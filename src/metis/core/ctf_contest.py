@@ -13,12 +13,65 @@ from metis.core.codex_session import CodexSession
 from metis.core.resources import dependency_report
 
 FORMATS = {"jeopardy", "attack-defense"}
+NO_END_WARNING = ("contest has no end time; the linked run stays unlisted "
+                  "(set it with `contest configure` key `ends`)")
 # handoff: the worker found the solution path but the last step needs the operator's signed-in
 # browser (spawning an instance, a login) -- see `metis swarm handoff`.
 RELEASE_STATES = {"queued", "handoff", "blocked", "abandoned", "candidate", "solved"}
 STATES = {"queued", "investigating", "candidate", "reproduced", "handoff", "blocked", "solved", "abandoned"}
 HEALTH = {"unknown", "healthy", "degraded", "down"}
 PATCH = {"unpatched", "testing", "deployed", "failed"}
+
+
+def parse_end_time(value: Any) -> float:
+    """An ISO 8601 timestamp with a time zone (e.g. 2026-11-29T18:00:00+09:00) as UNIX seconds."""
+    from datetime import datetime
+
+    if not isinstance(value, str) or not 10 <= len(value) <= 40:
+        raise ValueError("contest end must be an ISO 8601 timestamp with a time zone")
+    try:
+        parsed = datetime.fromisoformat(value.strip())
+    except ValueError as exc:
+        raise ValueError("contest end must be an ISO 8601 timestamp with a time zone") from exc
+    if parsed.tzinfo is None:
+        raise ValueError("contest end needs a time zone (for example +09:00 or Z)")
+    return parsed.timestamp()
+
+
+def contest_is_live(contest: dict[str, Any], now: float | None = None) -> bool:
+    """A contest is live while its end time (ctf_contests.ends) is set and still ahead."""
+    ends = contest.get("ends_at")
+    return ends is not None and (time.time() if now is None else now) < float(ends)
+
+
+def ensure_competition_split(database: Path, run_id: str, *, lock_timeout: float = 2.0) -> str | None:
+    """Label an unlisted run `competition` when it is linked to a live contest board.
+
+    Reads the board with plain sqlite (no ContestBoard, so no tables are created as a side effect),
+    never raises, and returns a short reason when the relabel could not be done (None otherwise).
+    Held-out and practice runs are never touched.
+    """
+    from metis.core.run_lock import run_lock
+
+    try:
+        with sqlite3.connect(database) as db:
+            rows = db.execute(
+                "SELECT c.ends FROM ctf_contest_challenges AS b JOIN ctf_contests AS c "
+                "ON c.contest_id=b.contest_id WHERE b.run_id=?", (run_id,)).fetchall()
+            current = db.execute("SELECT evaluation_split FROM codex_sessions WHERE run_id=?",
+                                 (run_id,)).fetchone()
+    except sqlite3.Error:
+        return None  # no board (or no session table) in this database: nothing to relabel
+    if current is None or current[0] != "unlisted":
+        return None
+    if not any(contest_is_live({"ends_at": row[0]}) for row in rows):
+        return None
+    try:
+        with run_lock(database, run_id, timeout=lock_timeout):
+            CodexSession(database).set_split(run_id, "competition")
+    except (OSError, sqlite3.Error, ValueError) as exc:
+        return f"split not changed: {type(exc).__name__}: {str(exc)[:160]}"
+    return None
 
 
 def _page_key(url: object) -> str | None:
@@ -68,6 +121,9 @@ class ContestBoard:
             db.execute("""CREATE TABLE IF NOT EXISTS ctf_contest_meta (
                 contest_id TEXT PRIMARY KEY, platform TEXT NOT NULL, url TEXT, adapter TEXT,
                 catalog TEXT NOT NULL, rules TEXT NOT NULL, refreshed REAL)""")
+            from metis.core.contest_findings import ensure_share_columns
+
+            ensure_share_columns(db)  # operator / peers / share_dir / share_key (finding sharing)
 
     def create(self, config: dict[str, Any]) -> dict[str, Any]:
         name = self._text(config.get("name"), "name", 2, 160)
@@ -89,25 +145,49 @@ class ContestBoard:
                 "max_parallel": max_parallel}
 
     # -- platform, rules and refresh --------------------------------------------------
-    def new(self, url: str, name: str | None = None, *, max_parallel: int = 4) -> dict[str, Any]:
-        """Create a contest from its URL with the platform's default rules."""
+    def new(self, url: str, name: str | None = None, *, max_parallel: int = 4,
+            ends: str | None = None) -> dict[str, Any]:
+        """Create a contest from its URL with the platform's default rules (and, optionally, its end)."""
         from metis.core.ctf_platforms import detect
 
+        end_time = None if ends is None else parse_end_time(ends)
+        if end_time is not None and end_time <= time.time():
+            raise ValueError("contest end is in the past")
         detected = detect(url)
         host = url.split("//", 1)[-1].split("/", 1)[0]
         created = self.create({"name": name or host, "max_parallel": max_parallel})
         self.configure(created["contest_id"], {key: detected[key] for key in ("platform", "url", "adapter",
                                                                                "catalog", "rules")})
-        return {**created, **self.meta(created["contest_id"]), "list_hint": detected["list_hint"]}
+        if end_time is not None:
+            with sqlite3.connect(self.database) as db:
+                db.execute("UPDATE ctf_contests SET ends=? WHERE contest_id=?", (end_time, created["contest_id"]))
+        return {**created, "ends_at": end_time, **self.meta(created["contest_id"]), "list_hint": detected["list_hint"]}
 
     def configure(self, contest_id: str, changes: dict[str, Any]) -> dict[str, Any]:
         """Set platform/url/adapter/catalog and merge rules (unspecified fields are kept)."""
         from metis.core.ctf_platforms import GENERIC_RULES, validate_rules
 
-        self._contest(contest_id)
-        allowed = {"platform", "url", "adapter", "catalog", "rules", "name"}
+        contest = self._contest(contest_id)
+        allowed = {"platform", "url", "adapter", "catalog", "rules", "name", "ends",
+                   "operator", "peers", "share_dir", "share_key"}
         if not changes or set(changes) - allowed:
             raise ValueError("configure fields: " + ", ".join(sorted(allowed)))
+        if "ends" in changes:
+            end_time = None if changes["ends"] is None else parse_end_time(changes["ends"])
+            starts = contest.get("starts_at")
+            if end_time is not None and starts is not None and end_time <= float(starts):
+                raise ValueError("contest end must follow start")
+            with sqlite3.connect(self.database) as db:
+                db.execute("UPDATE ctf_contests SET ends=? WHERE contest_id=?", (end_time, contest_id))
+            changes = {key: value for key, value in changes.items() if key != "ends"}
+            if not changes:
+                return {**self.meta(contest_id), "ends_at": end_time}
+        share_keys = {"operator", "peers", "share_dir", "share_key"}
+        if share_keys & set(changes):
+            self._configure_sharing(contest_id, {key: changes[key] for key in share_keys & set(changes)})
+            changes = {key: value for key, value in changes.items() if key not in share_keys}
+            if not changes:
+                return self.meta(contest_id)
         current = self.meta(contest_id)
         merged = {**current, **{key: value for key, value in changes.items() if key != "rules"}}
         rules = {**GENERIC_RULES, **current["rules"], **validate_rules(dict(changes.get("rules") or {}))}
@@ -131,6 +211,32 @@ class ContestBoard:
                            (self._text(changes["name"], "name", 2, 160), contest_id))
         return self.meta(contest_id)
 
+    def _configure_sharing(self, contest_id: str, changes: dict[str, Any]) -> None:
+        from metis.core.contest_findings import (
+            ContestFindings,
+            read_share_settings,
+            validate_share_settings,
+        )
+
+        current = read_share_settings(self.database, contest_id)
+        values = validate_share_settings(changes, current)
+        key = values.get("share_key")
+        with sqlite3.connect(self.database) as db:
+            if key and db.execute("SELECT 1 FROM ctf_contest_meta WHERE share_key=? AND contest_id!=?",
+                                  (key, contest_id)).fetchone():
+                raise ValueError("share_key is already used by another contest in this database")
+            if db.execute("SELECT 1 FROM ctf_contest_meta WHERE contest_id=?", (contest_id,)).fetchone() is None:
+                meta = self.meta(contest_id)
+                db.execute("INSERT INTO ctf_contest_meta(contest_id,platform,url,adapter,catalog,rules,refreshed) "
+                           "VALUES (?,?,?,?,?,?,?)", (contest_id, meta["platform"], meta["url"], meta["adapter"],
+                                                      meta["catalog"], json.dumps(meta["rules"], ensure_ascii=False),
+                                                      meta["refreshed"]))
+            for name, value in values.items():
+                db.execute(f"UPDATE ctf_contest_meta SET {name}=? WHERE contest_id=?",
+                           (json.dumps(value) if name == "peers" else value, contest_id))
+        if "operator" in values and current.get("operator") is None:
+            ContestFindings(self.database).rename_local(contest_id, values["operator"])
+
     def meta(self, contest_id: str) -> dict[str, Any]:
         from metis.core.ctf_platforms import GENERIC_RULES
 
@@ -153,8 +259,12 @@ class ContestBoard:
                         "refreshed": None, "configured": False}
             return {"contest_id": contest_id, "platform": "unknown", "url": None, "adapter": None,
                     "catalog": "agent", "rules": dict(GENERIC_RULES), "refreshed": None, "configured": False}
+        from metis.core.contest_findings import read_share_settings
+
+        share = read_share_settings(self.database, contest_id)
         return {"contest_id": contest_id, "platform": row[0], "url": row[1], "adapter": row[2], "catalog": row[3],
-                "rules": json.loads(row[4]), "refreshed": row[5], "configured": True}
+                "rules": json.loads(row[4]), "refreshed": row[5], "configured": True,
+                "sharing": {key: share[key] for key in ("operator", "peers", "share_dir", "share_key")}}
 
     def refresh(self, contest_id: str, listing: list[dict[str, Any]]) -> dict[str, Any]:
         """Add challenges not on the board yet; refresh points/solves of known ones.
@@ -297,7 +407,15 @@ class ContestBoard:
             db.execute("UPDATE ctf_contest_challenges SET category=?, prerequisites=? "
                        "WHERE contest_id=? AND challenge_id=?",
                        (str(updated["category"]), json.dumps(updated["prerequisites"]), contest_id, challenge_id))
-        return self._challenge(contest_id, challenge_id)
+        result = self._challenge(contest_id, challenge_id)
+        if changes.get("run_id") and changes["run_id"] != current.get("run_id"):
+            # A run linked to a live board gets cards without a manual `codex split`.
+            split_error = ensure_competition_split(self.database, changes["run_id"], lock_timeout=60.0)
+            if split_error:
+                result["split_error"] = split_error
+            if contest.get("ends_at") is None:
+                result["warnings"] = [NO_END_WARNING]
+        return result
 
     def sync(self, contest_id: str, origin_url: str) -> dict[str, Any]:
         """Link existing web runs on one platform origin to board challenges by challenge ID.

@@ -14,6 +14,7 @@ from typing import Literal
 from pydantic import Field
 
 from metis.core.codex_session import CodexSession
+from metis.core.contest_findings import FIXED_LINE, KINDS, ContestFindings
 from metis.core.contracts import ChallengeCategory, Contract, RunStatus
 from metis.core.run_lock import run_lock
 
@@ -102,6 +103,10 @@ class KnowledgeBase:
     def __init__(self, database: Path):
         self.session = CodexSession(database)
         self.database = database
+        # One split check per run per command (each command builds its own KnowledgeBase).
+        self._split_checked: dict[str, str | None] = {}
+        self._findings: ContestFindings | None = None
+
         with sqlite3.connect(database) as db:
             db.execute("""CREATE TABLE IF NOT EXISTS munin_cards (
                 id INTEGER PRIMARY KEY, payload TEXT NOT NULL, category TEXT NOT NULL,
@@ -243,9 +248,35 @@ class KnowledgeBase:
                    if title_stem(other) == stem and other.strip().lower() != title.strip().lower()]
         return related[:limit]
 
+    @property
+    def findings(self) -> ContestFindings:
+        """Contest findings for this command (one peer import per contest, see contest_findings)."""
+        if self._findings is None:
+            self._findings = ContestFindings(self.database)
+        return self._findings
+
+    def findings_for_run(self, run_id: str, *, limit: int = 8, structure_only: bool = False) -> dict:
+        """Board findings for a practice/competition run linked to a board; empty for any other run."""
+        if self.session.context(run_id).get("evaluation_split") not in {"practice", "competition"}:
+            return {"findings": []}
+        try:
+            return self.findings.for_run(run_id, limit=limit,
+                                         kinds=("structure",) if structure_only else KINDS)
+        except (OSError, sqlite3.Error, ValueError) as exc:  # findings must never break a brief
+            return {"findings": [], "findings_import_error": {"*": f"{type(exc).__name__}: {str(exc)[:160]}"}}
+
+    def ensure_split(self, run_id: str) -> str | None:
+        """Relabel an unlisted run linked to a live board (at most once per KnowledgeBase); never raises."""
+        if run_id not in self._split_checked:
+            from metis.core.ctf_contest import ensure_competition_split
+
+            self._split_checked[run_id] = ensure_competition_split(self.database, run_id)
+        return self._split_checked[run_id]
+
     def search_for_run(self, run_id: str, query: str, *, category: str | None = None,
                        limit: int = 5, source: str = "search") -> list[dict]:
         """Retrieve cards for a run and record which cards were offered (issue #157 data)."""
+        self.ensure_split(run_id)
         cards = self._search_for_run(run_id, query, category=category, limit=limit)
         if cards:
             now = time.time()
@@ -364,6 +395,7 @@ class KnowledgeBase:
         Only practice/competition runs see the reference layer: held-out runs must not receive
         third-party solutions, and unlisted runs receive no prior knowledge at all.
         """
+        self.ensure_split(run_id)
         if self.session.context(run_id).get("evaluation_split") not in {"practice", "competition"}:
             return []
         from metis.core.reference_kb import cached_library
@@ -371,7 +403,9 @@ class KnowledgeBase:
         with sqlite3.connect(self.database) as db:
             excluded = {row[0] for row in db.execute(
                 "SELECT source FROM munin_reference_exclusions WHERE run_id=?", (run_id,))}
-        query_title, query_text, query_artifacts = reference_query(title, text, artifacts)
+        observed = [item["text"] for item in
+                    self.findings_for_run(run_id, limit=3, structure_only=True).get("findings", [])]
+        query_title, query_text, query_artifacts = reference_query(title, text, artifacts, observed)
         ranked = cached_library().rank(title=query_title, text=query_text,
                                        categories=categories, artifacts=query_artifacts,
                                        contest=contest or os.environ.get("METIS_KB_PROFILE") or None,
@@ -430,6 +464,8 @@ class KnowledgeBase:
     def brief_for_run(self, run_id: str, *, contest: str | None = None, limit: int = 3,
                       source: str = "memory_brief") -> dict:
         """One MUNIN brief for a run: verified cards first, then reference cards, then CVE leads."""
+        split_error = self.ensure_split(run_id)
+        shared = self.findings_for_run(run_id)
         context = self.session.context(run_id)
         challenge = context.get("challenge", {})
         title = str(challenge.get("title", ""))
@@ -448,6 +484,15 @@ class KnowledgeBase:
 
         brief = {"run_id": run_id, "split": context.get("evaluation_split"), "verified": verified,
                  "reference": reference, "cve_leads": leads}
+        if split_error:
+            brief["split_error"] = split_error
+        if shared.get("findings"):
+            brief["findings_notice"] = FIXED_LINE
+            brief["findings"] = [{key: item[key] for key in ("kind", "author", "origin", "text")}
+                                 for item in shared["findings"]]
+        for key in ("findings_import_error", "warnings"):
+            if shared.get(key):
+                brief[key] = shared[key]
         brief["text"] = render_brief(brief)
         return brief
 
