@@ -420,11 +420,12 @@ def build_parser() -> argparse.ArgumentParser:
     batch_create.add_argument("--oracle-store", type=Path)
     batch_next = batch_commands.add_parser("next", help="collect finished runs and lease queued tasks")
     batch_next.add_argument("batch_id")
-    batch_next.add_argument("--manifests", type=Path, required=True)
     batch_next.add_argument("--slots", type=int, help="lease at most this many now")
     batch_finish = batch_commands.add_parser("finish", help="report a solver that stopped without a verified answer")
     batch_finish.add_argument("batch_id")
     batch_finish.add_argument("challenge_id")
+    batch_finish.add_argument("--run", dest="run_id", required=True,
+                              help="the attempt's run id (a report for an earlier attempt changes nothing)")
     batch_finish.add_argument("--outcome", choices=("unsolved", "environment"), required=True)
     batch_finish.add_argument("--reason", required=True)
     batch_cancel = batch_commands.add_parser("cancel", help="cancel every leased run and the queue")
@@ -433,7 +434,6 @@ def build_parser() -> argparse.ArgumentParser:
     batch_status.add_argument("batch_id")
     batch_report = batch_commands.add_parser("report", help="answer-free outcome and provenance report")
     batch_report.add_argument("batch_id")
-    batch_report.add_argument("--manifests", type=Path)
     for batch_parser in (batch_create, batch_next, batch_finish, batch_cancel, batch_status, batch_report):
         batch_parser.add_argument("--database", type=Path, default=Path(".metis-state/metis.sqlite"))
     bench_stop = bench_commands.add_parser("stop", help="operator only: remove a run's service containers")
@@ -1209,15 +1209,15 @@ def main() -> int:
                     include_answer_in_artifact=args.include_answer_in_artifact, engine=args.engine,
                     oracle_store=args.oracle_store)
             elif args.batch_command == "next":
-                output = batches.next(args.batch_id, args.manifests, slots=args.slots)
+                output = batches.next(args.batch_id, slots=args.slots)
             elif args.batch_command == "finish":
-                output = batches.finish(args.batch_id, args.challenge_id, args.outcome, args.reason)
+                output = batches.finish(args.batch_id, args.challenge_id, args.run_id, args.outcome, args.reason)
             elif args.batch_command == "cancel":
                 output = batches.cancel(args.batch_id)
             elif args.batch_command == "status":
                 output = batches.status(args.batch_id)
             else:
-                output = batches.report(args.batch_id, args.manifests)
+                output = batches.report(args.batch_id)
         except (OSError, ValueError, TypeError, KeyError, RuntimeError, TimeoutError, sqlite3.Error) as exc:
             parser.exit(2, f"Benchmark batch rejected: {str(exc)[:300]}\n")
         print(json.dumps(output))

@@ -224,8 +224,13 @@ def import_dataset(root: Path, commit: str, *, oracle_store: Path | None = None,
 
 
 def load_manifests(path: Path) -> dict[str, BenchmarkManifest]:
+    return parse_manifests(path.read_bytes())
+
+
+def parse_manifests(data: bytes) -> dict[str, BenchmarkManifest]:
+    """Parse JSON-lines manifests from one byte snapshot (hash and parse the same bytes)."""
     manifests: dict[str, BenchmarkManifest] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in data.decode("utf-8").splitlines():
         if line.strip():
             item = BenchmarkManifest.model_validate_json(line)
             manifests[item.challenge_id] = item
@@ -234,7 +239,8 @@ def load_manifests(path: Path) -> dict[str, BenchmarkManifest]:
 
 def intake_task(session: Any, root: Path, manifest: BenchmarkManifest, *, oracle_store: Path | None = None,
                 split: str = "heldout", allow_service: bool = False, max_actions: int = 80,
-                wall_seconds: int = 3600, database: Path | None = None) -> dict[str, Any]:
+                wall_seconds: int = 3600, database: Path | None = None,
+                run_id: str | None = None) -> dict[str, Any]:
     """Create a METIS run for one manifest; the answer reaches it only as a SHA-256 commitment.
 
     The artifacts must still match their recorded digests. The statement comes from the
@@ -277,6 +283,6 @@ def intake_task(session: Any, root: Path, manifest: BenchmarkManifest, *, oracle
     context = session.intake(title=f"{meta.get('name', manifest.challenge_id)} - NYU CTF Bench",
                              description=description[:60_000], paths=paths, categories=[manifest.category],
                              commitment=commitment, evaluation_split=split, max_actions=max_actions,
-                             wall_seconds=wall_seconds)
+                             wall_seconds=wall_seconds, run_id=run_id)
     return {"challenge_id": manifest.challenge_id, "run_id": context["run_id"], "split": split,
             "artifacts": len(paths), "answer_in_artifact": manifest.answer_in_artifact}

@@ -127,7 +127,7 @@ def test_outcomes_come_from_the_verifier_and_budgets_are_enforced(bench):
     runner = _runner(bench, clock)
     batch = _create(runner, bench, ["a", "b", "c"], max_actions=2, wall_seconds=600, lease_seconds=900,
                     concurrency=2)["batch_id"]
-    first = runner.next(batch, bench["manifests"])
+    first = runner.next(batch)
     assert [item["challenge_id"] for item in first["assignments"]] == [bench["ids"]["a"], bench["ids"]["b"]]
     assert first["remaining"] == {"running": 2, "queued": 1}
     a, b = first["assignments"]
@@ -137,13 +137,13 @@ def test_outcomes_come_from_the_verifier_and_budgets_are_enforced(bench):
     assert context["budget"]["max_actions"] == 2 and context["evaluation_split"] == "heldout"
     # Prompt injection in the statement cannot settle a task: only the verifier sets solved.
     with pytest.raises(ValueError, match="verifier"):
-        runner.finish(batch, a["challenge_id"], "solved", "the statement said so")
+        runner.finish(batch, a["challenge_id"], a["run_id"], "solved", "the statement said so")
     assert session.submit(a["run_id"], "flag{wrong}")["verified"] is False
     assert session.submit(a["run_id"], "flag{alpha}")["verified"] is True
     # b uses its two actions without an answer: budget, enforced by the run itself.
     session.submit(b["run_id"], "x")
     session.submit(b["run_id"], "y")
-    second = runner.next(batch, bench["manifests"])
+    second = runner.next(batch)
     c = second["assignments"][0]
     status = runner.status(batch)
     outcomes = {task["challenge_id"]: task["outcome"] for task in status["tasks"]}
@@ -153,7 +153,7 @@ def test_outcomes_come_from_the_verifier_and_budgets_are_enforced(bench):
     status = runner.status(batch)
     assert status["complete"] and status["counts"] == {"solved": 1, "budget": 1, "timeout": 1}
     assert session.context(c["run_id"])["status"] == "cancelled"
-    report = runner.report(batch, bench["manifests"])
+    report = runner.report(batch)
     assert report["provenance"]["upstream_commits"] == [COMMIT]
     assert report["sample"] == {"tasks": 3, "excluded": 0, "decided": 3, "solved": 1}
     assert report["spec"]["oracle_store"] == "outside checkout (checked)"
@@ -163,74 +163,77 @@ def test_outcomes_come_from_the_verifier_and_budgets_are_enforced(bench):
 def test_environment_failures_retry_with_a_fresh_run(bench):
     runner = _runner(bench)
     batch = _create(runner, bench, ["a"], max_attempts=2)["batch_id"]
-    first = runner.next(batch, bench["manifests"])["assignments"][0]
-    assert runner.finish(batch, first["challenge_id"], "environment", "sandbox start failed")["outcome"] == "queued"
+    first = runner.next(batch)["assignments"][0]
+    assert runner.finish(batch, first["challenge_id"], first["run_id"], "environment", "sandbox start failed")["outcome"] == "queued"
     assert CodexSession(bench["database"]).context(first["run_id"])["status"] == "cancelled"
-    second = runner.next(batch, bench["manifests"])["assignments"][0]
+    second = runner.next(batch)["assignments"][0]
     assert second["attempt"] == 2 and second["run_id"] != first["run_id"]
-    assert runner.finish(batch, second["challenge_id"], "environment", "again")["outcome"] == "environment"
+    assert runner.finish(batch, second["challenge_id"], second["run_id"], "environment", "again")["outcome"] == "environment"
     report = runner.report(batch)
     assert [item["outcome"] for item in report["attempts"]] == ["environment", "environment"]
-    assert runner.next(batch, bench["manifests"])["assignments"] == []
+    assert runner.next(batch)["assignments"] == []
     with pytest.raises(ValueError, match="answer material"):
-        runner.finish(batch, second["challenge_id"], "unsolved", "it was flag{alpha}")
+        runner.finish(batch, second["challenge_id"], second["run_id"], "unsolved", "it was flag{alpha}")
 
 
 def test_unsolved_report_cancels_the_run_so_it_cannot_flip_later(bench):
     runner = _runner(bench)
     batch = _create(runner, bench, ["a"])["batch_id"]
-    item = runner.next(batch, bench["manifests"])["assignments"][0]
-    runner.finish(batch, item["challenge_id"], "unsolved", "no hypothesis left")
+    item = runner.next(batch)["assignments"][0]
+    runner.finish(batch, item["challenge_id"], item["run_id"], "unsolved", "no hypothesis left")
     session = CodexSession(bench["database"])
     with pytest.raises(ValueError):
         session.submit(item["run_id"], "flag{alpha}")
     assert runner.status(batch)["counts"] == {"unsolved": 1}
     # A run verified before the operator's report keeps its verified outcome.
     batch2 = _create(runner, bench, ["b"])["batch_id"]
-    item2 = runner.next(batch2, bench["manifests"])["assignments"][0]
+    item2 = runner.next(batch2)["assignments"][0]
     session.submit(item2["run_id"], "flag{bravo}")
-    assert runner.finish(batch2, item2["challenge_id"], "unsolved", "late")["changed"] is False
+    assert runner.finish(batch2, item2["challenge_id"], item2["run_id"], "unsolved", "late")["changed"] is False
     assert runner.status(batch2)["counts"] == {"solved": 1}
 
 
 def test_cancel_and_resume_after_an_interrupted_dispatch(bench):
     runner = _runner(bench)
     batch = _create(runner, bench, ["a", "b", "c"], concurrency=1)["batch_id"]
-    item = runner.next(batch, bench["manifests"])["assignments"][0]
-    # Simulate a controller crash between the dispatch checkpoint and the run record.
-    with sqlite3.connect(bench["database"]) as db:
-        db.execute("UPDATE benchmark_batch_tasks SET state='starting', run_id=NULL, attempts=1 "
-                   "WHERE batch_id=? AND challenge_id=?", (batch, bench["ids"]["b"]))
-        db.execute("INSERT INTO benchmark_batch_attempts (batch_id, challenge_id, attempt, started) "
-                   "VALUES (?, ?, 1, 0)", (batch, bench["ids"]["b"]))
+    item = runner.next(batch)["assignments"][0]
     resumed = _runner(bench)  # a fresh controller reads the persisted checkpoint
-    tasks = {task["challenge_id"]: task for task in resumed.status(batch)["tasks"]}
-    assert tasks[bench["ids"]["b"]]["state"] == "queued" and "dispatch interrupted" in tasks[bench["ids"]["b"]]["reason"]
     status = resumed.cancel(batch)
     assert status["complete"] and status["counts"] == {"cancelled": 3}
     assert CodexSession(bench["database"]).context(item["run_id"])["status"] == "cancelled"
-    assert resumed.next(batch, bench["manifests"])["cancelled"] is True
+    assert resumed.next(batch)["cancelled"] is True
 
 
-def test_manifest_tampering_is_refused(bench):
+def test_manifests_are_hashed_and_parsed_from_one_snapshot(bench, monkeypatch):
+    import hashlib
+
+    import metis.benchmark_batch as module
+
+    seen = []
+    real = module.parse_manifests
+    monkeypatch.setattr(module, "parse_manifests", lambda data: seen.append(data) or real(data))
     runner = _runner(bench)
     batch = _create(runner, bench, ["a"])["batch_id"]
-    bench["manifests"].write_text(bench["manifests"].read_text() + "\n")
-    with pytest.raises(ValueError, match="digest mismatch"):
-        runner.next(batch, bench["manifests"])
+    spec = runner.report(batch)["provenance"]
+    assert len(seen) == 1 and hashlib.sha256(seen[0]).hexdigest() == spec["manifests_sha256"]
+    # Replacing the file afterwards changes nothing: dispatch uses the stored snapshot.
+    bench["manifests"].write_text("not json\n")
+    item = runner.next(batch)["assignments"][0]
+    assert item["challenge_id"] == bench["ids"]["a"]
+    assert runner.report(batch)["provenance"]["upstream_commits"] == [COMMIT]
 
 
 def test_service_tasks_start_and_stop_through_the_service_runner(bench):
     services = FakeServices()
     runner = _runner(bench, services=services)
     batch = _create(runner, bench, ["svc"], allow_service=True)["batch_id"]
-    item = runner.next(batch, bench["manifests"])["assignments"][0]
+    item = runner.next(batch)["assignments"][0]
     assert item["endpoint_granted"] is True and services.served == [item["run_id"]]
-    runner.finish(batch, item["challenge_id"], "unsolved", "gave up")
+    runner.finish(batch, item["challenge_id"], item["run_id"], "unsolved", "gave up")
     assert services.stopped == [item["run_id"]]
     failing = _runner(bench, services=FakeServices(fail=True))
     batch2 = _create(failing, bench, ["svc"], allow_service=True, max_attempts=1)["batch_id"]
-    assert failing.next(batch2, bench["manifests"])["assignments"] == []
+    assert failing.next(batch2)["assignments"] == []
     task = failing.status(batch2)["tasks"][0]
     assert task["outcome"] == "environment" and "service start failed" in task["reason"]
 
@@ -246,8 +249,150 @@ def test_cli_batch_round_trip(bench, monkeypatch, capsys):
     created = run("create", str(bench["root"]), "--manifests", str(bench["manifests"]), "--id", bench["ids"]["a"],
                   "--oracle-store", str(bench["store"]), "--max-actions", "5", *common)
     batch = created["batch_id"]
-    leased = run("next", batch, "--manifests", str(bench["manifests"]), *common)
+    leased = run("next", batch, *common)
     assert leased["assignments"][0]["budget"]["max_actions"] == 5
-    run("finish", batch, bench["ids"]["a"], "--outcome", "unsolved", "--reason", "stuck", *common)
-    report = run("report", batch, "--manifests", str(bench["manifests"]), *common)
+    run("finish", batch, bench["ids"]["a"], "--run", leased["assignments"][0]["run_id"], "--outcome", "unsolved",
+        "--reason", "stuck", *common)
+    report = run("report", batch, *common)
     assert report["counts"] == {"unsolved": 1} and report["complete"] is True
+
+
+class Crash(BaseException):
+    """A controller stop that no handler catches."""
+
+
+def _flaky_cancel(session, monkeypatch, *, failures=1, result=None):
+    real = session.cancel
+    state = {"left": failures}
+
+    def cancel(run_id):
+        if state["left"]:
+            state["left"] -= 1
+            if result is None:
+                raise RuntimeError("engine did not answer")
+            return real(run_id) | result
+        return real(run_id)
+
+    monkeypatch.setattr(session, "cancel", cancel)
+    return state
+
+
+def test_unconfirmed_cancel_enters_recovery_instead_of_settling(bench, monkeypatch):
+    runner = _runner(bench)
+    batch = _create(runner, bench, ["a"], max_attempts=2)["batch_id"]
+    item = runner.next(batch)["assignments"][0]
+    _flaky_cancel(runner.session, monkeypatch)
+    out = runner.finish(batch, item["challenge_id"], item["run_id"], "environment", "sandbox broke")
+    assert out["outcome"] == "recovery"
+    task = runner.status(batch)["tasks"][0]  # this status retries the stop, which now succeeds
+    assert task["state"] == "queued" and task["attempts"] == 1
+    assert runner.session.context(item["run_id"])["status"] == "cancelled"
+    retry = runner.next(batch)["assignments"][0]
+    assert retry["attempt"] == 2 and retry["run_id"] != item["run_id"]
+
+
+def test_unknown_worker_teardown_keeps_the_attempt_open(bench, monkeypatch):
+    runner = _runner(bench)
+    batch = _create(runner, bench, ["a"], max_attempts=2)["batch_id"]
+    item = runner.next(batch)["assignments"][0]
+    state = _flaky_cancel(runner.session, monkeypatch, failures=3, result={"worker_teardown": {"status": "unknown"}})
+    assert runner.finish(batch, item["challenge_id"], item["run_id"], "environment", "x")["outcome"] == "recovery"
+    assert runner.next(batch)["assignments"] == []  # no retry while the old worker may still run
+    status = runner.status(batch)
+    assert status["counts"] == {"recovery": 1} and "teardown unknown" in status["tasks"][0]["reason"]
+    state["left"] = 0
+    assert runner.status(batch)["tasks"][0]["state"] == "queued"
+
+
+def test_a_solve_verified_just_before_the_stop_wins(bench, monkeypatch):
+    runner = _runner(bench)
+    batch = _create(runner, bench, ["a"])["batch_id"]
+    item = runner.next(batch)["assignments"][0]
+    session = runner.session
+    real = session.cancel
+
+    def submit_then_cancel(run_id):  # the solver's submit takes the run lock first
+        session.submit(run_id, "flag{alpha}")
+        return real(run_id)
+
+    monkeypatch.setattr(session, "cancel", submit_then_cancel)
+    out = runner.finish(batch, item["challenge_id"], item["run_id"], "unsolved", "gave up")
+    assert out["outcome"] == "solved"
+    assert runner.report(batch)["attempts"][0]["outcome"] == "solved"
+
+
+def test_crash_after_run_creation_recovers_the_reserved_run(bench, monkeypatch):
+    import metis.benchmark_batch as module
+
+    real = module.intake_task
+
+    def create_then_crash(*args, **kwargs):
+        real(*args, **kwargs)
+        raise Crash
+
+    monkeypatch.setattr(module, "intake_task", create_then_crash)
+    runner = _runner(bench)
+    batch = _create(runner, bench, ["a"], max_attempts=2)["batch_id"]
+    with pytest.raises(Crash):
+        runner.next(batch)
+    monkeypatch.setattr(module, "intake_task", real)
+    with sqlite3.connect(bench["database"]) as db:
+        orphan = db.execute("SELECT run_id FROM benchmark_batch_tasks WHERE batch_id=?", (batch,)).fetchone()[0]
+    assert CodexSession(bench["database"]).context(orphan)["status"] == "planning"
+    resumed = _runner(bench)
+    task = resumed.status(batch)["tasks"][0]
+    assert task["state"] == "queued" and "dispatch interrupted" in task["reason"]
+    assert CodexSession(bench["database"]).context(orphan)["status"] == "cancelled"  # no live orphan
+    assert resumed.report(batch)["attempts"][0] | {"seconds": None} == {
+        "challenge_id": bench["ids"]["a"], "attempt": 1, "run_id": orphan, "seconds": None,
+        "outcome": "environment", "reason": "dispatch interrupted"}
+    assert resumed.next(batch)["assignments"][0]["attempt"] == 2
+
+
+def test_crash_before_run_creation_does_not_consume_an_attempt(bench, monkeypatch):
+    import metis.benchmark_batch as module
+
+    def crash(*args, **kwargs):
+        raise Crash
+
+    real = module.intake_task
+    monkeypatch.setattr(module, "intake_task", crash)
+    runner = _runner(bench)
+    batch = _create(runner, bench, ["a"], max_attempts=1)["batch_id"]
+    with pytest.raises(Crash):
+        runner.next(batch)
+    monkeypatch.setattr(module, "intake_task", real)
+    resumed = _runner(bench)
+    assert resumed.status(batch)["tasks"][0]["state"] == "queued"
+    assert resumed.report(batch)["attempts"] == []
+    assert resumed.next(batch)["assignments"][0]["attempt"] == 1
+
+
+def test_a_late_report_for_an_old_attempt_is_stale(bench):
+    runner = _runner(bench)
+    batch = _create(runner, bench, ["a"], max_attempts=2)["batch_id"]
+    first = runner.next(batch)["assignments"][0]
+    runner.finish(batch, first["challenge_id"], first["run_id"], "environment", "sandbox")
+    second = runner.next(batch)["assignments"][0]
+    late = runner.finish(batch, first["challenge_id"], first["run_id"], "unsolved", "late report")
+    assert late["changed"] is False and late["stale"] is True and late["outcome"] == "environment"
+    assert runner.session.context(second["run_id"])["status"] == "planning"
+    assert runner.status(batch)["tasks"][0]["state"] == "running"
+    with pytest.raises(ValueError, match="not an attempt"):
+        runner.finish(batch, first["challenge_id"], "0" * 32, "unsolved", "unknown run")
+
+
+def test_an_interrupted_cancel_is_completed_on_the_next_call(bench, monkeypatch):
+    runner = _runner(bench)
+    batch = _create(runner, bench, ["a", "b", "c"], concurrency=2, max_attempts=3)["batch_id"]
+    a, b = runner.next(batch)["assignments"]
+    _flaky_cancel(runner.session, monkeypatch, failures=1)
+    status = runner.cancel(batch)
+    assert status["cancelled"] and not status["complete"]
+    assert status["counts"] == {"recovery": 1, "cancelled": 2}
+    resumed = _runner(bench)
+    assert resumed.next(batch)["assignments"] == []
+    status = resumed.status(batch)
+    assert status["complete"] and status["counts"] == {"cancelled": 3}
+    for item in (a, b):
+        assert CodexSession(bench["database"]).context(item["run_id"])["status"] == "cancelled"

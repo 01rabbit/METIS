@@ -79,20 +79,25 @@ assignment and reports back only when a solver stops without a verified answer.
    practice and competition batches never take them), service tasks without `--allow-service`,
    tasks whose files contain the answer, or tasks with no oracle entry. The oracle store must be
    outside the dataset checkout, the METIS state directory and the METIS checkout.
-2. `batch next BATCH --manifests FILE` collects finished runs and leases queued tasks up to the
+2. `batch next BATCH` collects finished runs and leases queued tasks up to the
    concurrency. Each assignment carries the run id, the enforced budget, the lease deadline and a
    fixed brief (no statement text). Service tasks are started through `benchmark serve` logic.
 3. Outcomes come from the run state only: `solved` (commitment verified), `budget` (actions used),
    `timeout` (run wall clock or lease deadline; the run is cancelled), `policy`, `environment`
    (run error or interrupted dispatch; retried with a fresh run up to `--max-attempts`),
-   `cancelled`, `excluded`. `batch finish BATCH ID --outcome unsolved|environment --reason TEXT`
-   records a solver that stopped; it cancels the run first and can never set `solved`.
+   `cancelled`, `excluded`. `batch finish BATCH ID --run RUN_ID --outcome unsolved|environment --reason TEXT`
+   records a solver that stopped; it stops the run first, keeps a solve verified before the stop,
+   and can never set `solved`. A report naming an earlier attempt's run is stale and changes nothing.
+   When a stop cannot be confirmed (cancel error, sandbox or service teardown unknown) the task is
+   held in `recovery` and the stop is retried on every later call; it is not retried or counted.
 4. `batch cancel BATCH` cancels leased runs and the queue. `batch status` and
-   `batch report BATCH [--manifests FILE]` print counts, per-task state, every attempt with its
+   `batch report BATCH` print counts, per-task state, every attempt with its
    duration and reason, the spec, manifest digest and upstream commits. No answer material.
 
 After a controller restart, `batch status` / `batch next` resume from the database: overdue
-leases are expired and interrupted dispatches are re-queued as environment attempts.
+leases are expired, an interrupted dispatch finds its run through the run id reserved before
+creation (the run is stopped and the task re-queued), and an interrupted `cancel` is completed.
+The manifests are snapshotted at `create`, so later edits to the file do not affect the batch.
 
 ## Current limits
 

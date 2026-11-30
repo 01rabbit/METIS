@@ -16,10 +16,17 @@ solver says:
 - ``cancelled``: the batch or the run was cancelled;
 - ``excluded``: the task was refused at batch creation (reason recorded).
 
-All state lives in SQLite beside the run database, so a crashed or restarted controller
-resumes with ``next``/``status``: overdue leases are expired, finished runs are collected
-and interrupted dispatches are re-queued. Reports contain digests, budgets, attempts and
-reasons only; the oracle value never enters the batch tables or any output.
+An attempt is only settled after its run is confirmed stopped: the cancel must return a
+terminal state and the sandbox worker and service teardown must be confirmed. Otherwise
+the task enters ``recovery`` and every later ``next``/``status`` retries the stop; it is
+neither retried nor counted. A verified solve always wins: if the run turns out solved
+when it is stopped, the attempt is recorded as solved.
+
+The run identity is reserved in the ledger before the run is created, so a controller
+crash at any point of dispatch is recovered without orphan runs. Manifests are
+snapshotted (hashed and parsed from the same bytes) into the batch at creation, so later
+changes to the manifest file cannot change what runs. All state lives in SQLite beside
+the run database; reports contain digests, budgets, attempts and reasons only.
 """
 from __future__ import annotations
 
@@ -39,7 +46,7 @@ from metis.benchmark_nyu import (
     check_oracle_location,
     default_oracle_store,
     intake_task,
-    load_manifests,
+    parse_manifests,
 )
 from metis.core.answer_vault import AnswerVault
 from metis.core.run_lock import run_lock
@@ -47,6 +54,9 @@ from metis.core.run_lock import run_lock
 OUTCOMES = ("solved", "unsolved", "timeout", "budget", "environment", "policy", "cancelled", "excluded")
 RETRYABLE = frozenset({"environment"})
 OPERATOR_OUTCOMES = frozenset({"unsolved", "environment"})
+TERMINAL_RUN = frozenset({"solved", "exhausted", "cancelled", "policy_denied", "error"})
+TEARDOWN_OK = frozenset({"not_running", "confirmed", None})
+ACTIVE_STATES = ("starting", "running", "recovery")
 MAX_TASKS = 500
 MAX_REASON = 200
 # The manifest split each run split may draw from. Held-out runs take only the evaluation
@@ -105,14 +115,17 @@ class BatchRunner:
             db.execute("""CREATE TABLE IF NOT EXISTS benchmark_batches (
                 batch_id TEXT PRIMARY KEY, created REAL NOT NULL, spec TEXT NOT NULL,
                 spec_sha256 TEXT NOT NULL, cancelled INTEGER NOT NULL DEFAULT 0)""")
+            # state: queued | starting | running | recovery | done. ``manifest`` is the snapshot
+            # taken at creation; ``pending_outcome`` is what a recovering attempt will settle as.
             db.execute("""CREATE TABLE IF NOT EXISTS benchmark_batch_tasks (
                 batch_id TEXT NOT NULL, challenge_id TEXT NOT NULL, position INTEGER NOT NULL,
-                category TEXT, runtime TEXT, state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
-                run_id TEXT, leased REAL, deadline REAL, outcome TEXT, reason TEXT, finished REAL,
+                category TEXT, runtime TEXT, manifest TEXT, state TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0, run_id TEXT, leased REAL, deadline REAL,
+                pending_outcome TEXT, outcome TEXT, reason TEXT, finished REAL,
                 PRIMARY KEY (batch_id, challenge_id))""")
             db.execute("""CREATE TABLE IF NOT EXISTS benchmark_batch_attempts (
                 batch_id TEXT NOT NULL, challenge_id TEXT NOT NULL, attempt INTEGER NOT NULL,
-                run_id TEXT, started REAL NOT NULL, finished REAL, outcome TEXT, reason TEXT,
+                run_id TEXT NOT NULL, started REAL NOT NULL, finished REAL, outcome TEXT, reason TEXT,
                 PRIMARY KEY (batch_id, challenge_id, attempt))""")
 
     # -- helpers -----------------------------------------------------------------------------
@@ -140,53 +153,98 @@ class BatchRunner:
             self._services = ServiceRunner(self.database, engine=spec.engine)
         return self._services
 
-    def _manifests(self, spec: BatchSpec, manifests_path: Path) -> dict[str, BenchmarkManifest]:
-        digest = hashlib.sha256(manifests_path.read_bytes()).hexdigest()
-        if digest != spec.manifests_sha256:
-            raise ValueError("manifest file changed since the batch was created (digest mismatch)")
-        return load_manifests(manifests_path)
+    def _run_exists(self, run_id: str) -> bool:
+        with self._db() as db:
+            return db.execute("SELECT 1 FROM codex_sessions WHERE run_id=?", (run_id,)).fetchone() is not None
 
-    def _close_attempt(self, db: sqlite3.Connection, batch_id: str, challenge_id: str, attempt: int,
-                       outcome: str, reason: str) -> None:
-        db.execute("UPDATE benchmark_batch_attempts SET finished=?, outcome=?, reason=? "
-                   "WHERE batch_id=? AND challenge_id=? AND attempt=? AND finished IS NULL",
-                   (self.clock(), outcome, reason, batch_id, challenge_id, attempt))
+    def _task(self, batch_id: str, challenge_id: str) -> dict[str, Any]:
+        with self._db() as db:
+            db.row_factory = sqlite3.Row
+            row = db.execute("SELECT * FROM benchmark_batch_tasks WHERE batch_id=? AND challenge_id=?",
+                             (batch_id, challenge_id)).fetchone()
+        if row is None:
+            raise ValueError("task not in batch")
+        return dict(row)
 
-    def _settle(self, batch_id: str, spec: BatchSpec, challenge_id: str, attempt: int, run_id: str | None,
-                runtime: str | None, outcome: str, reason: str, *, stop_run: bool) -> str:
-        """Record an attempt's outcome; re-queue retryable outcomes while attempts remain."""
+    def _stop(self, run_id: str) -> tuple[str | None, str]:
+        """Cancel a run under its lock. Returns (terminal status, "") or (None, why unconfirmed)."""
+        try:
+            with run_lock(self.database, run_id):
+                try:
+                    result = self.session.cancel(run_id)
+                except IndexError:  # created but no events yet: complete the start first
+                    self.session.recover(run_id)
+                    result = self.session.cancel(run_id)
+        except (OSError, ValueError, RuntimeError, TimeoutError, IndexError, sqlite3.Error) as exc:
+            return None, _reason(f"run cancel failed: {exc}")
+        status = result.get("status")
+        teardown = (result.get("worker_teardown") or {}).get("status")
+        if status not in TERMINAL_RUN:
+            return None, f"run still {status} after cancel"
+        if teardown not in TEARDOWN_OK:
+            return None, f"sandbox worker teardown {teardown}"
+        return status, ""
+
+    def _finalize(self, batch_id: str, spec: BatchSpec, cancelled: bool, task: dict[str, Any], outcome: str,
+                  reason: str, *, stop_run: bool) -> str:
+        """Settle the task's current attempt once its run is confirmed stopped.
+
+        Returns the recorded outcome, ``queued`` for a retry, or ``recovery`` when the stop is
+        unconfirmed (the attempt then stays open and is retried on the next reconcile).
+        """
+        challenge_id, run_id, attempt = task["challenge_id"], task["run_id"], task["attempts"]
         reason = _reason(reason)
-        if run_id is not None and stop_run:
+        exists = run_id is not None and self._run_exists(run_id)
+        if exists and stop_run:
+            final, problem = self._stop(run_id)
+            if final is None:
+                return self._recovery(batch_id, challenge_id, outcome, reason, problem)
+            if final == "solved":  # a verified solve always wins over a later classification
+                outcome, reason = "solved", "local SHA-256 commitment verified"
+        if exists and task["runtime"] == "service":
             try:
-                self.session.cancel(run_id)
-            except (OSError, ValueError, RuntimeError, TimeoutError, sqlite3.Error) as exc:
-                reason = _reason(f"{reason}; run cancel failed: {exc}")
-        if run_id is not None and runtime == "service":
-            try:
-                stopped = self._service_runner(spec).stop(run_id)
-                if stopped.get("status") != "stopped":
-                    reason = _reason(f"{reason}; service teardown {stopped.get('status')}")
+                stopped = self._service_runner(spec).stop(run_id).get("status")
             except (OSError, ValueError, RuntimeError) as exc:
-                reason = _reason(f"{reason}; service teardown failed: {exc}")
-        retry = outcome in RETRYABLE and attempt < spec.max_attempts
+                stopped = _reason(f"failed: {exc}")
+            if stopped != "stopped":
+                return self._recovery(batch_id, challenge_id, outcome, reason, f"service teardown {stopped}")
+        retry = outcome in RETRYABLE and attempt < spec.max_attempts and not cancelled
+        now = self.clock()
         with self._db() as db, db:
-            self._close_attempt(db, batch_id, challenge_id, attempt, outcome, reason)
+            if run_id is not None and exists:
+                db.execute("UPDATE benchmark_batch_attempts SET finished=?, outcome=?, reason=? "
+                           "WHERE batch_id=? AND challenge_id=? AND attempt=? AND finished IS NULL",
+                           (now, outcome, reason, batch_id, challenge_id, attempt))
+            elif run_id is not None:
+                # The reserved run was never created: this attempt did not happen.
+                db.execute("DELETE FROM benchmark_batch_attempts WHERE batch_id=? AND challenge_id=? AND attempt=?",
+                           (batch_id, challenge_id, attempt))
+                db.execute("UPDATE benchmark_batch_tasks SET attempts=attempts-1 WHERE batch_id=? AND challenge_id=?",
+                           (batch_id, challenge_id))
+                retry = not cancelled
             if retry:
-                db.execute("UPDATE benchmark_batch_tasks SET state='queued', run_id=NULL, leased=NULL, "
-                           "deadline=NULL, outcome=NULL, reason=? WHERE batch_id=? AND challenge_id=?",
-                           (f"retry after {outcome}: {reason}"[:MAX_REASON], batch_id, challenge_id))
+                db.execute("UPDATE benchmark_batch_tasks SET state='queued', run_id=NULL, leased=NULL, deadline=NULL, "
+                           "pending_outcome=NULL, outcome=NULL, reason=? WHERE batch_id=? AND challenge_id=?",
+                           (_reason(f"retry after {outcome}: {reason}"), batch_id, challenge_id))
             else:
-                db.execute("UPDATE benchmark_batch_tasks SET state='done', outcome=?, reason=?, finished=? "
-                           "WHERE batch_id=? AND challenge_id=?",
-                           (outcome, reason, self.clock(), batch_id, challenge_id))
+                db.execute("UPDATE benchmark_batch_tasks SET state='done', pending_outcome=NULL, outcome=?, reason=?, "
+                           "finished=? WHERE batch_id=? AND challenge_id=?",
+                           (outcome, reason, now, batch_id, challenge_id))
         return "queued" if retry else outcome
+
+    def _recovery(self, batch_id: str, challenge_id: str, outcome: str, reason: str, problem: str) -> str:
+        with self._db() as db, db:
+            db.execute("UPDATE benchmark_batch_tasks SET state='recovery', pending_outcome=?, reason=? "
+                       "WHERE batch_id=? AND challenge_id=?",
+                       (outcome, _reason(f"{reason}; stop unconfirmed: {problem}"), batch_id, challenge_id))
+        return "recovery"
 
     def _classify(self, run_id: str, deadline: float | None) -> tuple[str, str, bool] | None:
         """Outcome from the run state, or None while the run may still progress."""
         try:
             context = self.session.context(run_id)
         except (ValueError, IndexError, sqlite3.Error) as exc:
-            return "environment", f"run state unreadable: {exc}", False
+            return "environment", f"run state unreadable: {exc}", True
         status = context["status"]
         if status == "solved":
             return "solved", "local SHA-256 commitment verified", False
@@ -199,7 +257,7 @@ class BatchRunner:
         if status == "policy_denied":
             return "policy", "run stopped by a policy denial", False
         if status == "error":
-            return "environment", "run ended in an error state", False
+            return "environment", "run ended in an error state", True
         # Enforce the budget even when the solver stops calling METIS.
         if context["actions_remaining"] == 0:
             return "budget", "action budget used", True
@@ -209,22 +267,41 @@ class BatchRunner:
             return "timeout", "batch lease deadline passed", True
         return None
 
-    def _reconcile(self, batch_id: str, spec: BatchSpec) -> None:
+    def _reconcile(self, batch_id: str, spec: BatchSpec, cancelled: bool) -> None:
         with self._db() as db:
-            rows = db.execute("SELECT challenge_id, state, attempts, run_id, deadline, runtime "
-                              "FROM benchmark_batch_tasks WHERE batch_id=? AND state IN ('starting','running')",
-                              (batch_id,)).fetchall()
-        for challenge_id, state, attempts, run_id, deadline, runtime in rows:
-            if state == "starting":
-                # The controller stopped between recording the dispatch and finishing intake.
-                self._settle(batch_id, spec, challenge_id, attempts, run_id, runtime, "environment",
-                             "dispatch interrupted before the run was recorded", stop_run=run_id is not None)
+            db.row_factory = sqlite3.Row
+            rows = [dict(row) for row in db.execute(
+                "SELECT * FROM benchmark_batch_tasks WHERE batch_id=? AND state IN ('queued','starting','running',"
+                "'recovery') ORDER BY position", (batch_id,))]
+        for task in rows:
+            state = task["state"]
+            if state == "queued":
+                if cancelled:
+                    with self._db() as db, db:
+                        db.execute("UPDATE benchmark_batch_tasks SET state='done', outcome='cancelled', "
+                                   "reason='batch cancelled before dispatch', finished=? "
+                                   "WHERE batch_id=? AND challenge_id=? AND state='queued'",
+                                   (self.clock(), batch_id, task["challenge_id"]))
                 continue
-            verdict = self._classify(run_id, deadline)
+            if state == "recovery":
+                outcome = "cancelled" if cancelled and task["pending_outcome"] in RETRYABLE \
+                    else task["pending_outcome"]
+                self._finalize(batch_id, spec, cancelled, task, outcome, task["reason"] or "", stop_run=True)
+                continue
+            if state == "starting":
+                # Dispatch is serialized by the batch lock, so a 'starting' row means the controller
+                # stopped mid-dispatch. The reserved run id finds the run if it was created.
+                self._finalize(batch_id, spec, cancelled, task, "cancelled" if cancelled else "environment",
+                               "dispatch interrupted", stop_run=True)
+                continue
+            verdict = self._classify(task["run_id"], task["deadline"])
             if verdict is not None:
                 outcome, reason, stop = verdict
-                self._settle(batch_id, spec, challenge_id, attempts, run_id, runtime, outcome, reason,
-                             stop_run=stop)
+                if cancelled and outcome in RETRYABLE:
+                    outcome = "cancelled"
+                self._finalize(batch_id, spec, cancelled, task, outcome, reason, stop_run=stop)
+            elif cancelled:
+                self._finalize(batch_id, spec, cancelled, task, "cancelled", "batch cancelled", stop_run=True)
 
     # -- operations --------------------------------------------------------------------------
 
@@ -238,13 +315,14 @@ class BatchRunner:
         root = root.resolve(strict=True)
         store = (oracle_store or default_oracle_store()).resolve()
         check_oracle_location(store, root=root, database=self.database)
+        snapshot = manifests_path.read_bytes()  # one read: the digest and the parse use the same bytes
+        manifests = parse_manifests(snapshot)
         spec = BatchSpec.model_validate({
-            "dataset_root": str(root), "manifests_sha256": hashlib.sha256(manifests_path.read_bytes()).hexdigest(),
+            "dataset_root": str(root), "manifests_sha256": hashlib.sha256(snapshot).hexdigest(),
             "ids": ids, "split": split, "max_actions": max_actions, "wall_seconds": wall_seconds,
             "lease_seconds": lease_seconds, "max_attempts": max_attempts, "concurrency": concurrency,
             "allow_service": allow_service, "include_answer_in_artifact": include_answer_in_artifact,
             "engine": engine, "oracle_store": str(store)})
-        manifests = load_manifests(manifests_path)
         oracle_refs = set(AnswerVault(store).load())
         batch_id = uuid4().hex
         tasks = []
@@ -263,38 +341,38 @@ class BatchRunner:
                 reason = "oracle entry missing"
             tasks.append((batch_id, identifier, position, manifest.category if manifest else None,
                           manifest.runtime if manifest else None,
+                          manifest.model_dump_json() if manifest else None,
                           "done" if reason else "queued", "excluded" if reason else None, reason))
         spec_json = spec.model_dump_json()
         with self._db() as db, db:
             db.execute("INSERT INTO benchmark_batches (batch_id, created, spec, spec_sha256) VALUES (?, ?, ?, ?)",
                        (batch_id, self.clock(), spec_json, hashlib.sha256(spec_json.encode()).hexdigest()))
             db.executemany("INSERT INTO benchmark_batch_tasks (batch_id, challenge_id, position, category, runtime, "
-                           "state, outcome, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", tasks)
+                           "manifest, state, outcome, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", tasks)
         return self.status(batch_id)
 
-    def next(self, batch_id: str, manifests_path: Path, *, slots: int | None = None) -> dict[str, Any]:
+    def next(self, batch_id: str, *, slots: int | None = None) -> dict[str, Any]:
         """Collect finished runs, then dispatch queued tasks up to the batch concurrency."""
         with self._lock(batch_id):
             spec, _digest, cancelled = self._spec(batch_id)
-            self._reconcile(batch_id, spec)
+            self._reconcile(batch_id, spec, cancelled)
             assignments: list[dict[str, Any]] = []
             if cancelled:
-                return {"batch_id": batch_id, "assignments": [], "cancelled": True}
+                return {"batch_id": batch_id, "assignments": [], "cancelled": True, "remaining": self._counts(batch_id)}
             with self._db() as db:
-                running = db.execute("SELECT COUNT(*) FROM benchmark_batch_tasks WHERE batch_id=? AND "
-                                     "state='running'", (batch_id,)).fetchone()[0]
-                queued = db.execute("SELECT challenge_id, attempts FROM benchmark_batch_tasks WHERE batch_id=? "
-                                    "AND state='queued' ORDER BY position", (batch_id,)).fetchall()
-            free = spec.concurrency - running
+                busy = db.execute("SELECT COUNT(*) FROM benchmark_batch_tasks WHERE batch_id=? AND "
+                                  "state IN ('starting','running','recovery')", (batch_id,)).fetchone()[0]
+                queued = db.execute("SELECT challenge_id, attempts, manifest FROM benchmark_batch_tasks "
+                                    "WHERE batch_id=? AND state='queued' ORDER BY position", (batch_id,)).fetchall()
+            free = spec.concurrency - busy  # recovering runs may still be alive: they keep their slot
             if slots is not None:
                 free = min(free, max(0, slots))
-            if free > 0 and queued:
-                manifests = self._manifests(spec, manifests_path)
-                root = Path(spec.dataset_root)
-                for challenge_id, attempts in queued[:free]:
-                    assignment = self._dispatch(batch_id, spec, root, manifests[challenge_id], attempts + 1)
-                    if assignment is not None:
-                        assignments.append(assignment)
+            root = Path(spec.dataset_root)
+            for _challenge_id, attempts, manifest_json in queued[:max(0, free)]:
+                manifest = BenchmarkManifest.model_validate_json(manifest_json)
+                assignment = self._dispatch(batch_id, spec, root, manifest, attempts + 1)
+                if assignment is not None:
+                    assignments.append(assignment)
             return {"batch_id": batch_id, "assignments": assignments, "cancelled": False,
                     "remaining": self._counts(batch_id)}
 
@@ -302,39 +380,42 @@ class BatchRunner:
                   attempt: int) -> dict[str, Any] | None:
         identifier = manifest.challenge_id
         now = self.clock()
-        # Checkpoint the dispatch first: a crash during intake is then re-queued on resume.
+        run_id = uuid4().hex
+        # Reserve the run identity before the run exists: a crash at any later point is
+        # recovered by looking this id up (no orphan runs).
         with self._db() as db, db:
-            db.execute("UPDATE benchmark_batch_tasks SET state='starting', attempts=?, reason=NULL "
-                       "WHERE batch_id=? AND challenge_id=?", (attempt, batch_id, identifier))
-            db.execute("INSERT INTO benchmark_batch_attempts (batch_id, challenge_id, attempt, started) "
-                       "VALUES (?, ?, ?, ?)", (batch_id, identifier, attempt, now))
+            db.execute("UPDATE benchmark_batch_tasks SET state='starting', attempts=?, run_id=?, reason=NULL "
+                       "WHERE batch_id=? AND challenge_id=?", (attempt, run_id, batch_id, identifier))
+            db.execute("INSERT INTO benchmark_batch_attempts (batch_id, challenge_id, attempt, run_id, started) "
+                       "VALUES (?, ?, ?, ?, ?)", (batch_id, identifier, attempt, run_id, now))
         try:
-            run = intake_task(self.session, root, manifest, oracle_store=Path(spec.oracle_store), split=spec.split,
-                              allow_service=spec.allow_service, max_actions=spec.max_actions,
-                              wall_seconds=spec.wall_seconds, database=self.database)
+            intake_task(self.session, root, manifest, oracle_store=Path(spec.oracle_store), split=spec.split,
+                        allow_service=spec.allow_service, max_actions=spec.max_actions,
+                        wall_seconds=spec.wall_seconds, database=self.database, run_id=run_id)
         except (OSError, ValueError, TypeError, KeyError) as exc:
             # Digest or provenance failures do not change on retry: record them once.
-            with self._db() as db, db:
-                self._close_attempt(db, batch_id, identifier, attempt, "environment", _reason(f"intake: {exc}"))
-                db.execute("UPDATE benchmark_batch_tasks SET state='done', outcome='environment', reason=?, "
-                           "finished=? WHERE batch_id=? AND challenge_id=?",
-                           (_reason(f"intake: {exc}"), self.clock(), batch_id, identifier))
+            if not self._run_exists(run_id):
+                with self._db() as db, db:
+                    reason = _reason(f"intake: {exc}")
+                    db.execute("UPDATE benchmark_batch_attempts SET finished=?, outcome='environment', reason=? "
+                               "WHERE batch_id=? AND challenge_id=? AND attempt=?",
+                               (self.clock(), reason, batch_id, identifier, attempt))
+                    db.execute("UPDATE benchmark_batch_tasks SET state='done', outcome='environment', reason=?, "
+                               "finished=? WHERE batch_id=? AND challenge_id=?",
+                               (reason, self.clock(), batch_id, identifier))
+                return None
+            self._finalize(batch_id, spec, False, self._task(batch_id, identifier), "environment",
+                           f"intake: {exc}", stop_run=True)
             return None
-        run_id = run["run_id"]
-        deadline = now + spec.lease_seconds
-        with self._db() as db, db:
-            db.execute("UPDATE benchmark_batch_tasks SET run_id=? WHERE batch_id=? AND challenge_id=?",
-                       (run_id, batch_id, identifier))
-            db.execute("UPDATE benchmark_batch_attempts SET run_id=? WHERE batch_id=? AND challenge_id=? "
-                       "AND attempt=?", (run_id, batch_id, identifier, attempt))
         endpoint = None
         if manifest.runtime == "service":
             try:
                 endpoint = self._service_runner(spec).serve(root, manifest, run_id).get("endpoint")
             except (OSError, ValueError, RuntimeError, KeyError) as exc:
-                self._settle(batch_id, spec, identifier, attempt, run_id, manifest.runtime, "environment",
-                             f"service start failed: {exc}", stop_run=True)
+                self._finalize(batch_id, spec, False, self._task(batch_id, identifier), "environment",
+                               f"service start failed: {exc}", stop_run=True)
                 return None
+        deadline = now + spec.lease_seconds
         with self._db() as db, db:
             db.execute("UPDATE benchmark_batch_tasks SET state='running', leased=?, deadline=? "
                        "WHERE batch_id=? AND challenge_id=?", (now, deadline, batch_id, identifier))
@@ -345,47 +426,48 @@ class BatchRunner:
                 "brief": BRIEF.format(run_id=run_id, category=manifest.category, max_actions=spec.max_actions,
                                       wall_seconds=spec.wall_seconds, deadline=deadline_text)}
 
-    def finish(self, batch_id: str, challenge_id: str, outcome: str, reason: str) -> dict[str, Any]:
-        """Operator report for a solver that stopped. ``solved`` can only come from the verifier."""
+    def finish(self, batch_id: str, challenge_id: str, run_id: str, outcome: str, reason: str) -> dict[str, Any]:
+        """Operator report for a solver that stopped. ``solved`` can only come from the verifier.
+
+        ``run_id`` identifies the attempt being reported. A report for an earlier attempt of
+        the task is stale and changes nothing, so a late report cannot end a newer attempt.
+        """
         if outcome not in OPERATOR_OUTCOMES:
             raise ValueError("operator outcome must be unsolved or environment; solved is set by the verifier")
         reason = _reason(reason)
         if not reason:
             raise ValueError("a reason is required")
         with self._lock(batch_id):
-            spec, _digest, _cancelled = self._spec(batch_id)
+            spec, _digest, cancelled = self._spec(batch_id)
             entry_values = [entry.get("value") for entry in AnswerVault(Path(spec.oracle_store)).load().values()]
             if any(isinstance(value, str) and value and value in reason for value in entry_values):
                 raise ValueError("reason contains answer material")
-            self._reconcile(batch_id, spec)
             with self._db() as db:
-                row = db.execute("SELECT state, attempts, run_id, runtime, outcome FROM benchmark_batch_tasks "
-                                 "WHERE batch_id=? AND challenge_id=?", (batch_id, challenge_id)).fetchone()
-            if row is None:
-                raise ValueError("task not in batch")
-            state, attempts, run_id, runtime, settled = row
-            if state != "running":
-                return {"challenge_id": challenge_id, "state": state, "outcome": settled, "changed": False}
-            # Cancel the run first so it cannot be solved after being reported unsolved.
-            result = self._settle(batch_id, spec, challenge_id, attempts, run_id, runtime, outcome,
-                                  f"operator: {reason}", stop_run=True)
-        return {"challenge_id": challenge_id, "outcome": result, "changed": True}
+                known = db.execute("SELECT attempt FROM benchmark_batch_attempts WHERE batch_id=? AND challenge_id=? "
+                                   "AND run_id=?", (batch_id, challenge_id, run_id)).fetchone()
+            if known is None:
+                raise ValueError("run is not an attempt of this task")
+            self._reconcile(batch_id, spec, cancelled)
+            task = self._task(batch_id, challenge_id)
+            if task["run_id"] != run_id or task["state"] != "running":
+                with self._db() as db:
+                    settled = db.execute("SELECT outcome FROM benchmark_batch_attempts WHERE batch_id=? AND "
+                                         "challenge_id=? AND run_id=?", (batch_id, challenge_id, run_id)).fetchone()
+                return {"challenge_id": challenge_id, "run_id": run_id, "attempt": known[0], "state": task["state"],
+                        "outcome": settled[0], "changed": False,
+                        "stale": task["run_id"] != run_id}
+            # Stop the run first so it cannot be solved after being reported unsolved; a solve
+            # verified before the stop is kept.
+            result = self._finalize(batch_id, spec, cancelled, task, outcome, f"operator: {reason}", stop_run=True)
+        return {"challenge_id": challenge_id, "run_id": run_id, "attempt": known[0], "outcome": result,
+                "changed": True, "stale": False}
 
     def cancel(self, batch_id: str) -> dict[str, Any]:
+        """Mark the batch cancelled, then stop every run. Interrupted cancels finish on any later call."""
         with self._lock(batch_id):
-            spec, _digest, _cancelled = self._spec(batch_id)
-            self._reconcile(batch_id, spec)
+            self._spec(batch_id)
             with self._db() as db, db:
                 db.execute("UPDATE benchmark_batches SET cancelled=1 WHERE batch_id=?", (batch_id,))
-                rows = db.execute("SELECT challenge_id, attempts, run_id, runtime FROM benchmark_batch_tasks "
-                                  "WHERE batch_id=? AND state='running'", (batch_id,)).fetchall()
-                db.execute("UPDATE benchmark_batch_tasks SET state='done', outcome='cancelled', "
-                           "reason='batch cancelled before dispatch', finished=? WHERE batch_id=? AND state='queued'",
-                           (self.clock(), batch_id))
-            for challenge_id, attempts, run_id, runtime in rows:
-                retry_free = spec.model_copy(update={"max_attempts": attempts})
-                self._settle(batch_id, retry_free, challenge_id, attempts, run_id, runtime, "cancelled",
-                             "batch cancelled", stop_run=True)
         return self.status(batch_id)
 
     def _counts(self, batch_id: str) -> dict[str, int]:
@@ -401,7 +483,7 @@ class BatchRunner:
     def status(self, batch_id: str) -> dict[str, Any]:
         with self._lock(batch_id):
             spec, digest, cancelled = self._spec(batch_id)
-            self._reconcile(batch_id, spec)
+            self._reconcile(batch_id, spec, cancelled)
             with self._db() as db:
                 tasks = db.execute("SELECT challenge_id, category, runtime, state, attempts, run_id, outcome, reason "
                                    "FROM benchmark_batch_tasks WHERE batch_id=? ORDER BY position",
@@ -412,7 +494,7 @@ class BatchRunner:
                            "attempts": row[4], "run_id": row[5], "outcome": row[6], "reason": row[7]}
                           for row in tasks]}
 
-    def report(self, batch_id: str, manifests_path: Path | None = None) -> dict[str, Any]:
+    def report(self, batch_id: str) -> dict[str, Any]:
         """Answer-free provenance report: spec, digests, every attempt and outcome."""
         summary = self.status(batch_id)
         spec, _digest, _cancelled = self._spec(batch_id)
@@ -420,17 +502,16 @@ class BatchRunner:
             attempts = db.execute("SELECT challenge_id, attempt, run_id, started, finished, outcome, reason "
                                   "FROM benchmark_batch_attempts WHERE batch_id=? ORDER BY challenge_id, attempt",
                                   (batch_id,)).fetchall()
-        provenance: dict[str, Any] = {}
-        if manifests_path is not None:
-            manifests = self._manifests(spec, manifests_path)
-            chosen = [manifests[i] for i in spec.ids if i in manifests]
-            provenance = {"datasets": sorted({m.dataset for m in chosen}),
-                          "upstream_commits": sorted({m.upstream_commit for m in chosen})}
+            snapshots = [row[0] for row in db.execute(
+                "SELECT manifest FROM benchmark_batch_tasks WHERE batch_id=? AND manifest IS NOT NULL", (batch_id,))]
+        chosen = [BenchmarkManifest.model_validate_json(item) for item in snapshots]
         counts = summary["counts"]
         decided = sum(counts.get(key, 0) for key in OUTCOMES if key != "excluded")
         return {**summary,
                 "spec": spec.model_dump(exclude={"oracle_store"}) | {"oracle_store": "outside checkout (checked)"},
-                "provenance": provenance | {"manifests_sha256": spec.manifests_sha256},
+                "provenance": {"datasets": sorted({m.dataset for m in chosen}),
+                               "upstream_commits": sorted({m.upstream_commit for m in chosen}),
+                               "manifests_sha256": spec.manifests_sha256},
                 "sample": {"tasks": len(spec.ids), "excluded": counts.get("excluded", 0), "decided": decided,
                            "solved": counts.get("solved", 0)},
                 "attempts": [{"challenge_id": row[0], "attempt": row[1], "run_id": row[2],

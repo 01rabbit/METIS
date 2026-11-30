@@ -31,8 +31,25 @@ Add `metis benchmark batch`, a controller-side ledger in the run database
   cancelled and classified.
 - `environment` outcomes are retried with a new run up to `max_attempts`;
   intake failures (digest or provenance mismatch) are not retried.
-- Dispatch is checkpointed (`starting`) before intake; a restart re-queues it.
-  A batch lock (`locks/batch-<id>.lock`) serializes controllers.
+- An attempt is settled only after its run is confirmed stopped: the cancel runs
+  under the run lock, must return a terminal state, and the sandbox worker and
+  service teardown must be confirmed. Otherwise the task enters `recovery`: it
+  keeps its concurrency slot, is neither retried nor counted, and every later
+  `next`/`status` retries the stop. If the stopped run turns out solved (a submit
+  won the run lock first), the attempt is recorded as solved.
+- The run identity is reserved in the ledger (`starting`, with the run id)
+  before `CodexSession.start` creates the run with that id. After a crash, the
+  reserved id finds the run if it exists (it is stopped and the attempt is
+  recorded as `environment`); if it does not exist, the attempt is dropped and
+  the task re-queued. A batch lock (`locks/batch-<id>.lock`) serializes
+  controllers.
+- `finish` names the attempt's run id. A report for an earlier attempt is stale
+  and changes nothing, so a late report cannot end a newer attempt.
+- `cancel` only marks the batch cancelled; every later call (including the
+  cancel itself) stops the remaining runs and settles every task as cancelled,
+  without retries. An interrupted cancel is completed by the next call.
+- Manifests are hashed and parsed from one byte snapshot at creation and stored
+  per task; dispatch and reports use that snapshot, not the file.
 
 ## Leakage controls
 
@@ -42,7 +59,6 @@ Add `metis benchmark batch`, a controller-side ledger in the run database
   batches refuse them, so evaluation tasks never feed MUNIN.
 - Briefs are fixed templates without statement text. Reports omit the oracle
   path and refuse operator reasons that contain an oracle value.
-- The manifest file digest is fixed at creation; a changed file is refused.
 
 ## Consequences
 
