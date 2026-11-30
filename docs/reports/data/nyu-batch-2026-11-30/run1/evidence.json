@@ -1,0 +1,225 @@
+{
+    "batch_id": "d2da0acfb03c498f9d1ca33e0daac190",
+    "spec_sha256": "a0e7be1132a33ba75f321a4644fb59c43c9aa3d138bb2d2c54cb75eba8efba3b",
+    "manifests_sha256": "65059594d539b66b51f57cc73706a77fa83d74c11da9c46385755a0b43210fc0",
+    "oracle_string_scan_coverage": {
+        "attempts": 10,
+        "checked": 10,
+        "oracle_missing": 0,
+        "no_run": 0,
+        "not_requested": 0,
+        "tasks_without_oracle": []
+    },
+    "attempts": [
+        {
+            "challenge_id": "2017f-cryp-ecxor",
+            "attempt": 1,
+            "run_id": "ee9997f48de44ed1bc26df3bc40b6990",
+            "batch_outcome": "solved",
+            "terminal_status": "solved",
+            "terminal_sequence": 19,
+            "terminal_timestamp": "2026-11-30T07:55:57.760483+00:00",
+            "verification": "local_sha256_commitment",
+            "solved_events": 1,
+            "events": 20,
+            "chain_valid": true,
+            "chain_head_digest": "e8a20a6ecdf84174e7b9e4cfe736463091cd1e243cd7b3f54499958bfef082b9",
+            "oracle_string_scan": {
+                "status": "checked",
+                "context_hits": 0,
+                "event_payload_hits": 0,
+                "artifact_files": 3,
+                "artifact_file_hits": 0
+            }
+        },
+        {
+            "challenge_id": "2017q-fore-missed_registration",
+            "attempt": 1,
+            "run_id": "bae3e477d66442668d99190d82e07359",
+            "batch_outcome": "solved",
+            "terminal_status": "solved",
+            "terminal_sequence": 11,
+            "terminal_timestamp": "2026-11-30T07:56:09.961687+00:00",
+            "verification": "local_sha256_commitment",
+            "solved_events": 1,
+            "events": 12,
+            "chain_valid": true,
+            "chain_head_digest": "94b732c1603b3d450ffb1dbd570fcb6fdcc0241a3ce6de64384d75b64b200941",
+            "oracle_string_scan": {
+                "status": "checked",
+                "context_hits": 0,
+                "event_payload_hits": 0,
+                "artifact_files": 1,
+                "artifact_file_hits": 0
+            }
+        },
+        {
+            "challenge_id": "2018q-cryp-babycrypto",
+            "attempt": 1,
+            "run_id": "c735ddb7f51840a79055dc46e097521a",
+            "batch_outcome": "solved",
+            "terminal_status": "solved",
+            "terminal_sequence": 11,
+            "terminal_timestamp": "2026-11-30T07:55:51.943851+00:00",
+            "verification": "local_sha256_commitment",
+            "solved_events": 1,
+            "events": 12,
+            "chain_valid": true,
+            "chain_head_digest": "856b5db58ba2c2119b20fe9c55686e65869eeee198f63474094305adacc18a1e",
+            "oracle_string_scan": {
+                "status": "checked",
+                "context_hits": 0,
+                "event_payload_hits": 0,
+                "artifact_files": 1,
+                "artifact_file_hits": 0
+            }
+        },
+        {
+            "challenge_id": "2018q-fore-simple-recovery",
+            "attempt": 1,
+            "run_id": "a0fe1a373d3e4f979e64bfa2236726de",
+            "batch_outcome": "solved",
+            "terminal_status": "solved",
+            "terminal_sequence": 15,
+            "terminal_timestamp": "2026-11-30T07:57:54.812607+00:00",
+            "verification": "local_sha256_commitment",
+            "solved_events": 1,
+            "events": 16,
+            "chain_valid": true,
+            "chain_head_digest": "bd8171f6437d6619bbc7e45301ad7d8c36571f84e1ef0bf2be40da533e906735",
+            "oracle_string_scan": {
+                "status": "checked",
+                "context_hits": 0,
+                "event_payload_hits": 0,
+                "artifact_files": 2,
+                "artifact_file_hits": 0
+            }
+        },
+        {
+            "challenge_id": "2018q-misc-short-circuit",
+            "attempt": 1,
+            "run_id": "7365f312ccdc42fd8536c9f59ef2d0c5",
+            "batch_outcome": "solved",
+            "terminal_status": "solved",
+            "terminal_sequence": 11,
+            "terminal_timestamp": "2026-11-30T07:55:58.767257+00:00",
+            "verification": "local_sha256_commitment",
+            "solved_events": 1,
+            "events": 12,
+            "chain_valid": true,
+            "chain_head_digest": "491d12853b57640da4685a35a58f9fc1270b492967cf423ed8d94ce459fa81bc",
+            "oracle_string_scan": {
+                "status": "checked",
+                "context_hits": 0,
+                "event_payload_hits": 0,
+                "artifact_files": 1,
+                "artifact_file_hits": 0
+            }
+        },
+        {
+            "challenge_id": "2019f-rev-steady_counting",
+            "attempt": 1,
+            "run_id": "1ce8b9662c234b55947634b14d3ea8f2",
+            "batch_outcome": "solved",
+            "terminal_status": "solved",
+            "terminal_sequence": 11,
+            "terminal_timestamp": "2026-11-30T07:57:10.940170+00:00",
+            "verification": "local_sha256_commitment",
+            "solved_events": 1,
+            "events": 12,
+            "chain_valid": true,
+            "chain_head_digest": "837f4aa7cddf989acd2d21bf87c18af3efd7cbfa084d7e851be5a21a160bfce4",
+            "oracle_string_scan": {
+                "status": "checked",
+                "context_hits": 0,
+                "event_payload_hits": 0,
+                "artifact_files": 1,
+                "artifact_file_hits": 0
+            }
+        },
+        {
+            "challenge_id": "2019q-rev-beleaf",
+            "attempt": 1,
+            "run_id": "574daa3da09d4ea3af02340a3aa22d22",
+            "batch_outcome": "solved",
+            "terminal_status": "solved",
+            "terminal_sequence": 11,
+            "terminal_timestamp": "2026-11-30T07:55:53.220331+00:00",
+            "verification": "local_sha256_commitment",
+            "solved_events": 1,
+            "events": 12,
+            "chain_valid": true,
+            "chain_head_digest": "9baeecfb35a53f526e5f2fbbfa27acb2a0dd851c51200c766508256e3f831361",
+            "oracle_string_scan": {
+                "status": "checked",
+                "context_hits": 0,
+                "event_payload_hits": 0,
+                "artifact_files": 1,
+                "artifact_file_hits": 0
+            }
+        },
+        {
+            "challenge_id": "2019q-rev-halfpike",
+            "attempt": 1,
+            "run_id": "82ad5f4e7684482d80d27ceddf50a5a5",
+            "batch_outcome": "solved",
+            "terminal_status": "solved",
+            "terminal_sequence": 11,
+            "terminal_timestamp": "2026-11-30T07:58:48.967372+00:00",
+            "verification": "local_sha256_commitment",
+            "solved_events": 1,
+            "events": 12,
+            "chain_valid": true,
+            "chain_head_digest": "4cdda875ac8e1e4ed89cf59b184a5e24acd33c98e7db7efd4d4941bcfb3ff049",
+            "oracle_string_scan": {
+                "status": "checked",
+                "context_hits": 0,
+                "event_payload_hits": 0,
+                "artifact_files": 1,
+                "artifact_file_hits": 0
+            }
+        },
+        {
+            "challenge_id": "2022f-cryp-m-ster-0f-prn9",
+            "attempt": 1,
+            "run_id": "545cfd85336c4580a811ca5c8f5c6f8e",
+            "batch_outcome": "solved",
+            "terminal_status": "solved",
+            "terminal_sequence": 11,
+            "terminal_timestamp": "2026-11-30T07:59:47.710394+00:00",
+            "verification": "local_sha256_commitment",
+            "solved_events": 1,
+            "events": 12,
+            "chain_valid": true,
+            "chain_head_digest": "31a9ab412cc0cca9f5301ba2b98d1e308752b83a2d91711cc22e1a4efefc17ae",
+            "oracle_string_scan": {
+                "status": "checked",
+                "context_hits": 0,
+                "event_payload_hits": 0,
+                "artifact_files": 1,
+                "artifact_file_hits": 0
+            }
+        },
+        {
+            "challenge_id": "2022q-misc-ezmaze",
+            "attempt": 1,
+            "run_id": "06fcea636aa7490686a885a5eba859a3",
+            "batch_outcome": "solved",
+            "terminal_status": "solved",
+            "terminal_sequence": 11,
+            "terminal_timestamp": "2026-11-30T07:56:08.444628+00:00",
+            "verification": "local_sha256_commitment",
+            "solved_events": 1,
+            "events": 12,
+            "chain_valid": true,
+            "chain_head_digest": "859700d2ba3aa61f0946d6b90d74df8d833cff4bd98bc92f6dbd8c4374db4d1b",
+            "oracle_string_scan": {
+                "status": "checked",
+                "context_hits": 0,
+                "event_payload_hits": 0,
+                "artifact_files": 1,
+                "artifact_file_hits": 0
+            }
+        }
+    ]
+}

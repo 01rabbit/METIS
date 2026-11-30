@@ -156,6 +156,9 @@ def test_outcomes_come_from_the_verifier_and_budgets_are_enforced(bench):
     report = runner.report(batch)
     assert report["provenance"]["upstream_commits"] == [COMMIT]
     assert report["sample"] == {"tasks": 3, "excluded": 0, "decided": 3, "solved": 1}
+    used = {item["challenge_id"]: item["actions_used"] for item in report["attempts"]}
+    assert used == {a["challenge_id"]: 2, b["challenge_id"]: 2, c["challenge_id"]: 0}
+    assert "| metis codex submit" in a["brief"]
     assert report["spec"]["oracle_store"] == "outside checkout (checked)"
     _no_answers(bench, json.dumps(report), json.dumps(first), json.dumps(second))
 
@@ -343,9 +346,10 @@ def test_crash_after_run_creation_recovers_the_reserved_run(bench, monkeypatch):
     task = resumed.status(batch)["tasks"][0]
     assert task["state"] == "queued" and "dispatch interrupted" in task["reason"]
     assert CodexSession(bench["database"]).context(orphan)["status"] == "cancelled"  # no live orphan
-    assert resumed.report(batch)["attempts"][0] | {"seconds": None} == {
-        "challenge_id": bench["ids"]["a"], "attempt": 1, "run_id": orphan, "seconds": None,
-        "outcome": "environment", "reason": "dispatch interrupted"}
+    attempt = resumed.report(batch)["attempts"][0]
+    assert {k: attempt[k] for k in ("challenge_id", "attempt", "run_id", "outcome", "reason", "actions_used")} == {
+        "challenge_id": bench["ids"]["a"], "attempt": 1, "run_id": orphan, "outcome": "environment",
+        "reason": "dispatch interrupted", "actions_used": 0}
     assert resumed.next(batch)["assignments"][0]["attempt"] == 2
 
 
@@ -461,3 +465,59 @@ def test_the_finish_intent_survives_a_crash_right_after_the_stop(bench, monkeypa
     with pytest.raises(Crash):
         resumed.finish(batch2, item2["challenge_id"], item2["run_id"], "unsolved", "no idea")
     assert _runner(bench).status(batch2)["counts"] == {"unsolved": 1}
+
+
+def test_action_span_is_first_action_to_last_event():
+    from metis.benchmark_batch import action_span
+
+    rows = [('{"status": "planning"}', "2026-11-30T08:00:00+00:00"),
+            ('{"status": "executing"}', "2026-11-30T08:00:10+00:00"),
+            ('{"status": "observing"}', "2026-11-30T08:00:11+00:00"),
+            ('{"status": "executing"}', "2026-11-30T08:01:40+00:00"),
+            ('{"status": "cancelled"}', "2026-11-30T08:05:10.5+00:00")]
+    # 08:00:10 -> 08:05:10.5 includes the gap between actions and the wait before the cancel.
+    assert action_span(rows) == {"actions_used": 2, "span_seconds": 300.5}
+    assert action_span(rows[:1]) == {"actions_used": 0, "span_seconds": None}
+
+
+def test_evidence_reports_verifier_events_and_a_post_hoc_oracle_string_scan(bench):
+    runner = _runner(bench)
+    batch = _create(runner, bench, ["a", "b"])["batch_id"]
+    a, b = runner.next(batch)["assignments"]
+    runner.session.submit(a["run_id"], "flag{alpha}")
+    runner.finish(batch, b["challenge_id"], b["run_id"], "unsolved", "stuck")
+    evidence = runner.evidence(batch, oracle_store=bench["store"])
+    rows = {row["challenge_id"]: row for row in evidence["attempts"]}
+    solved, unsolved = rows[a["challenge_id"]], rows[b["challenge_id"]]
+    assert solved["terminal_status"] == "solved" and solved["verification"] == "local_sha256_commitment"
+    assert solved["solved_events"] == 1 and solved["chain_valid"] and len(solved["chain_head_digest"]) == 64
+    assert unsolved["terminal_status"] == "cancelled" and unsolved["solved_events"] == 0
+    assert evidence["oracle_string_scan_coverage"] == {"attempts": 2, "checked": 2, "oracle_missing": 0,
+                                                        "no_run": 0, "not_requested": 0, "tasks_without_oracle": []}
+    for row in rows.values():
+        scan = row["oracle_string_scan"]
+        assert scan["status"] == "checked" and scan["context_hits"] == 0 and scan["artifact_file_hits"] == 0
+        assert scan["event_payload_hits"] == 0 and scan["artifact_files"] >= 1
+    _no_answers(bench, json.dumps(evidence))
+    # Positive control: an artifact that carries the answer is detected.
+    runner.session.store_artifact(a["run_id"], b"leak flag{alpha}")
+    exposed = runner.evidence(batch, oracle_store=bench["store"])
+    assert {r["challenge_id"]: r for r in exposed["attempts"]}[a["challenge_id"]]["oracle_string_scan"][
+        "artifact_file_hits"] == 1
+    assert runner.evidence(batch)["oracle_string_scan_coverage"]["not_requested"] == 2
+
+
+def test_evidence_reports_a_missing_oracle_instead_of_claiming_coverage(bench, tmp_path):
+    runner = _runner(bench)
+    batch = _create(runner, bench, ["a", "b"])["batch_id"]
+    runner.next(batch)
+    vault = json.loads(bench["store"].read_text())
+    partial = tmp_path / "elsewhere" / "partial.json"
+    partial.parent.mkdir()
+    partial.write_text(json.dumps({key: value for key, value in vault.items() if key.endswith(bench["ids"]["a"])}))
+    evidence = runner.evidence(batch, oracle_store=partial)
+    coverage = evidence["oracle_string_scan_coverage"]
+    assert coverage["checked"] == 1 and coverage["oracle_missing"] == 1
+    assert coverage["tasks_without_oracle"] == [bench["ids"]["b"]]
+    status = {row["challenge_id"]: row["oracle_string_scan"]["status"] for row in evidence["attempts"]}
+    assert status == {bench["ids"]["a"]: "checked", bench["ids"]["b"]: "oracle_missing"}

@@ -434,7 +434,12 @@ def build_parser() -> argparse.ArgumentParser:
     batch_status.add_argument("batch_id")
     batch_report = batch_commands.add_parser("report", help="answer-free outcome and provenance report")
     batch_report.add_argument("batch_id")
-    for batch_parser in (batch_create, batch_next, batch_finish, batch_cancel, batch_status, batch_report):
+    batch_evidence = batch_commands.add_parser(
+        "evidence", help="answer-free verifier-event summary and post-hoc oracle string scan (counts) per attempt")
+    batch_evidence.add_argument("batch_id")
+    batch_evidence.add_argument("--oracle-store", type=Path, help="scan run surfaces for the oracle value (counts only)")
+    for batch_parser in (batch_create, batch_next, batch_finish, batch_cancel, batch_status, batch_report,
+                         batch_evidence):
         batch_parser.add_argument("--database", type=Path, default=Path(".metis-state/metis.sqlite"))
     bench_stop = bench_commands.add_parser("stop", help="operator only: remove a run's service containers")
     bench_stop.add_argument("run_id")
@@ -1216,6 +1221,8 @@ def main() -> int:
                 output = batches.cancel(args.batch_id)
             elif args.batch_command == "status":
                 output = batches.status(args.batch_id)
+            elif args.batch_command == "evidence":
+                output = batches.evidence(args.batch_id, oracle_store=args.oracle_store)
             else:
                 output = batches.report(args.batch_id)
         except (OSError, ValueError, TypeError, KeyError, RuntimeError, TimeoutError, sqlite3.Error) as exc:

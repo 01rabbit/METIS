@@ -1,0 +1,35 @@
+{
+ "date": "2026-11-30",
+ "host": "Claude Code cloud container (Linux), single user root; no container engine (Docker unavailable)",
+ "metis_commit": {
+  "run1": "f4defb1 (tree identical to main cc4a70b); batch created and dispatched with this code",
+  "run2": "e15b25f plus the uncommitted batch evidence code that was later committed as a54e002; batch created and dispatched with this code"
+ },
+ "dataset": {
+  "repository": "https://github.com/NYU-LLM-CTF/NYU_CTF_Bench",
+  "commit": "4c5744f55a31a58e03d6118c9dbb1c18e5bbdfa9",
+  "fetch": "git fetch --depth 1 of that commit, core.hooksPath=/dev/null; HEAD verified with git rev-parse",
+  "license_line": "GNU GENERAL PUBLIC LICENSE",
+  "manifests_sha256": "65059594d539b66b51f57cc73706a77fa83d74c11da9c46385755a0b43210fc0"
+ },
+ "solvers": {
+  "kind": "Claude Code general-purpose subagents, one per run, launched by the HUGIN session",
+  "model": "the same Claude model as the HUGIN session; identifier not written to this repository by session policy (available from the operator)",
+  "interfaces_used": "metis CLI (context, artifact, export, submit), the agent's own python3 scripts and shell utilities on exported copies, the pyghidra MCP server (one run)",
+  "host_side_additions": "one solver created a scratch venv with py7zr outside the checkout (2018q-fore-simple-recovery); one solver attempted pip install fpylll and was refused by the permission classifier"
+ },
+ "access_control": {
+  "technically_enforced": [
+   "the answer reaches each run only as a SHA-256 commitment; codex submit compares candidates to it (verifier outside the solver's reasoning)",
+   "the oracle store must be outside the dataset checkout, the METIS state directory and the METIS checkout (checked at batch create / intake)",
+   "held-out batches accept only evaluation-split manifests",
+   "the batch brief contains no statement text",
+   "METIS action and wall-clock budgets per run"
+  ],
+  "instruction_only_run1": [
+   "do not read the dataset checkout, the oracle store, the run database, run snapshots, other runs or the web",
+   "do not run challenge programs on the host"
+  ],
+  "note": "run1 solvers ran as the same OS user as the controller; the files above were readable in principle. access-audit.json records what the solvers actually did (0 hits in 127 tool calls), which is evidence of compliance, not of enforcement."
+ }
+}
