@@ -66,6 +66,34 @@ granted to the run (`remote grant` for nc tasks, `web grant` for web tasks). Sol
 Docker access. `metis benchmark stop RUN_ID` removes the containers and network and revokes the
 grant.
 
+## Held-out batch runner (P2, ADR 0008)
+
+`metis benchmark batch` (operator / HUGIN only) replaces hand-run subagent queues with a
+checkpointed ledger in the run database. It does not start solvers; HUGIN delegates each
+assignment and reports back only when a solver stops without a verified answer.
+
+1. `batch create ROOT --manifests FILE --id ID [...] | --ids-file F [--split heldout]
+   [--max-actions N] [--wall-seconds S] [--lease-seconds L] [--max-attempts K] [--concurrency C]`
+   fixes the task list and budgets and prints the spec digest. Tasks are excluded (with a reason)
+   when unknown, from the wrong split (held-out batches take only `evaluation` manifests;
+   practice and competition batches never take them), service tasks without `--allow-service`,
+   tasks whose files contain the answer, or tasks with no oracle entry. The oracle store must be
+   outside the dataset checkout, the METIS state directory and the METIS checkout.
+2. `batch next BATCH --manifests FILE` collects finished runs and leases queued tasks up to the
+   concurrency. Each assignment carries the run id, the enforced budget, the lease deadline and a
+   fixed brief (no statement text). Service tasks are started through `benchmark serve` logic.
+3. Outcomes come from the run state only: `solved` (commitment verified), `budget` (actions used),
+   `timeout` (run wall clock or lease deadline; the run is cancelled), `policy`, `environment`
+   (run error or interrupted dispatch; retried with a fresh run up to `--max-attempts`),
+   `cancelled`, `excluded`. `batch finish BATCH ID --outcome unsolved|environment --reason TEXT`
+   records a solver that stopped; it cancels the run first and can never set `solved`.
+4. `batch cancel BATCH` cancels leased runs and the queue. `batch status` and
+   `batch report BATCH [--manifests FILE]` print counts, per-task state, every attempt with its
+   duration and reason, the spec, manifest digest and upstream commits. No answer material.
+
+After a controller restart, `batch status` / `batch next` resume from the database: overdue
+leases are expired and interrupted dispatches are re-queued as environment attempts.
+
 ## Current limits
 
 This first slice validates only static metadata and uses no network, benchmark downloads, oracle access or model calls. It has **not** been tested locally during connector creation. It must not be described as a runnable NYU integration or evidence of METIS solve performance.
