@@ -90,10 +90,11 @@
   - checkout、oracle store、run database、ほかの run、Web を読まないこと。
   - solver は controller と同じ OS ユーザーで動いていたため、これらのファイルは原理的には読めました。
   - run1 については、技術的に読めなかったことは示せていません。示せているのは、監査で読んでいないことだけです。
-- **run2（隔離した状態での再実行）**
+- **run2（隔離した状態での再実行）は実施せず、cancel しました**
   - 別の 10 問（`run2/ids.txt`、種 20261201、run1 とは重複なし）で batch `da361bf4…` を作り、割り当てまで済ませました。solve 前の検査結果は `run2/evidence-before-solving.json` です。
-  - 計画では、solve の前に checkout と oracle store を環境から消し、読み取りが失敗することと、ファイルシステム全体に正解が残っていないことを確かめてから solver を起動します。
-  - この削除の操作は、セッションの権限判定で止まっています。オペレーターの判断待ちで、solver は起動していません。
+  - 計画は、solve の前に checkout と oracle store を環境から消すことでした。この削除の操作がセッションの権限判定で止まったため、オペレーターの判断で run2 は実施しないことにしました。
+  - batch を cancel し、10 run すべてが `cancelled`（手数 0）になりました。記録は `run2/batch-report-cancelled.json` です。
+  - 技術的な隔離とアクセス試験は、#239 で扱います。
 
 ## 注意点（結果の読み方）
 
