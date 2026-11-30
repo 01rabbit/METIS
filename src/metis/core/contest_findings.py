@@ -142,12 +142,18 @@ def present(text: str, flag_format: str | None = None) -> str:
     return redact(normalize(text), flag_format)
 
 
-def digest(kind: str, normalized: str) -> str:
-    """Duplicate key, computed from the text after the default redaction (no contest-specific
-    ``flag_format``). The database therefore never holds a hash of text that redaction would hide,
-    and the key does not change when ``flag_format`` is set later on either side (the stored text is
-    redacted with ``flag_format`` on top). Used the same way for local and imported findings."""
-    return hashlib.sha256(f"{kind}\0{redact(normalized)}".encode()).hexdigest()
+def local_identity(kind: str, stored: str) -> str:
+    """Identity of a finding recorded here: a hash of the stored text, which is already fully redacted
+    (default rules and the contest's ``flag_format``). It reveals nothing the stored row does not."""
+    return "local:" + hashlib.sha256(f"{kind}\0{stored}".encode()).hexdigest()
+
+
+def peer_identity(source: str, peer_id: int) -> str:
+    """Identity of an imported finding: the exporting database's random id and the peer's row id.
+    It does not depend on the text, so a peer changing its ``flag_format`` (which changes the exported
+    text) does not duplicate the finding, and a peer that recreates its database gets a new ``source``
+    so restarted row ids are not mistaken for old findings."""
+    return f"peer:{source}:{peer_id}"
 
 
 # -- settings ------------------------------------------------------------------------------------
@@ -201,19 +207,23 @@ def validate_share_settings(changes: dict[str, Any], current: dict[str, Any]) ->
     return out
 
 
-def read_share_settings(database: Path, contest_id: str) -> dict[str, Any]:
-    """operator / peers / share_dir / share_key / flag_format / ends for a contest (empty when absent)."""
+def read_share_settings(database: Path, contest_id: str, db: sqlite3.Connection | None = None) -> dict[str, Any]:
+    """operator / peers / share_dir / share_key / flag_format / ends for a contest (empty when absent).
+
+    Pass ``db`` to read inside a caller's transaction (for example under ``BEGIN IMMEDIATE``)."""
     settings: dict[str, Any] = {"operator": None, "peers": [], "share_dir": None, "share_key": None,
                                 "flag_format": None, "ends": None}
     try:
-        with sqlite3.connect(database) as db:
-            row = db.execute("SELECT ends FROM ctf_contests WHERE contest_id=?", (contest_id,)).fetchone()
-            if row:
-                settings["ends"] = row[0]
-            columns = {item[1] for item in db.execute("PRAGMA table_info(ctf_contest_meta)")}
-            wanted = [name for name in SHARE_COLUMNS if name in columns]
-            meta = db.execute(f"SELECT rules{''.join(',' + name for name in wanted)} FROM ctf_contest_meta "
-                              "WHERE contest_id=?", (contest_id,)).fetchone()
+        if db is None:
+            with sqlite3.connect(database) as own:
+                return read_share_settings(database, contest_id, own)
+        row = db.execute("SELECT ends FROM ctf_contests WHERE contest_id=?", (contest_id,)).fetchone()
+        if row:
+            settings["ends"] = row[0]
+        columns = {item[1] for item in db.execute("PRAGMA table_info(ctf_contest_meta)")}
+        wanted = [name for name in SHARE_COLUMNS if name in columns]
+        meta = db.execute(f"SELECT rules{''.join(',' + name for name in wanted)} FROM ctf_contest_meta "
+                          "WHERE contest_id=?", (contest_id,)).fetchone()
     except sqlite3.Error:
         return settings
     if meta is None:
@@ -231,6 +241,21 @@ def read_share_settings(database: Path, contest_id: str) -> dict[str, Any]:
         else:
             settings[name] = value
     return settings
+
+
+def share_key_conflict(database: Path, contest_id: str, share_key: str | None) -> str | None:
+    """Another contest in this database using the same share_key (possible only in databases written
+    before the unique index existed). Sharing is refused for both until an operator resolves it."""
+    if not share_key:
+        return None
+    try:
+        with sqlite3.connect(database) as db:
+            row = db.execute("SELECT contest_id FROM ctf_contest_meta WHERE share_key=? AND contest_id!=? LIMIT 1",
+                             (share_key, contest_id)).fetchone()
+    except sqlite3.Error:
+        return None
+    return None if row is None else (f"share_key {share_key!r} is also used by contest {row[0]}; sharing is off "
+                                     "for both until one is changed with `contest configure`")
 
 
 def sharing_enabled(settings: dict[str, Any]) -> bool:
@@ -334,11 +359,21 @@ class ContestFindings:
                 operator TEXT NOT NULL,
                 origin TEXT NOT NULL CHECK (origin IN ('local','external')),
                 peer_id INTEGER,
-                digest TEXT NOT NULL,
+                identity TEXT NOT NULL,
                 kind TEXT NOT NULL CHECK (kind IN ('structure','negative','decoy','environment')),
                 text TEXT NOT NULL,
                 created REAL NOT NULL,
-                UNIQUE (contest_id, challenge_id, origin, operator, digest))""")
+                UNIQUE (contest_id, challenge_id, origin, operator, identity))""")
+            columns = {row[1] for row in db.execute("PRAGMA table_info(contest_findings)")}
+            if "identity" not in columns:
+                # Written by a pre-release revision of PR #233 (digest-based identity). Not migrated: drop
+                # the contest_findings table (findings are per-contest working notes) and record again.
+                raise ValueError("contest_findings was created by a pre-release revision of this feature; "
+                                 "drop that table to use contest findings")
+            db.execute("CREATE TABLE IF NOT EXISTS contest_findings_source (id TEXT PRIMARY KEY)")
+            if db.execute("SELECT 1 FROM contest_findings_source").fetchone() is None:
+                db.execute("INSERT INTO contest_findings_source VALUES (?)", (uuid.uuid4().hex,))
+            self.source = str(db.execute("SELECT id FROM contest_findings_source").fetchone()[0])
 
     # links ------------------------------------------------------------------------------------
     def links(self, run_id: str) -> list[tuple[str, str]]:
@@ -423,20 +458,20 @@ class ContestFindings:
         normalized = normalize(text)
         if not MIN_TEXT <= len(normalized) <= MAX_TEXT:
             raise ValueError(f"finding text must be {MIN_TEXT}..{MAX_TEXT} characters")
-        settings = read_share_settings(self.database, target[0])
-        stored = redact(normalized, settings.get("flag_format"))
         db = sqlite3.connect(self.database, isolation_level=None)
         try:
-            # Read the operator and insert under one write lock, so a concurrent first `contest configure`
-            # (which renames 'local' rows in its own write transaction) cannot leave a stale 'local' row.
+            # Read the operator and the flag format and insert under one write lock, so a concurrent
+            # `contest configure` (which renames 'local' rows, or sets flag_format, in its own write
+            # transaction) cannot leave a stale author or a text redacted with an old flag format.
             db.execute("BEGIN IMMEDIATE")
             try:
-                row = db.execute("SELECT operator FROM ctf_contest_meta WHERE contest_id=?", (target[0],)).fetchone()
-                operator = (row[0] if row and row[0] else None) or RESERVED_OPERATOR
+                settings = read_share_settings(self.database, target[0], db)
+                operator = settings.get("operator") or RESERVED_OPERATOR
+                stored = redact(normalized, settings.get("flag_format"))
                 cursor = db.execute(
                     "INSERT OR IGNORE INTO contest_findings(contest_id,challenge_id,run_id,operator,origin,peer_id,"
-                    "digest,kind,text,created) VALUES (?,?,?,?,'local',NULL,?,?,?,?)",
-                    (target[0], target[1], run_id, operator, digest(kind, normalized), kind, stored, time.time()))
+                    "identity,kind,text,created) VALUES (?,?,?,?,'local',NULL,?,?,?,?)",
+                    (target[0], target[1], run_id, operator, local_identity(kind, stored), kind, stored, time.time()))
                 identity = cursor.lastrowid if cursor.rowcount else None
             except BaseException:
                 db.execute("ROLLBACK")
@@ -523,6 +558,10 @@ class ContestFindings:
             out["warnings"] = ["contest has no end time; runs linked to this board stay unlisted"]
         if not sharing_enabled(settings):
             return out
+        conflict = share_key_conflict(self.database, contest_id, settings.get("share_key"))
+        if conflict:
+            out.setdefault("warnings", []).append(conflict)
+            return out
         if imports:
             done = self._imported.setdefault(contest_id, set())
             pending = [peer for peer in settings.get("peers") or []
@@ -566,6 +605,9 @@ class ContestFindings:
         settings = read_share_settings(self.database, contest_id)
         if not sharing_enabled(settings):
             return "sharing is not configured (operator, share_dir and share_key are required)"
+        conflict = share_key_conflict(self.database, contest_id, settings.get("share_key"))
+        if conflict:
+            return conflict
         try:
             with _export_lock(self.database, contest_id):
                 findings = self._export_payload(contest_id, settings)
@@ -576,12 +618,14 @@ class ContestFindings:
                         existing = json.loads(_read_bounded(directory, name))
                         if (isinstance(existing, dict) and existing.get("findings") == findings
                                 and existing.get("operator") == settings["operator"]
-                                and existing.get("share_key") == settings["share_key"]):
+                                and existing.get("share_key") == settings["share_key"]
+                                and existing.get("source") == self.source):
                             return None  # exactly what a peer would accept: nothing to rewrite
                     except SHARE_ERRORS:
                         pass  # missing, unreadable, invalid or too deeply nested: rewrite it
                     payload = {"operator": settings["operator"], "share_key": settings["share_key"],
-                               "generated_at": time.time(), "claims": [], "findings": findings}
+                               "source": self.source, "generated_at": time.time(), "claims": [],
+                               "findings": findings}
                     temporary = f".tmp-{settings['operator']}-{uuid.uuid4().hex}"
                     descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600,
                                          dir_fd=directory)
@@ -601,6 +645,9 @@ class ContestFindings:
         settings = read_share_settings(self.database, contest_id)
         if not sharing_enabled(settings):
             return {"peers": {}, "skipped": 0, "errors": {"*": "sharing is not configured"}}
+        conflict = share_key_conflict(self.database, contest_id, settings.get("share_key"))
+        if conflict:
+            return {"peers": {}, "skipped": 0, "errors": {"*": conflict}}
         wanted = settings.get("peers") or [] if peers is None else peers
         result: dict[str, Any] = {"peers": {}, "skipped": 0, "errors": {}}
         for peer in wanted:
@@ -623,6 +670,9 @@ class ContestFindings:
         payload = json.loads(raw.decode("utf-8"))
         if not isinstance(payload, dict) or payload.get("operator") != peer:
             raise ValueError("peer file operator does not match its name")
+        source = payload.get("source")
+        if not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{32}", source):
+            raise ValueError("peer file has no valid source id (written by an older version)")
         if payload.get("share_key") != settings["share_key"]:
             raise ValueError("peer file share_key does not match")
         findings = payload.get("findings")
@@ -647,8 +697,8 @@ class ContestFindings:
                     continue
                 cursor = db.execute(
                     "INSERT OR IGNORE INTO contest_findings(contest_id,challenge_id,run_id,operator,origin,peer_id,"
-                    "digest,kind,text,created) VALUES (?,?,NULL,?,'external',?,?,?,?,?)",
-                    (contest_id, challenge, peer, peer_id, digest(kind, normalized), kind,  # peer text: redacted
+                    "identity,kind,text,created) VALUES (?,?,NULL,?,'external',?,?,?,?,?)",
+                    (contest_id, challenge, peer, peer_id, peer_identity(source, peer_id), kind,
                      redact(normalized, settings.get("flag_format")), now))
                 imported += cursor.rowcount
         return imported

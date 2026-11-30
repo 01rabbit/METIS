@@ -381,7 +381,7 @@ CREATE TABLE IF NOT EXISTS contest_findings (
   operator TEXT NOT NULL,               -- 作者（6.2）
   origin TEXT NOT NULL CHECK (origin IN ('local','external')),
   peer_id INTEGER,                      -- external の元の id
-  digest TEXT NOT NULL,                 -- sha256(kind, 正規化し既定の伏せ字をかけた文)（実装後の改訂、11 章）
+  identity TEXT NOT NULL,               -- 識別子（実装後の改訂、11 章）
   kind TEXT NOT NULL CHECK (kind IN ('structure','negative','decoy','environment')),
   text TEXT NOT NULL,                   -- 伏せ字の後、10〜300 文字
   created REAL NOT NULL,
@@ -830,12 +830,17 @@ R8 で停止条件（高・中が 0 件のレビューが 1 回）を満たし�
 
 | 項目 | 現行の仕様 | 変えた理由 |
 |---|---|---|
-| `digest` | ローカルの発見も取り込んだ発見も、正規化した文に**既定の伏せ字**（`flag_format` なし）をかけた文から作る。保存する本文は、さらに `flag_format` の伏せ字をかけたもの | 伏せ字をかける前の文のハッシュを DB に残さないため（オーナーのレビュー P2-7、Codex の H-02）。既定の伏せ字の後から作るので、どちらの側で後から `flag_format` を設定しても `digest` は変わらない |
+| 識別子（`identity`。旧 `digest`） | 自分の発見: `local:` と、保存した本文（既定の伏せ字と `flag_format` の伏せ字をかけた後）の SHA-256。取り込んだ発見: `peer:<相手の DB の乱数 ID>:<相手の行 ID>`（共有ファイルの `source` と `id`）で、本文に依らない | DB に、保存した本文にない情報のハッシュを残さないため（P2-7、Codex の H-02・H-08）。相手が後から `flag_format` を設定して本文が変わっても、同じ発見を重複させないため（M-04）。相手が DB を作り直すと `source` が変わるので、振り直された行 ID を古い発見と取り違えない |
 | 16 進 | 128 ビット（32 桁）までは残し、それより長い並びは伏せる | 長い 16 進は秘密鍵やトークンである可能性が高いため（P2-7） |
 | 検索に入る発見 | 自分の `structure` の発見を最大 3 件、空きがあれば相手の発見を 1 件。取得の時点で枠を分ける | 相手の発見が多い・新しい場合に、自分の発見が押し出されないため（P2-4、Codex の H-01） |
-| `contest configure` | すべての項目を先に検証し、`BEGIN IMMEDIATE` の書き込みロックの下で `operator` を読み直してから、1 つのトランザクションで書く。`share_key` には DB の一意索引も付ける | 部分更新と、同時実行での `operator` の変更・`share_key` の重複を防ぐため（P2-3、Codex の H-03） |
+| `contest configure` | 入力だけで決まる検査を先に行い、`BEGIN IMMEDIATE` の書き込みロックの下で、同じ接続から今の設定を読み、合わせて検証し（`operator` と `peers` の組み合わせを含む）、1 つのトランザクションで書く。`share_key` には DB の一意索引も付ける | 部分更新、同時実行での無関係な設定の上書き、`operator` の変更、`peers` に自分の名前が入ること、`share_key` の重複を防ぐため（P2-3、Codex の H-03・H-06・H-07） |
 | `finding add` | `operator` の読み取りと挿入を 1 つの書き込みトランザクションで行う | 最初の `operator` の設定と同時に記録したときに、`local` の行が残らないため（Codex の H-04） |
-| split の自動変更 | run のロックを取った後で、紐づきと終了時刻と split を確かめ直す | ロックを待つ間に大会が終わった場合に、誤って `competition` にしないため（Codex の H-05） |
+| split の自動変更 | run のロックを取った後、紐づき・終了時刻・今の split を条件にした 1 つの UPDATE 文で変える | ロック待ちの間に大会が終わった場合や、確認と更新の間に別の設定が入った場合に、誤って `competition` にしないため（Codex の H-05・H-09） |
 | 書き出し | 今ある共有ファイルの `operator`・`share_key`・`findings` がすべて一致するときだけ書き直しを省く。読めない・壊れているときは書き直す | 壊れた自分のファイルを修復できるようにするため（Codex の M-01・M-02） |
 | `peers` | `local` を拒否する | 設定が通っても取り込みが必ず失敗する状態を防ぐため（Codex の M-03） |
 | 明示した問題への記録 | `--contest/--challenge` は run の紐づき先に限る。紐づいていない run は HUGIN 専用の `--unlinked` が要る | 無関係な問題への記録を防ぐため（P2-6） |
+| `finding add` の伏せ字 | `flag_format` も、書き込みロックの下で同じ接続から読む | 同時に `flag_format` を設定したときに、古い設定で伏せた本文を保存しないため（Codex の再レビューの追加の仮説） |
+| 重複する `share_key` | 一意索引ができる前の DB で 2 つの大会が同じ `share_key` を使っている場合、両方の共有を止め、`warnings`・`findings_export_error`・取り込みのエラーで知らせる。`share_key` を勝手には変えない | 2 つの大会が同じ共有ファイルを読み書きしないため（Codex の M-06） |
+| 開発中の DB | PR #233 の途中の版（`digest` の列を持つ `contest_findings`）で作った DB はサポートしない。その表があると、`finding` の各コマンドとブリーフが、表を消すよう求めるエラーを出す（ブリーフ自体は止まらない） | 発見は大会ごとの作業メモで、移行の価値より誤った重複排除の危険が大きいため（Codex の M-05） |
+
+残る限界: 自分の発見は保存した本文から識別するので、`flag_format` を設定する前と後で同じ文を記録し直すと、2 件になる。

@@ -439,8 +439,9 @@ def test_method_notes_appear_only_where_a_stuck_solver_looks(tmp_path, library, 
 def _peer_file(share, peer, findings, key="mod-u25-2026"):
     folder = share / key
     folder.mkdir(exist_ok=True)
-    (folder / f"{peer}.json").write_text(json.dumps({"operator": peer, "share_key": key, "generated_at": 0,
-                                                     "claims": [], "findings": findings}), encoding="utf-8")
+    (folder / f"{peer}.json").write_text(json.dumps({"operator": peer, "share_key": key, "source": "ab" * 16,
+                                                     "generated_at": 0, "claims": [], "findings": findings}),
+                                         encoding="utf-8")
 
 
 def test_malformed_peer_files_are_contained_to_that_peer(tmp_path, library):
@@ -539,17 +540,16 @@ def test_unlinked_runs_need_an_explicit_operator_action(tmp_path, library):
                      unlinked=True)["finding_id"]
 
 
-def test_digest_is_taken_from_redacted_text(tmp_path, library):
+def test_local_identity_is_taken_from_the_stored_redacted_text(tmp_path, library):
     import hashlib
 
     database, _, run_id = operator(tmp_path, "UserA", tmp_path, configure=False)
     secret_text = "途中で見えた値は " + FLAG_SHAPED + " だったが囮だった。"
     ContestFindings(database).add(run_id, "decoy", secret_text)
     with sqlite3.connect(database) as db:
-        stored, stored_digest = db.execute("SELECT text, digest FROM contest_findings").fetchone()
+        stored, identity = db.execute("SELECT text, identity FROM contest_findings").fetchone()
     assert FLAG_SHAPED not in stored
-    assert stored_digest == hashlib.sha256(f"decoy\0{stored}".encode()).hexdigest()
-    assert stored_digest != hashlib.sha256(f"decoy\0{normalize(secret_text)}".encode()).hexdigest()
+    assert identity == "local:" + hashlib.sha256(f"decoy\0{stored}".encode()).hexdigest()
 
 
 def test_no_memory_arm_gets_no_findings(tmp_path, library):
@@ -577,9 +577,7 @@ def test_peer_flood_cannot_evict_local_structure(tmp_path, library):  # H-01
     assert terms[0] == STRUCTURE and len(terms) == 2
 
 
-def test_imported_digest_uses_redacted_text(tmp_path, library):  # H-02
-    import hashlib
-
+def test_imported_identity_holds_no_text(tmp_path, library):  # H-02
     share = tmp_path / "share"
     share.mkdir()
     database, contest_id, _ = operator(tmp_path, "UserB", share, peers=["UserA"])
@@ -587,10 +585,9 @@ def test_imported_digest_uses_redacted_text(tmp_path, library):  # H-02
     _peer_file(share, "UserA", [{"id": 1, "challenge_id": "25", "kind": "decoy", "text": raw}])
     assert ContestFindings(database).import_peers(contest_id)["peers"]["UserA"] == 1
     with sqlite3.connect(database) as db:
-        stored, stored_digest = db.execute("SELECT text, digest FROM contest_findings").fetchone()
+        stored, identity = db.execute("SELECT text, identity FROM contest_findings").fetchone()
     assert "synthetic-test-secret" not in stored
-    assert stored_digest != hashlib.sha256(f"decoy\0{raw}".encode()).hexdigest()
-    assert stored_digest == hashlib.sha256(f"decoy\0{redact(raw)}".encode()).hexdigest()
+    assert identity == "peer:" + "ab" * 16 + ":1"
 
 
 def test_configure_revalidates_under_the_write_lock(tmp_path, library, monkeypatch):  # H-03
@@ -601,8 +598,9 @@ def test_configure_revalidates_under_the_write_lock(tmp_path, library, monkeypat
     board.configure(contest_id, {"operator": "UserA"})
     real = findings_module.read_share_settings
 
-    def stale(db_path, contest):  # what a concurrent process read before UserA was committed
-        return {**real(db_path, contest), "operator": None}
+    def stale(db_path, contest, db=None):  # a read made outside the write lock is stale
+        settings = real(db_path, contest, db)
+        return settings if db is not None else {**settings, "operator": None}
 
     monkeypatch.setattr(findings_module, "read_share_settings", stale)
     with pytest.raises(ValueError, match="cannot change"):
@@ -622,41 +620,163 @@ def test_add_reads_the_operator_inside_its_write_transaction(tmp_path, library, 
     ContestBoard(database).configure(contest_id, {"operator": "UserA"})
     real = findings_module.read_share_settings
     monkeypatch.setattr(findings_module, "read_share_settings",
-                        lambda db_path, contest: {**real(db_path, contest), "operator": None})
+                        lambda db_path, contest, db=None: real(db_path, contest, db) if db is not None
+                        else {**real(db_path, contest), "operator": None})
     ContestFindings(database).add(run_id, "structure", STRUCTURE)
     with sqlite3.connect(database) as db:
         assert db.execute("SELECT operator FROM contest_findings").fetchone()[0] == "UserA"
 
 
-def test_split_is_rechecked_after_waiting_for_the_run_lock(tmp_path, library):  # H-05
+def test_split_is_rechecked_after_waiting_for_the_run_lock(tmp_path, library, monkeypatch):  # H-05 / M-07
+    import contextlib
+
+    import metis.core.run_lock as locks
     from metis.core.ctf_contest import ensure_competition_split
-    from metis.core.run_lock import run_lock
 
     database, contest_id, run_id = operator(tmp_path, "UserA", tmp_path, configure=False)
     with sqlite3.connect(database) as db:  # back to unlisted, still linked to the live board
         db.execute("UPDATE codex_sessions SET evaluation_split='unlisted' WHERE run_id=?", (run_id,))
-    holding, release = threading.Event(), threading.Event()
-    outcome: list = []
+    real_lock = locks.run_lock
 
-    def hold() -> None:
-        with run_lock(database, run_id):
-            holding.set()
-            release.wait(10)
+    @contextlib.contextmanager
+    def contest_ends_while_waiting(db_path, rid, **kwargs):
+        # Deterministic stand-in for "another worker held the lock until the contest ended": the cheap
+        # check has already passed when the lock is requested, and the contest ends before it is granted.
+        with sqlite3.connect(db_path) as db:
+            db.execute("UPDATE ctf_contests SET ends=? WHERE contest_id=?", (time.time() - 1, contest_id))
+        with real_lock(db_path, rid, **kwargs):
+            yield
 
-    holder = threading.Thread(target=hold)
-    holder.start()
-    holding.wait(5)
-    waiter = threading.Thread(target=lambda: outcome.append(ensure_competition_split(database, run_id,
-                                                                                     lock_timeout=8)))
-    waiter.start()
-    time.sleep(0.3)  # the waiter has passed its cheap check and is blocked on the run lock
-    with sqlite3.connect(database) as db:  # the contest ends meanwhile
-        db.execute("UPDATE ctf_contests SET ends=? WHERE contest_id=?", (time.time() - 1, contest_id))
-    release.set()
-    holder.join()
-    waiter.join()
-    assert outcome == [None]
+    monkeypatch.setattr(locks, "run_lock", contest_ends_while_waiting)
+    assert ensure_competition_split(database, run_id) is None
     assert CodexSession(database).context(run_id)["evaluation_split"] == "unlisted"
+
+
+def test_split_update_is_one_conditional_statement(tmp_path, library, monkeypatch):  # H-09
+    import contextlib
+
+    import metis.core.run_lock as locks
+    from metis.core.ctf_contest import ensure_competition_split
+
+    database, contest_id, run_id = operator(tmp_path, "UserA", tmp_path, configure=False)
+    real_lock = locks.run_lock
+    for change, expected in (("UPDATE ctf_contests SET ends=NULL WHERE contest_id=?", "unlisted"),
+                             ("UPDATE ctf_contest_challenges SET run_id=NULL WHERE contest_id=?", "unlisted"),
+                             ("UPDATE ctf_contests SET name=name WHERE contest_id=?", "competition")):
+        with sqlite3.connect(database) as db:
+            db.execute("UPDATE codex_sessions SET evaluation_split='unlisted' WHERE run_id=?", (run_id,))
+            db.execute("UPDATE ctf_contests SET ends=? WHERE contest_id=?", (time.time() + 3600, contest_id))
+            db.execute("UPDATE ctf_contest_challenges SET run_id=? WHERE contest_id=? AND challenge_id='25'",
+                       (run_id, contest_id))
+
+        @contextlib.contextmanager
+        def change_after_lock(db_path, rid, sql=change, **kwargs):
+            with real_lock(db_path, rid, **kwargs):  # a concurrent configure commits inside the lock window
+                with sqlite3.connect(db_path) as db:
+                    db.execute(sql, (contest_id,))
+                yield
+
+        monkeypatch.setattr(locks, "run_lock", change_after_lock)
+        assert ensure_competition_split(database, run_id) is None
+        assert CodexSession(database).context(run_id)["evaluation_split"] == expected, change
+        monkeypatch.setattr(locks, "run_lock", real_lock)
+    # The decision is taken by the UPDATE itself, not by an earlier Python check: even if every check in
+    # Python says "live", an ended contest does not relabel the run.
+    import metis.core.ctf_contest as contest_module
+
+    with sqlite3.connect(database) as db:
+        db.execute("UPDATE codex_sessions SET evaluation_split='unlisted' WHERE run_id=?", (run_id,))
+        db.execute("UPDATE ctf_contests SET ends=? WHERE contest_id=?", (time.time() - 1, contest_id))
+    monkeypatch.setattr(contest_module, "contest_is_live", lambda contest, now=None: True)
+    assert ensure_competition_split(database, run_id) is None
+    assert CodexSession(database).context(run_id)["evaluation_split"] == "unlisted"
+
+
+def test_configure_preserves_a_concurrent_catalog_change(tmp_path, library, monkeypatch):  # H-06
+    database, contest_id, _ = operator(tmp_path, "UserA", tmp_path, configure=False)
+    board = ContestBoard(database)
+    board.configure(contest_id, {"catalog": "agent"})
+    stale = board.meta(contest_id)
+    board.configure(contest_id, {"catalog": "ctfd"})  # committed by "another process"
+    real_meta = board.meta
+    monkeypatch.setattr(board, "meta", lambda cid: stale)  # every read outside the lock is stale
+    board.configure(contest_id, {"operator": "UserA"})
+    assert real_meta(contest_id)["catalog"] == "ctfd"
+    assert real_meta(contest_id)["sharing"]["operator"] == "UserA"
+
+
+def test_configure_rechecks_the_peer_conflict_under_the_lock(tmp_path, library, monkeypatch):  # H-07
+    import metis.core.contest_findings as findings_module
+
+    database, contest_id, _ = operator(tmp_path, "UserA", tmp_path, configure=False)
+    board = ContestBoard(database)
+    board.configure(contest_id, {"operator": "UserA"})
+    real = findings_module.read_share_settings
+
+    def stale(db_path, contest, db=None):
+        settings = real(db_path, contest, db)
+        return settings if db is not None else {**settings, "operator": None}
+
+    monkeypatch.setattr(findings_module, "read_share_settings", stale)
+    with pytest.raises(ValueError, match="own name"):
+        board.configure(contest_id, {"peers": ["UserA"]})
+
+
+def test_contest_specific_secret_never_reaches_the_identity(tmp_path, library):  # H-08
+    import hashlib
+
+    database, contest_id, run_id = operator(tmp_path, "UserA", tmp_path, configure=False)
+    ContestBoard(database).configure(contest_id, {"rules": {"flag_format": "MOD{"}})
+    raw = "Observed decoy MOD" + "{" + "123456"
+    ContestFindings(database).add(run_id, "decoy", raw)
+    with sqlite3.connect(database) as db:
+        stored, identity = db.execute("SELECT text, identity FROM contest_findings").fetchone()
+    assert "123456" not in stored
+    assert identity == "local:" + hashlib.sha256(f"decoy\0{stored}".encode()).hexdigest()
+    for candidate in (raw, redact(raw)):  # neither the raw text nor the default-only redaction
+        assert hashlib.sha256(f"decoy\0{candidate}".encode()).hexdigest() not in identity
+
+
+def test_sender_flag_format_change_keeps_identity(tmp_path, library):  # M-04
+    share = tmp_path / "share"
+    share.mkdir()
+    a_db, a_id, a_run = operator(tmp_path, "UserA", share, peers=["UserB"])
+    b_db, b_id, _ = operator(tmp_path, "UserB", share, peers=["UserA"])
+    sender = ContestFindings(a_db)
+    sender.add(a_run, "decoy", "Observed decoy MOD" + "{" + "123456")
+    assert ContestFindings(b_db).import_peers(b_id)["peers"]["UserA"] == 1
+    ContestBoard(a_db).configure(a_id, {"rules": {"flag_format": "MOD{"}})
+    assert ContestFindings(a_db).export(a_id) is None
+    assert ContestFindings(b_db).import_peers(b_id)["peers"]["UserA"] == 0
+    with sqlite3.connect(b_db) as db:
+        assert db.execute("SELECT COUNT(*) FROM contest_findings WHERE origin='external'").fetchone()[0] == 1
+
+
+def test_pre_release_findings_table_is_refused_with_a_clear_error(tmp_path, library):  # M-05
+    database, _, run_id = operator(tmp_path, "UserA", tmp_path, configure=False)
+    with sqlite3.connect(database) as db:
+        db.execute("DROP TABLE IF EXISTS contest_findings")
+        db.execute("CREATE TABLE contest_findings (id INTEGER PRIMARY KEY, digest TEXT)")
+    with pytest.raises(ValueError, match="pre-release"):
+        ContestFindings(database)
+    brief = KnowledgeBase(database).brief_for_run(run_id)  # briefs carry on and report it
+    assert "pre-release" in str(brief.get("findings_import_error"))
+
+
+def test_legacy_duplicate_share_keys_turn_sharing_off(tmp_path, library):  # M-06
+    share = tmp_path / "share"
+    share.mkdir()
+    database, contest_id, run_id = operator(tmp_path, "UserA", share)
+    board = ContestBoard(database)
+    other = board.create({"name": "Other"})["contest_id"]
+    board.configure(other, {"operator": "UserA", "share_dir": str(share), "share_key": "other-key"})
+    with sqlite3.connect(database) as db:  # a database written before the unique index existed
+        db.execute("DROP INDEX ctf_contest_meta_share_key")
+        db.execute("UPDATE ctf_contest_meta SET share_key='mod-u25-2026' WHERE contest_id=?", (other,))
+    added = ContestFindings(database).add(run_id, "structure", STRUCTURE)
+    assert any("also used by contest" in warning for warning in added["warnings"])
+    assert "also used by contest" in ContestFindings(database).export(contest_id)
+    assert "also used by contest" in ContestFindings(database).import_peers(contest_id)["errors"]["*"]
 
 
 @pytest.mark.parametrize("damage", ["nested", "operator"])

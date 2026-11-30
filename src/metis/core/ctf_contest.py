@@ -69,11 +69,16 @@ def ensure_competition_split(database: Path, run_id: str, *, lock_timeout: float
     except sqlite3.Error:
         return None  # no board (or no session table) in this database: nothing to relabel
     try:
-        with run_lock(database, run_id, timeout=lock_timeout):
-            # The contest may have ended, or the link may have changed, while we waited for the lock.
-            if not eligible():
-                return None
-            CodexSession(database).set_split(run_id, "competition")
+        with run_lock(database, run_id, timeout=lock_timeout), sqlite3.connect(database) as db:
+            # One conditional UPDATE: the link, the end time and the current split are checked by the same
+            # statement that changes the split, so neither the wait for the run lock nor a concurrent
+            # `contest configure` can leave a decision based on stale state. Lock order: run lock, then the
+            # database write (as in CodexSession.set_split). Held-out and practice runs never match.
+            db.execute(
+                "UPDATE codex_sessions SET evaluation_split='competition' WHERE run_id=? "
+                "AND evaluation_split='unlisted' AND EXISTS (SELECT 1 FROM ctf_contest_challenges AS b "
+                "JOIN ctf_contests AS c ON c.contest_id=b.contest_id WHERE b.run_id=? "
+                "AND c.ends IS NOT NULL AND c.ends > ?)", (run_id, run_id, time.time()))
     except (OSError, sqlite3.Error, ValueError) as exc:
         return f"split not changed: {type(exc).__name__}: {str(exc)[:160]}"
     return None
@@ -171,58 +176,55 @@ class ContestBoard:
     def configure(self, contest_id: str, changes: dict[str, Any]) -> dict[str, Any]:
         """Set platform/url/adapter/catalog/name, merge rules, set the end time and finding sharing.
 
-        Every field is validated before anything is written, and all writes (including renaming
-        findings recorded before an operator name existed) happen in one transaction: a rejected
-        field leaves the contest exactly as it was.
+        Input-only checks run first. Then, under one ``BEGIN IMMEDIATE`` write lock, the current
+        settings are read through the same connection, merged and validated, and every change
+        (including renaming findings recorded before an operator name existed) is written: a rejected
+        field leaves the contest as it was, and a concurrent configure can neither be overwritten with
+        stale values nor slip past a state-dependent check.
         """
         from metis.core.contest_findings import read_share_settings, validate_share_settings
         from metis.core.ctf_platforms import GENERIC_RULES, validate_rules
 
-        contest = self._contest(contest_id)
+        self._contest(contest_id)
         share_fields = {"operator", "peers", "share_dir", "share_key"}
         allowed = {"platform", "url", "adapter", "catalog", "rules", "name", "ends"} | share_fields
         if not changes or set(changes) - allowed:
             raise ValueError("configure fields: " + ", ".join(sorted(allowed)))
-        # 1. Validate everything first.
+        # 1. Checks that depend only on the input.
         end_given = "ends" in changes
-        end_time = None
-        if end_given and changes["ends"] is not None:
-            end_time = parse_end_time(changes["ends"])
-            starts = contest.get("starts_at")
-            if starts is not None and end_time <= float(starts):
-                raise ValueError("contest end must follow start")
-        current_share = read_share_settings(self.database, contest_id)
-        share_values = validate_share_settings({key: changes[key] for key in share_fields & set(changes)},
-                                               current_share)
+        end_time = None if not end_given or changes["ends"] is None else parse_end_time(changes["ends"])
         main = {key: value for key, value in changes.items() if key not in share_fields | {"ends"}}
-        current = self.meta(contest_id)
-        merged = {**current, **{key: value for key, value in main.items() if key != "rules"}}
-        rules = {**GENERIC_RULES, **current["rules"], **validate_rules(dict(main.get("rules") or {}))}
-        if merged["catalog"] not in {"ctfd", "rctf", "agent"}:
-            raise ValueError("catalog must be ctfd, rctf or agent")
-        if merged["adapter"] is not None and merged["adapter"] not in {"auto", "html", "ctfd", "rctf", "ksnctf"}:
-            raise ValueError("invalid adapter")
-        if merged["url"] is not None:
-            self._text(merged["url"], "url", 8, 2048)
-            if not str(merged["url"]).startswith(("http://", "https://")):
-                raise ValueError("contest url must be http(s)")
-        platform = self._text(merged["platform"], "platform", 1, 40)
+        rule_changes = validate_rules(dict(main.get("rules") or {}))
         name = self._text(main["name"], "name", 2, 160) if "name" in main else None
-        rename_operator = share_values.get("operator") if current_share.get("operator") is None else None
-        # 2. Write everything in one transaction.
+        share_changes = {key: changes[key] for key in share_fields & set(changes)}
+        fallback = self.meta(contest_id)  # only used for a board that has no meta row yet
+        # 2. Read, validate and write under the write lock.
         db = sqlite3.connect(self.database, isolation_level=None)
         try:
-            db.execute("BEGIN IMMEDIATE")  # take the write lock before re-reading what was validated
+            db.execute("BEGIN IMMEDIATE")
             try:
-                # Re-check, under the write lock, the settings another process may have changed since
-                # they were read above (operator is set once; share_key is unique per database).
-                locked_operator = db.execute("SELECT operator FROM ctf_contest_meta WHERE contest_id=?",
-                                             (contest_id,)).fetchone()
-                locked_operator = locked_operator[0] if locked_operator else None
-                if locked_operator != current_share.get("operator"):
-                    if "operator" in share_values and share_values["operator"] != locked_operator:
-                        raise ValueError("operator is already set for this contest and cannot change")
-                    rename_operator = None
+                starts = db.execute("SELECT starts FROM ctf_contests WHERE contest_id=?", (contest_id,)).fetchone()[0]
+                if end_time is not None and starts is not None and end_time <= float(starts):
+                    raise ValueError("contest end must follow start")
+                row = db.execute("SELECT platform,url,adapter,catalog,rules,refreshed FROM ctf_contest_meta "
+                                 "WHERE contest_id=?", (contest_id,)).fetchone()
+                current = (fallback if row is None else
+                           {"platform": row[0], "url": row[1], "adapter": row[2], "catalog": row[3],
+                            "rules": json.loads(row[4]), "refreshed": row[5]})
+                current_share = read_share_settings(self.database, contest_id, db)
+                share_values = validate_share_settings(share_changes, current_share)
+                merged = {**current, **{key: value for key, value in main.items() if key != "rules"}}
+                rules = {**GENERIC_RULES, **current["rules"], **rule_changes}
+                if merged["catalog"] not in {"ctfd", "rctf", "agent"}:
+                    raise ValueError("catalog must be ctfd, rctf or agent")
+                if merged["adapter"] is not None and merged["adapter"] not in {"auto", "html", "ctfd", "rctf",
+                                                                                "ksnctf"}:
+                    raise ValueError("invalid adapter")
+                if merged["url"] is not None:
+                    self._text(merged["url"], "url", 8, 2048)
+                    if not str(merged["url"]).startswith(("http://", "https://")):
+                        raise ValueError("contest url must be http(s)")
+                platform = self._text(merged["platform"], "platform", 1, 40)
                 key = share_values.get("share_key")
                 if key and db.execute("SELECT 1 FROM ctf_contest_meta WHERE share_key=? AND contest_id!=?",
                                       (key, contest_id)).fetchone():
@@ -241,6 +243,7 @@ class ContestBoard:
                                (json.dumps(value) if column == "peers" else value, contest_id))
                 if name is not None:
                     db.execute("UPDATE ctf_contests SET name=? WHERE contest_id=?", (name, contest_id))
+                rename_operator = share_values.get("operator") if current_share.get("operator") is None else None
                 if rename_operator and db.execute(
                         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='contest_findings'").fetchone():
                     db.execute("UPDATE contest_findings SET operator=? WHERE contest_id=? AND origin='local' "

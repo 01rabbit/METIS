@@ -179,12 +179,14 @@ def test_update_keeps_the_link_when_relabel_fails(state, monkeypatch):
     board, contest_id = board_with(database, iso(3))
     run_id = run()
 
-    def refuse(self, run_id, split):
-        raise ValueError("only unlisted runs can be relabelled")
+    import metis.core.run_lock as locks
 
-    monkeypatch.setattr(CodexSession, "set_split", refuse)
+    def busy(*args, **kwargs):
+        raise TimeoutError("run lock is busy")
+
+    monkeypatch.setattr(locks, "run_lock", busy)
     linked = board.update(contest_id, "25", {"run_id": run_id})
-    assert linked["run_id"] == run_id and "ValueError" in linked["split_error"]
+    assert linked["run_id"] == run_id and "TimeoutError" in linked["split_error"]
 
 
 def test_database_without_a_board(tmp_path):
