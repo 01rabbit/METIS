@@ -16,11 +16,13 @@ solver says:
 - ``cancelled``: the batch or the run was cancelled;
 - ``excluded``: the task was refused at batch creation (reason recorded).
 
-An attempt is only settled after its run is confirmed stopped: the cancel must return a
-terminal state and the sandbox worker and service teardown must be confirmed. Otherwise
-the task enters ``recovery`` and every later ``next``/``status`` retries the stop; it is
-neither retried nor counted. A verified solve always wins: if the run turns out solved
-when it is stopped, the attempt is recorded as solved.
+An attempt is only settled after its run is confirmed stopped, including runs that are
+already terminal: the cancel must return a terminal state and the sandbox worker and
+service teardown must be confirmed. The intended outcome is persisted (``recovery`` with
+``pending_outcome``) before the stop, so a crash after the stop re-applies the same intent.
+Until the stop is confirmed the task stays in ``recovery``, keeps its slot, and every later
+``next``/``status`` retries the stop; it is neither retried nor counted. A verified solve
+always wins: if the run turns out solved when it is stopped, the attempt is recorded as solved.
 
 The run identity is reserved in the ledger before the run is created, so a controller
 crash at any point of dispatch is recovered without orphan runs. Manifests are
@@ -55,7 +57,7 @@ OUTCOMES = ("solved", "unsolved", "timeout", "budget", "environment", "policy", 
 RETRYABLE = frozenset({"environment"})
 OPERATOR_OUTCOMES = frozenset({"unsolved", "environment"})
 TERMINAL_RUN = frozenset({"solved", "exhausted", "cancelled", "policy_denied", "error"})
-TEARDOWN_OK = frozenset({"not_running", "confirmed", None})
+TEARDOWN_OK = frozenset({"not_running", "confirmed"})  # a missing report is unconfirmed
 ACTIVE_STATES = ("starting", "running", "recovery")
 MAX_TASKS = 500
 MAX_REASON = 200
@@ -121,7 +123,7 @@ class BatchRunner:
                 batch_id TEXT NOT NULL, challenge_id TEXT NOT NULL, position INTEGER NOT NULL,
                 category TEXT, runtime TEXT, manifest TEXT, state TEXT NOT NULL,
                 attempts INTEGER NOT NULL DEFAULT 0, run_id TEXT, leased REAL, deadline REAL,
-                pending_outcome TEXT, outcome TEXT, reason TEXT, finished REAL,
+                pending_outcome TEXT, pending_reason TEXT, outcome TEXT, reason TEXT, finished REAL,
                 PRIMARY KEY (batch_id, challenge_id))""")
             db.execute("""CREATE TABLE IF NOT EXISTS benchmark_batch_attempts (
                 batch_id TEXT NOT NULL, challenge_id TEXT NOT NULL, attempt INTEGER NOT NULL,
@@ -186,16 +188,21 @@ class BatchRunner:
         return status, ""
 
     def _finalize(self, batch_id: str, spec: BatchSpec, cancelled: bool, task: dict[str, Any], outcome: str,
-                  reason: str, *, stop_run: bool) -> str:
+                  reason: str) -> str:
         """Settle the task's current attempt once its run is confirmed stopped.
 
-        Returns the recorded outcome, ``queued`` for a retry, or ``recovery`` when the stop is
-        unconfirmed (the attempt then stays open and is retried on the next reconcile).
+        The intent is written first (``recovery`` + ``pending_outcome``), then the run is stopped
+        through the cancel path even when it is already terminal (that path also confirms the
+        sandbox worker teardown), then the outcome is recorded. Returns the recorded outcome,
+        ``queued`` for a retry, or ``recovery`` when the stop is unconfirmed.
         """
         challenge_id, run_id, attempt = task["challenge_id"], task["run_id"], task["attempts"]
         reason = _reason(reason)
+        with self._db() as db, db:
+            db.execute("UPDATE benchmark_batch_tasks SET state='recovery', pending_outcome=?, pending_reason=? "
+                       "WHERE batch_id=? AND challenge_id=?", (outcome, reason, batch_id, challenge_id))
         exists = run_id is not None and self._run_exists(run_id)
-        if exists and stop_run:
+        if exists:
             final, problem = self._stop(run_id)
             if final is None:
                 return self._recovery(batch_id, challenge_id, outcome, reason, problem)
@@ -224,47 +231,48 @@ class BatchRunner:
                 retry = not cancelled
             if retry:
                 db.execute("UPDATE benchmark_batch_tasks SET state='queued', run_id=NULL, leased=NULL, deadline=NULL, "
-                           "pending_outcome=NULL, outcome=NULL, reason=? WHERE batch_id=? AND challenge_id=?",
+                           "pending_outcome=NULL, pending_reason=NULL, outcome=NULL, reason=? "
+                           "WHERE batch_id=? AND challenge_id=?",
                            (_reason(f"retry after {outcome}: {reason}"), batch_id, challenge_id))
             else:
-                db.execute("UPDATE benchmark_batch_tasks SET state='done', pending_outcome=NULL, outcome=?, reason=?, "
-                           "finished=? WHERE batch_id=? AND challenge_id=?",
+                db.execute("UPDATE benchmark_batch_tasks SET state='done', pending_outcome=NULL, pending_reason=NULL, "
+                           "outcome=?, reason=?, finished=? WHERE batch_id=? AND challenge_id=?",
                            (outcome, reason, now, batch_id, challenge_id))
         return "queued" if retry else outcome
 
     def _recovery(self, batch_id: str, challenge_id: str, outcome: str, reason: str, problem: str) -> str:
         with self._db() as db, db:
-            db.execute("UPDATE benchmark_batch_tasks SET state='recovery', pending_outcome=?, reason=? "
-                       "WHERE batch_id=? AND challenge_id=?",
-                       (outcome, _reason(f"{reason}; stop unconfirmed: {problem}"), batch_id, challenge_id))
+            db.execute("UPDATE benchmark_batch_tasks SET state='recovery', pending_outcome=?, pending_reason=?, "
+                       "reason=? WHERE batch_id=? AND challenge_id=?",
+                       (outcome, reason, _reason(f"{reason}; stop unconfirmed: {problem}"), batch_id, challenge_id))
         return "recovery"
 
-    def _classify(self, run_id: str, deadline: float | None) -> tuple[str, str, bool] | None:
+    def _classify(self, run_id: str, deadline: float | None) -> tuple[str, str] | None:
         """Outcome from the run state, or None while the run may still progress."""
         try:
             context = self.session.context(run_id)
         except (ValueError, IndexError, sqlite3.Error) as exc:
-            return "environment", f"run state unreadable: {exc}", True
+            return "environment", f"run state unreadable: {exc}"
         status = context["status"]
         if status == "solved":
-            return "solved", "local SHA-256 commitment verified", False
+            return "solved", "local SHA-256 commitment verified"
         if status == "exhausted":
             if context["actions_remaining"] == 0:
-                return "budget", "action budget used", False
-            return "timeout", "run wall-clock budget used", False
+                return "budget", "action budget used"
+            return "timeout", "run wall-clock budget used"
         if status == "cancelled":
-            return "cancelled", "run cancelled outside the batch", False
+            return "cancelled", "run cancelled outside the batch"
         if status == "policy_denied":
-            return "policy", "run stopped by a policy denial", False
+            return "policy", "run stopped by a policy denial"
         if status == "error":
-            return "environment", "run ended in an error state", True
+            return "environment", "run ended in an error state"
         # Enforce the budget even when the solver stops calling METIS.
         if context["actions_remaining"] == 0:
-            return "budget", "action budget used", True
+            return "budget", "action budget used"
         if context["budget"]["clock_started"] and context["seconds_remaining"] == 0:
-            return "timeout", "run wall-clock budget used", True
+            return "timeout", "run wall-clock budget used"
         if deadline is not None and self.clock() >= deadline:
-            return "timeout", "batch lease deadline passed", True
+            return "timeout", "batch lease deadline passed"
         return None
 
     def _reconcile(self, batch_id: str, spec: BatchSpec, cancelled: bool) -> None:
@@ -286,22 +294,22 @@ class BatchRunner:
             if state == "recovery":
                 outcome = "cancelled" if cancelled and task["pending_outcome"] in RETRYABLE \
                     else task["pending_outcome"]
-                self._finalize(batch_id, spec, cancelled, task, outcome, task["reason"] or "", stop_run=True)
+                self._finalize(batch_id, spec, cancelled, task, outcome, task["pending_reason"] or "")
                 continue
             if state == "starting":
                 # Dispatch is serialized by the batch lock, so a 'starting' row means the controller
                 # stopped mid-dispatch. The reserved run id finds the run if it was created.
                 self._finalize(batch_id, spec, cancelled, task, "cancelled" if cancelled else "environment",
-                               "dispatch interrupted", stop_run=True)
+                               "dispatch interrupted")
                 continue
             verdict = self._classify(task["run_id"], task["deadline"])
             if verdict is not None:
-                outcome, reason, stop = verdict
+                outcome, reason = verdict
                 if cancelled and outcome in RETRYABLE:
                     outcome = "cancelled"
-                self._finalize(batch_id, spec, cancelled, task, outcome, reason, stop_run=stop)
+                self._finalize(batch_id, spec, cancelled, task, outcome, reason)
             elif cancelled:
-                self._finalize(batch_id, spec, cancelled, task, "cancelled", "batch cancelled", stop_run=True)
+                self._finalize(batch_id, spec, cancelled, task, "cancelled", "batch cancelled")
 
     # -- operations --------------------------------------------------------------------------
 
@@ -405,7 +413,7 @@ class BatchRunner:
                                (reason, self.clock(), batch_id, identifier))
                 return None
             self._finalize(batch_id, spec, False, self._task(batch_id, identifier), "environment",
-                           f"intake: {exc}", stop_run=True)
+                           f"intake: {exc}")
             return None
         endpoint = None
         if manifest.runtime == "service":
@@ -413,7 +421,7 @@ class BatchRunner:
                 endpoint = self._service_runner(spec).serve(root, manifest, run_id).get("endpoint")
             except (OSError, ValueError, RuntimeError, KeyError) as exc:
                 self._finalize(batch_id, spec, False, self._task(batch_id, identifier), "environment",
-                               f"service start failed: {exc}", stop_run=True)
+                               f"service start failed: {exc}")
                 return None
         deadline = now + spec.lease_seconds
         with self._db() as db, db:
@@ -458,7 +466,7 @@ class BatchRunner:
                         "stale": task["run_id"] != run_id}
             # Stop the run first so it cannot be solved after being reported unsolved; a solve
             # verified before the stop is kept.
-            result = self._finalize(batch_id, spec, cancelled, task, outcome, f"operator: {reason}", stop_run=True)
+            result = self._finalize(batch_id, spec, cancelled, task, outcome, f"operator: {reason}")
         return {"challenge_id": challenge_id, "run_id": run_id, "attempt": known[0], "outcome": result,
                 "changed": True, "stale": False}
 

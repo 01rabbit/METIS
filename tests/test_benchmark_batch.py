@@ -396,3 +396,68 @@ def test_an_interrupted_cancel_is_completed_on_the_next_call(bench, monkeypatch)
     assert status["complete"] and status["counts"] == {"cancelled": 3}
     for item in (a, b):
         assert CodexSession(bench["database"]).context(item["run_id"])["status"] == "cancelled"
+
+
+def test_a_terminal_run_settles_only_after_its_worker_teardown_is_confirmed(bench, monkeypatch):
+    import metis.core.ctf_sandbox as sandbox
+
+    runner = _runner(bench)
+    batch = _create(runner, bench, ["a", "b"], concurrency=1)["batch_id"]
+    item = runner.next(batch)["assignments"][0]
+    with sqlite3.connect(bench["database"]) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS sandbox_workers (run_id TEXT PRIMARY KEY, engine TEXT NOT NULL, "
+                   "container_name TEXT NOT NULL, started REAL NOT NULL)")
+        db.execute("INSERT INTO sandbox_workers VALUES (?, 'docker', 'metis-x', 0)", (item["run_id"],))
+    teardown = {"status": "unknown", "reason": "engine silent"}
+    monkeypatch.setattr(sandbox, "_remove_container", lambda engine, name: dict(teardown))
+    runner.session.submit(item["run_id"], "flag{alpha}")  # the run is terminal (solved)
+    after = runner.next(batch)
+    assert after["assignments"] == []  # the slot stays held while the worker may still run
+    task = runner.status(batch)["tasks"][0]
+    assert task["state"] == "recovery" and "teardown unknown" in task["reason"]
+    teardown["status"] = "confirmed"
+    second = runner.next(batch)
+    assert runner.status(batch)["tasks"][0]["outcome"] == "solved"
+    assert [a["challenge_id"] for a in second["assignments"]] == [bench["ids"]["b"]]
+
+
+def test_a_missing_teardown_report_is_unconfirmed(bench, monkeypatch):
+    runner = _runner(bench)
+    batch = _create(runner, bench, ["a"])["batch_id"]
+    item = runner.next(batch)["assignments"][0]
+    real = runner.session.cancel
+    monkeypatch.setattr(runner.session, "cancel",
+                        lambda run_id: {k: v for k, v in real(run_id).items() if k != "worker_teardown"})
+    assert runner.finish(batch, item["challenge_id"], item["run_id"], "unsolved", "x")["outcome"] == "recovery"
+
+
+def test_the_finish_intent_survives_a_crash_right_after_the_stop(bench, monkeypatch):
+    runner = _runner(bench)
+    batch = _create(runner, bench, ["a"], max_attempts=2)["batch_id"]
+    item = runner.next(batch)["assignments"][0]
+    real = runner.session.cancel
+
+    def cancel_then_crash(run_id):
+        real(run_id)
+        raise Crash
+
+    monkeypatch.setattr(runner.session, "cancel", cancel_then_crash)
+    with pytest.raises(Crash):
+        runner.finish(batch, item["challenge_id"], item["run_id"], "environment", "sandbox broke")
+    resumed = _runner(bench)
+    task = resumed.status(batch)["tasks"][0]
+    assert task["state"] == "queued" and "retry after environment: operator: sandbox broke" in task["reason"]
+    assert resumed.report(batch)["attempts"][0]["outcome"] == "environment"
+    # The same for unsolved: it must not turn into "cancelled outside the batch".
+    batch2 = _create(resumed, bench, ["b"])["batch_id"]
+    item2 = resumed.next(batch2)["assignments"][0]
+    real2 = resumed.session.cancel
+
+    def crash2(run_id):
+        real2(run_id)
+        raise Crash
+
+    monkeypatch.setattr(resumed.session, "cancel", crash2)
+    with pytest.raises(Crash):
+        resumed.finish(batch2, item2["challenge_id"], item2["run_id"], "unsolved", "no idea")
+    assert _runner(bench).status(batch2)["counts"] == {"unsolved": 1}

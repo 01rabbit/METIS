@@ -31,9 +31,14 @@ Add `metis benchmark batch`, a controller-side ledger in the run database
   cancelled and classified.
 - `environment` outcomes are retried with a new run up to `max_attempts`;
   intake failures (digest or provenance mismatch) are not retried.
-- An attempt is settled only after its run is confirmed stopped: the cancel runs
-  under the run lock, must return a terminal state, and the sandbox worker and
-  service teardown must be confirmed. Otherwise the task enters `recovery`: it
+- An attempt is settled only after its run is confirmed stopped, including runs
+  that are already terminal: every settlement goes through the cancel path
+  (under the run lock), which must return a terminal state and a sandbox worker
+  teardown of `not_running` or `confirmed` (a missing report counts as
+  unconfirmed); service teardown must report `stopped`. The intended outcome is
+  persisted (`recovery` + `pending_outcome`) before the stop, so a crash after the
+  stop re-applies the same intent instead of reading the run as cancelled
+  outside the batch. Otherwise the task enters `recovery`: it
   keeps its concurrency slot, is neither retried nor counted, and every later
   `next`/`status` retries the stop. If the stopped run turns out solved (a submit
   won the run lock first), the attempt is recorded as solved.
