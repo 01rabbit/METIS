@@ -152,7 +152,9 @@ def run_case(cards: list[ReferenceCard], case: RetrievalCase) -> dict:
         if case.kind == "positive":
             passed = any(_hit(item, expectation) for item in top for expectation in case.expect)
         else:
-            passed = not any(item["source"] in case.forbid_sources for item in top)
+            # A negative only counts when the search returned something: an empty result says nothing
+            # about intrusion and would let a broken library pass the gate.
+            passed = bool(top) and not any(item["source"] in case.forbid_sources for item in top)
         runs.append({"contest": profile, "passed": passed, "top": top})
     return {"id": case.id, "kind": case.kind, "stage": case.stage, "gating": case.gating,
             "passed": all(run["passed"] for run in runs), "missing_card": missing, "runs": runs}
@@ -241,7 +243,10 @@ def evaluate_bundled(case_path: Path | None = None, library_dir: Path | None = N
     without = [card for card in cards if card.source != method_source]
     method_cards = [card for card in cards if card.source == method_source]
     result["method_cards"] = len(method_cards)
-    result["regressions"] = regressions(card_hits(without), card_hits(cards)) if method_cards else []
+    # Per-card regressions compare the library with and without the method cards; with no method cards
+    # there is nothing to compare, which is reported as such rather than as an empty (passing) list.
+    result["regressions"] = (regressions(card_hits(without), card_hits(cards)) if method_cards
+                             else "not applicable: no method cards in the library")
     result["copied_terms"] = {card.title: copied_terms(card, case_file, cards, method_source)
                               for card in method_cards}
     return result

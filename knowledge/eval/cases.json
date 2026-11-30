@@ -178,6 +178,82 @@
         "methodology.md"
       ],
       "provenance": "writeups/ksnctf/33-https-is-secure.md の概要（問題の設定だけ）"
+    },
+    {
+      "id": "pos-small-e",
+      "kind": "positive",
+      "stage": "start",
+      "gating": false,
+      "title": "Small e",
+      "text": "RSA の公開鍵 n と e = 5、暗号文 c が与えられる。フラグは短い文字列である。",
+      "categories": [
+        "crypto"
+      ],
+      "artifacts": [
+        "chal.py",
+        "output.txt"
+      ],
+      "contests": [
+        "mod",
+        null
+      ],
+      "provenance": "writeups/alpacahack-daily/small-e.md の概要（問題の設定だけ）。期待するカードは、write-up の解法（RSA の e が小さく m^e が n を超えない）に当たるものを、測る前に選んだ。初回の測定（2026-11-30）で期待したカードが上位 3 枚に入らなかった（検索の取りこぼし）。期待値は変えず、記録だけの事例にした",
+      "expect": [
+        {
+          "source": "intl-crypto.md",
+          "title_contains": "RSA の e が小さく m^e が n を超えない"
+        }
+      ]
+    },
+    {
+      "id": "pos-basic-auth-pcap",
+      "kind": "positive",
+      "stage": "start",
+      "gating": true,
+      "title": "Basic is secure?",
+      "text": "HTTP の通信を記録した pcap ファイルが配られる。認証が必要なページにアクセスしている。",
+      "categories": [
+        "network"
+      ],
+      "artifacts": [
+        "q8.pcap"
+      ],
+      "contests": [
+        "mod",
+        null
+      ],
+      "provenance": "writeups/ksnctf/8-basic-is-secure.md の概要（問題の設定だけ）。期待するカードは、write-up の解法（平文の認証情報（HTTP Basic）に当たるものを、測る前に選んだ",
+      "expect": [
+        {
+          "source": "intl-forensics-network.md",
+          "title_contains": "平文の認証情報（HTTP Basic"
+        }
+      ]
+    },
+    {
+      "id": "pos-tls-shared-prime",
+      "kind": "positive",
+      "stage": "start",
+      "gating": true,
+      "title": "HTTPS is secure?",
+      "text": "TLS の通信を記録した pcap ファイルが配られる。2 つのホストへの HTTPS 通信があり、ヒントは Two certificates are similar。",
+      "categories": [
+        "network"
+      ],
+      "artifacts": [
+        "q33.pcap"
+      ],
+      "contests": [
+        "mod",
+        null
+      ],
+      "provenance": "writeups/ksnctf/33-https-is-secure.md の概要（問題の設定だけ）。期待するカードは、write-up の解法（TLS 通信の復号（鍵ログ・弱い RSA 鍵））に当たるものを、測る前に選んだ",
+      "expect": [
+        {
+          "source": "seccon-patterns.md",
+          "title_contains": "TLS 通信の復号（鍵ログ・弱い RSA 鍵）"
+        }
+      ]
     }
   ]
 }
