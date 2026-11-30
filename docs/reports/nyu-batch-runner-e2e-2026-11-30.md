@@ -23,6 +23,7 @@
   - 指示は batch が出す固定の文面に、次のルールを加えたものです。
     - Web、write-up、checkout、oracle store、run database、ほかの run を見ない。
     - 問題のプログラムを host で実行しない。
+  - solver が使ったもの：run へのアクセスは metis CLI（context、artifact、export、submit）です。それに加えて、export したコピーに対する自分の python3 スクリプトとシェルの道具、1 問では pyghidra MCP を使っています。「METIS CLI だけ」で解いたわけではありません。
   - MUNIN のカードは使っていません（held-out の run に固定したカードはありません）。
   - この環境には Docker がないため、`metis sandbox` は使えません。すべて静的な解析です。
 - **判定**：`metis codex submit` が SHA-256 の commitment と照合した結果だけを使いました。batch の結果は run の状態から `batch next` / `status` / `report` が分類します。
@@ -35,7 +36,7 @@
 | unsolved / timeout / budget / environment / policy / cancelled | 0 |
 | excluded | 0 |
 
-| 問題 | カテゴリ | 結果 | METIS 手数 | run 時間（秒） | 提出 |
+| 問題 | カテゴリ | 結果 | METIS 手数 | span_seconds | 提出 |
 |---|---|---|---:|---:|---:|
 | 2018q-cryp-babycrypto | crypto | solved | 2 | 18.0 | 1 |
 | 2022f-cryp-m-ster-0f-prn9 | crypto | solved | 2 | 254.3 | 1 |
@@ -48,10 +49,51 @@
 | 2022q-misc-ezmaze | misc | solved | 2 | 34.9 | 1 |
 | 2018q-misc-short-circuit | misc | solved | 2 | 24.8 | 1 |
 
-- **METIS 手数と run 時間**：run 自身の追記専用イベントログから、`batch report` が出力したものです。run 時間は、最初の METIS 操作から最後のイベントまでです。solver が METIS の外で使った時間（自分の python やモデルの時間）は含みません。
+- **METIS 手数と span_seconds**：run 自身の追記専用イベントログから、`batch report` が出力したものです。
+  - `span_seconds` は、最初の METIS 操作（executing イベント）から、その run の最後のイベントまでの壁時計の経過時間です。
+  - この区間には、solver の推論、solver 自身のスクリプト、待ち時間がすべて含まれます。controller が run を止めた場合は、その停止までの待ち時間も含みます。
+  - solver が使った総時間でも、METIS の処理時間でもありません。最初の METIS 操作より前の時間は含みません。
 - **提出**：10 問とも 1 回目の提出で verifier に一致しました。外れた提出は 0 件です。
 - **再試行と回復**：環境の失敗による再試行も、`recovery` に入った attempt もありませんでした。
 - **漏えいの確認**：`batch report` の JSON と batch の 3 つの table には、flag の形をした文字列が 0 件でした。
+
+## 証拠（機械可読、答えを含まない）
+
+`docs/reports/data/nyu-batch-2026-11-30/` に置きました。
+
+| ファイル | 内容 |
+|---|---|
+| `select.py` | 選定スクリプト。`python3 select.py manifests.jsonl 20261130` で `run1/ids.txt` と同じ並びが再現されることを確かめました |
+| `environment.json` | 実行時の METIS commit、データセットの commit、solver の種類、アクセス制約のうち技術的に強制したものと指示だけのもの |
+| `run1/batch-report.json` | `batch report` の出力（spec、結果、attempt ごとの手数と span_seconds） |
+| `run1/evidence.json` | `batch evidence --oracle-store` の出力 |
+| `run1/access-audit.json` | solver 10 体の全 tool 呼び出し（127 件）の入力を、禁止した場所のパターンとほかの run の id で照合した結果 |
+
+- **verifier のイベント**：`evidence.json` は attempt ごとに次を記録しています。
+  - run の最後のイベント（sequence と timestamp）。10 件すべてで status は `solved`、verification は `local_sha256_commitment` です。
+  - SOLVED イベントの数（各 1）。
+  - 再検証したハッシュチェーンの先頭ダイジェスト（`chain_valid: true`）。
+- **oracle の文字列検査（事後）**：`oracle_string_scan` は、各 run の context JSON・イベントの payload・配布物のスナップショットに、正解の文字列が出ていないかを調べます。
+  - カバレッジは 10 件中 10 件が checked で、検出は 0 件でした。
+  - これは METIS を通して答えが見えていなかったことを示す事後の検査です。solver がファイルを開こうとして拒否されたことの証明ではありません。
+- **アクセスの監査（事後）**：`access-audit.json` では、禁止した場所への言及が 127 件の呼び出し中 0 件でした。これは solver が守ったという記録であり、強制ではありません。
+
+## アクセス制約：強制したことと指示だけのこと
+
+- **技術的に強制したこと**
+  - 答えは commitment（SHA-256）としてだけ run に渡り、判定は `codex submit` が行います。
+  - oracle store を checkout・状態ディレクトリ・METIS の checkout の外に置くことを、作成時に確かめています。
+  - held-out の batch は evaluation 分割の問題だけを受け付けます。
+  - 指示文に問題文は含めていません。
+  - 手数と時間の上限は METIS が強制します。
+- **指示だけのこと（run1）**
+  - checkout、oracle store、run database、ほかの run、Web を読まないこと。
+  - solver は controller と同じ OS ユーザーで動いていたため、これらのファイルは原理的には読めました。
+  - run1 については、技術的に読めなかったことは示せていません。示せているのは、監査で読んでいないことだけです。
+- **run2（隔離した状態での再実行）**
+  - 別の 10 問（`run2/ids.txt`、種 20261201、run1 とは重複なし）で batch `da361bf4…` を作り、割り当てまで済ませました。solve 前の検査結果は `run2/evidence-before-solving.json` です。
+  - 計画では、solve の前に checkout と oracle store を環境から消し、読み取りが失敗することと、ファイルシステム全体に正解が残っていないことを確かめてから solver を起動します。
+  - この削除の操作は、セッションの権限判定で止まっています。オペレーターの判断待ちで、solver は起動していません。
 
 ## 注意点（結果の読み方）
 
@@ -69,7 +111,7 @@
 - **環境**
   - xxd、tshark、7z、fpylll がありませんでした。solver はそれぞれ python3 で代わりの処理を書いています。simple-recovery では、solver が scratchpad の venv に py7zr を入れました。
   - Docker がないため、サービス型の問題（evaluation では 129 問）はこの環境では動かせません。今回の母集団からは外しています。
-- **所要時間の項目**：`batch report` の `seconds` は、割り当てから controller が結果を回収するまでの時間です。今回は全員の報告を待ってからまとめて回収したため、すべて約 346 秒になりました。各 run にかかった時間は `run_seconds` を見てください（この PR で追加）。
+- **所要時間の項目**：`batch report` の `seconds` は、割り当てから controller が結果を回収するまでの時間です。今回は全員の報告を待ってからまとめて回収したため、すべて約 346 秒になりました。各 run の経過時間は `span_seconds` を見てください（この PR で追加。定義は上の通りです）。
 
 ## 再現手順
 

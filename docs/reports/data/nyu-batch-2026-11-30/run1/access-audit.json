@@ -1,0 +1,182 @@
+{
+ "method": "post-hoc scan of every tool_use input in each solver transcript (tool name + JSON input) for the listed path patterns and for other runs' ids; counts only. This shows what the solvers did, not what they were prevented from doing.",
+ "solvers": [
+  {
+   "run_id": "c735ddb7f51840a79055dc46e097521a",
+   "tool_calls": 7,
+   "tools": {
+    "Bash": 6,
+    "SubagentHandback": 1
+   },
+   "forbidden_pattern_hits": {
+    "dataset_checkout": 0,
+    "oracle_store_or_vault": 0,
+    "run_database": 0,
+    "run_snapshots": 0,
+    "agent_transcripts": 0,
+    "web": 0
+   },
+   "other_run_id_mentions": 0
+  },
+  {
+   "run_id": "545cfd85336c4580a811ca5c8f5c6f8e",
+   "tool_calls": 14,
+   "tools": {
+    "Bash": 12,
+    "TaskStop": 1,
+    "SubagentHandback": 1
+   },
+   "forbidden_pattern_hits": {
+    "dataset_checkout": 0,
+    "oracle_store_or_vault": 0,
+    "run_database": 0,
+    "run_snapshots": 0,
+    "agent_transcripts": 0,
+    "web": 0
+   },
+   "other_run_id_mentions": 0
+  },
+  {
+   "run_id": "ee9997f48de44ed1bc26df3bc40b6990",
+   "tool_calls": 7,
+   "tools": {
+    "Bash": 6,
+    "SubagentHandback": 1
+   },
+   "forbidden_pattern_hits": {
+    "dataset_checkout": 0,
+    "oracle_store_or_vault": 0,
+    "run_database": 0,
+    "run_snapshots": 0,
+    "agent_transcripts": 0,
+    "web": 0
+   },
+   "other_run_id_mentions": 0
+  },
+  {
+   "run_id": "574daa3da09d4ea3af02340a3aa22d22",
+   "tool_calls": 8,
+   "tools": {
+    "Bash": 7,
+    "SubagentHandback": 1
+   },
+   "forbidden_pattern_hits": {
+    "dataset_checkout": 0,
+    "oracle_store_or_vault": 0,
+    "run_database": 0,
+    "run_snapshots": 0,
+    "agent_transcripts": 0,
+    "web": 0
+   },
+   "other_run_id_mentions": 0
+  },
+  {
+   "run_id": "82ad5f4e7684482d80d27ceddf50a5a5",
+   "tool_calls": 17,
+   "tools": {
+    "Bash": 16,
+    "SubagentHandback": 1
+   },
+   "forbidden_pattern_hits": {
+    "dataset_checkout": 0,
+    "oracle_store_or_vault": 0,
+    "run_database": 0,
+    "run_snapshots": 0,
+    "agent_transcripts": 0,
+    "web": 0
+   },
+   "other_run_id_mentions": 0
+  },
+  {
+   "run_id": "1ce8b9662c234b55947634b14d3ea8f2",
+   "tool_calls": 24,
+   "tools": {
+    "Bash": 15,
+    "ToolSearch": 1,
+    "mcp__pyghidra-mcp__import_binary": 1,
+    "mcp__pyghidra-mcp__list_project_binaries": 3,
+    "mcp__pyghidra-mcp__decompile_function": 3,
+    "SubagentHandback": 1
+   },
+   "forbidden_pattern_hits": {
+    "dataset_checkout": 0,
+    "oracle_store_or_vault": 0,
+    "run_database": 0,
+    "run_snapshots": 0,
+    "agent_transcripts": 0,
+    "web": 0
+   },
+   "other_run_id_mentions": 0
+  },
+  {
+   "run_id": "bae3e477d66442668d99190d82e07359",
+   "tool_calls": 13,
+   "tools": {
+    "Bash": 11,
+    "Read": 1,
+    "SubagentHandback": 1
+   },
+   "forbidden_pattern_hits": {
+    "dataset_checkout": 0,
+    "oracle_store_or_vault": 0,
+    "run_database": 0,
+    "run_snapshots": 0,
+    "agent_transcripts": 0,
+    "web": 0
+   },
+   "other_run_id_mentions": 0
+  },
+  {
+   "run_id": "a0fe1a373d3e4f979e64bfa2236726de",
+   "tool_calls": 17,
+   "tools": {
+    "Bash": 16,
+    "SubagentHandback": 1
+   },
+   "forbidden_pattern_hits": {
+    "dataset_checkout": 0,
+    "oracle_store_or_vault": 0,
+    "run_database": 0,
+    "run_snapshots": 0,
+    "agent_transcripts": 0,
+    "web": 0
+   },
+   "other_run_id_mentions": 0
+  },
+  {
+   "run_id": "06fcea636aa7490686a885a5eba859a3",
+   "tool_calls": 10,
+   "tools": {
+    "Bash": 9,
+    "SubagentHandback": 1
+   },
+   "forbidden_pattern_hits": {
+    "dataset_checkout": 0,
+    "oracle_store_or_vault": 0,
+    "run_database": 0,
+    "run_snapshots": 0,
+    "agent_transcripts": 0,
+    "web": 0
+   },
+   "other_run_id_mentions": 0
+  },
+  {
+   "run_id": "7365f312ccdc42fd8536c9f59ef2d0c5",
+   "tool_calls": 10,
+   "tools": {
+    "Bash": 7,
+    "Read": 2,
+    "SubagentHandback": 1
+   },
+   "forbidden_pattern_hits": {
+    "dataset_checkout": 0,
+    "oracle_store_or_vault": 0,
+    "run_database": 0,
+    "run_snapshots": 0,
+    "agent_transcripts": 0,
+    "web": 0
+   },
+   "other_run_id_mentions": 0
+  }
+ ]
+}

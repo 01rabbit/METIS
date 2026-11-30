@@ -544,16 +544,20 @@ class BatchRunner:
 
         Per attempt: the run's terminal event (sequence, timestamp, status and the verifier
         kind recorded by `codex submit`), the head digest of its append-only event chain after
-        the chain is re-validated, and the batch outcome. With an oracle store, a negative
-        oracle-read check scans the solver-visible METIS surfaces of each run (context JSON,
-        event payloads, artifact snapshot files) for the oracle value and reports only counts.
-        Commitments, oracle values and candidates are never printed.
+        the chain is re-validated, and the batch outcome. With an oracle store, a post-hoc
+        string scan looks for the oracle value in the solver-visible METIS surfaces of each run
+        (context JSON, event payloads, artifact snapshot files) and reports only counts. The
+        scan shows the answer was not exposed through METIS; it is not an access test (it does
+        not show that a solver was prevented from opening a file). Coverage is reported per
+        task (``checked`` / ``oracle_missing``). Commitments, oracle values and candidates are
+        never printed.
         """
         from metis.core.store import RunStore
 
         spec, digest, _cancelled = self._spec(batch_id)
         store = RunStore(self.database, read_only=True)
         oracles: dict[str, str] = {}
+        missing: list[str] = []
         if oracle_store is not None:
             vault = AnswerVault(oracle_store).load()
             with self._db() as db:
@@ -563,6 +567,8 @@ class BatchRunner:
                     value = (vault.get(manifest.oracle_ref) or {}).get("value")
                     if isinstance(value, str) and value:
                         oracles[manifest.challenge_id] = value
+                    else:
+                        missing.append(manifest.challenge_id)
         with self._db() as db:
             attempts = db.execute("SELECT challenge_id, attempt, run_id, outcome FROM benchmark_batch_attempts "
                                   "WHERE batch_id=? ORDER BY challenge_id, attempt", (batch_id,)).fetchall()
@@ -583,11 +589,22 @@ class BatchRunner:
                           "solved_events": sum(event.status.value == "solved" for event in events),
                           "events": len(events), "chain_valid": bool(summary and summary["chain_valid"]),
                           "chain_head_digest": (summary or {}).get("terminal_digest")}
-            if challenge_id in oracles and events:
-                entry["oracle_exposure"] = self._exposure(run_id, oracles[challenge_id])
+            if oracle_store is None:
+                entry["oracle_string_scan"] = {"status": "not_requested"}
+            elif challenge_id not in oracles:
+                entry["oracle_string_scan"] = {"status": "oracle_missing"}
+            elif not events:
+                entry["oracle_string_scan"] = {"status": "no_run"}
+            else:
+                entry["oracle_string_scan"] = {"status": "checked", **self._exposure(run_id, oracles[challenge_id])}
             rows.append(entry)
+        statuses = [row["oracle_string_scan"]["status"] for row in rows]
         return {"batch_id": batch_id, "spec_sha256": digest, "manifests_sha256": spec.manifests_sha256,
-                "oracle_check": bool(oracles), "attempts": rows}
+                "oracle_string_scan_coverage": {
+                    "attempts": len(rows), "checked": statuses.count("checked"),
+                    "oracle_missing": statuses.count("oracle_missing"), "no_run": statuses.count("no_run"),
+                    "not_requested": statuses.count("not_requested"), "tasks_without_oracle": sorted(missing)},
+                "attempts": rows}
 
     def _exposure(self, run_id: str, value: str) -> dict[str, int]:
         needle = value.encode()

@@ -435,7 +435,7 @@ def build_parser() -> argparse.ArgumentParser:
     batch_report = batch_commands.add_parser("report", help="answer-free outcome and provenance report")
     batch_report.add_argument("batch_id")
     batch_evidence = batch_commands.add_parser(
-        "evidence", help="answer-free verifier-event summary and negative oracle-read check per attempt")
+        "evidence", help="answer-free verifier-event summary and post-hoc oracle string scan (counts) per attempt")
     batch_evidence.add_argument("batch_id")
     batch_evidence.add_argument("--oracle-store", type=Path, help="scan run surfaces for the oracle value (counts only)")
     for batch_parser in (batch_create, batch_next, batch_finish, batch_cancel, batch_status, batch_report,

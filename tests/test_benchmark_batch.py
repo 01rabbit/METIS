@@ -480,7 +480,7 @@ def test_action_span_is_first_action_to_last_event():
     assert action_span(rows[:1]) == {"actions_used": 0, "span_seconds": None}
 
 
-def test_evidence_reports_verifier_events_and_a_negative_oracle_read_check(bench):
+def test_evidence_reports_verifier_events_and_a_post_hoc_oracle_string_scan(bench):
     runner = _runner(bench)
     batch = _create(runner, bench, ["a", "b"])["batch_id"]
     a, b = runner.next(batch)["assignments"]
@@ -492,12 +492,32 @@ def test_evidence_reports_verifier_events_and_a_negative_oracle_read_check(bench
     assert solved["terminal_status"] == "solved" and solved["verification"] == "local_sha256_commitment"
     assert solved["solved_events"] == 1 and solved["chain_valid"] and len(solved["chain_head_digest"]) == 64
     assert unsolved["terminal_status"] == "cancelled" and unsolved["solved_events"] == 0
+    assert evidence["oracle_string_scan_coverage"] == {"attempts": 2, "checked": 2, "oracle_missing": 0,
+                                                        "no_run": 0, "not_requested": 0, "tasks_without_oracle": []}
     for row in rows.values():
-        assert row["oracle_exposure"]["context_hits"] == 0 and row["oracle_exposure"]["artifact_file_hits"] == 0
-        assert row["oracle_exposure"]["event_payload_hits"] == 0 and row["oracle_exposure"]["artifact_files"] >= 1
+        scan = row["oracle_string_scan"]
+        assert scan["status"] == "checked" and scan["context_hits"] == 0 and scan["artifact_file_hits"] == 0
+        assert scan["event_payload_hits"] == 0 and scan["artifact_files"] >= 1
     _no_answers(bench, json.dumps(evidence))
     # Positive control: an artifact that carries the answer is detected.
     runner.session.store_artifact(a["run_id"], b"leak flag{alpha}")
     exposed = runner.evidence(batch, oracle_store=bench["store"])
-    assert {r["challenge_id"]: r for r in exposed["attempts"]}[a["challenge_id"]]["oracle_exposure"][
+    assert {r["challenge_id"]: r for r in exposed["attempts"]}[a["challenge_id"]]["oracle_string_scan"][
         "artifact_file_hits"] == 1
+    assert runner.evidence(batch)["oracle_string_scan_coverage"]["not_requested"] == 2
+
+
+def test_evidence_reports_a_missing_oracle_instead_of_claiming_coverage(bench, tmp_path):
+    runner = _runner(bench)
+    batch = _create(runner, bench, ["a", "b"])["batch_id"]
+    runner.next(batch)
+    vault = json.loads(bench["store"].read_text())
+    partial = tmp_path / "elsewhere" / "partial.json"
+    partial.parent.mkdir()
+    partial.write_text(json.dumps({key: value for key, value in vault.items() if key.endswith(bench["ids"]["a"])}))
+    evidence = runner.evidence(batch, oracle_store=partial)
+    coverage = evidence["oracle_string_scan_coverage"]
+    assert coverage["checked"] == 1 and coverage["oracle_missing"] == 1
+    assert coverage["tasks_without_oracle"] == [bench["ids"]["b"]]
+    status = {row["challenge_id"]: row["oracle_string_scan"]["status"] for row in evidence["attempts"]}
+    assert status == {bench["ids"]["a"]: "checked", bench["ids"]["b"]: "oracle_missing"}
