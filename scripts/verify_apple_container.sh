@@ -7,13 +7,17 @@
 #
 # Usage: bash scripts/verify_apple_container.sh [runs]     (default 10 runs per benchmark)
 #        bash scripts/verify_apple_container.sh --selftest (checks the median on fixed values)
-# Pin the image for a like-for-like comparison, e.g.
+# The image must be pinned by digest, so every engine runs the same contents:
 #        METIS_VERIFY_IMAGE=docker.io/library/python@sha256:<index digest> bash ...
+# METIS_VERIFY_ALLOW_TAG=1 allows a tag for an exploratory run; its report says it is not
+# valid for an adoption decision.
 #
 # Output: a directory metis-apple-container-<time>/ with report.md, bench.csv (every timed run
 # with its exit status) and raw/ (full output of every probe, image identity, accepted flags).
-# Every limit probe prints its own "VERDICT PASS|FAIL|RECORD ..." line from inside the container;
-# a probe without one (engine failed to start, output lost) is reported as UNCONFIRMED.
+# Every limit probe prints its own "VERDICT PASS|FAIL|RECORD ..." line from inside the container.
+# A probe is UNCONFIRMED when that line is missing or the engine exits non-zero. PASS needs
+# evidence that the intended limit caused the result (errno, cgroup limit and counters), not
+# just any error or a SIGKILL.
 set -u
 
 median() { # numbers on stdin -> "median min max" (true median: mean of the two middle values)
@@ -32,8 +36,18 @@ if [ "${1:-}" = "--selftest" ]; then
 fi
 
 RUNS="${1:-10}"
-IMG="${METIS_VERIFY_IMAGE:-docker.io/library/python:3.12-slim}"
+IMG="${METIS_VERIFY_IMAGE:-}"
 PLAT=linux/arm64
+ARCH=aarch64  # what platform.machine() must report inside the container for $PLAT
+case "$IMG" in
+  *@sha256:*) VALIDITY="valid for an adoption decision (image pinned by digest)";;
+  *) if [ "${METIS_VERIFY_ALLOW_TAG:-}" = 1 ]; then
+       IMG="${IMG:-docker.io/library/python:3.12-slim}"
+       VALIDITY="EXPLORATORY: image not pinned by digest, NOT valid for an adoption decision"
+     else
+       echo "Set METIS_VERIFY_IMAGE to an image pinned by digest (or METIS_VERIFY_ALLOW_TAG=1)."; exit 2
+     fi;;
+esac
 DIR="metis-apple-container-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$DIR/raw" || exit 1
 OUT="$DIR/report.md"; CSV="$DIR/bench.csv"
@@ -56,7 +70,7 @@ command -v docker >/dev/null && docker info >/dev/null 2>&1 && ENGINES+=(docker)
 log "# METIS sandbox: Apple container vs Docker"
 log ""
 log "image: \`$IMG\` (platform $PLAT)"
-case "$IMG" in *@sha256:*) ;; *) log "note: the image is a tag, so the engines may hold different contents; identities are in raw/*-image.txt";; esac
+log "validity: $VALIDITY"
 log ""
 log "## 0. Environment"
 log '```'
@@ -80,6 +94,10 @@ for E in "${ENGINES[@]}"; do
   INSIDE=$($E run --rm --platform "$PLAT" "$IMG" python3 -c \
     'import platform, sys; print(platform.machine(), sys.version.split()[0])' 2>&1 | tail -1)
   log "inside: $INSIDE"
+  case "$INSIDE" in
+    "$ARCH "*) ;;
+    *) log "architecture inside is not $ARCH; $E is skipped"; continue;;
+  esac
   READY+=("$E")
 
   log ""; log "## 2. $E: is each METIS flag accepted? (run --rm FLAG IMG true)"
@@ -117,30 +135,52 @@ probe() { # engine, name, expected, user(""|root), argv...
   out=$($E run --rm --platform "$PLAT" ${args[@]+"${args[@]}"} "$IMG" "$@" 2>&1); rc=$?
   printf 'exit %s\n%s\n' "$rc" "$out" > "$DIR/raw/$E-probe-$slug.txt"
   verdict=$(printf '%s\n' "$out" | grep '^VERDICT ' | tail -1 | sed 's/^VERDICT //')
-  [ -z "$verdict" ] && verdict="UNCONFIRMED (no verdict line; see raw/$E-probe-$slug.txt)"
+  if [ -z "$verdict" ]; then verdict="UNCONFIRMED (no verdict line; see raw/$E-probe-$slug.txt)"
+  elif [ "$rc" -ne 0 ]; then verdict="UNCONFIRMED (engine exit $rc; printed: $verdict)"; fi
   log "| $name | $expect | $(printf '%s' "$verdict" | cell 120) | $rc |"
 }
 
-PY_NET='import socket
+PY_NET='import errno, socket
 s = socket.socket(); s.settimeout(3)
 try:
     s.connect(("1.1.1.1", 53)); print("VERDICT FAIL connected")
 except OSError as e:
-    print("VERDICT PASS blocked:", e)'
-PY_PIDS='import subprocess
-p = []
+    # Only "no route" proves there is no network; a timeout or refusal can come from elsewhere.
+    ok = e.errno in (errno.ENETUNREACH, errno.EHOSTUNREACH)
+    print("VERDICT", "PASS" if ok else "UNCONFIRMED", "errno", e.errno, e)'
+PY_PIDS='import errno, subprocess
+def read(path):
+    try: return open(path).read().strip()
+    except OSError: return "none"
+limit, p, err = read("/sys/fs/cgroup/pids.max"), [], None
 try:
     for _ in range(300): p.append(subprocess.Popen(["sleep", "5"]))
-except OSError:
-    pass
+except OSError as e:
+    err = e.errno
 n = len(p)
-print("VERDICT", "UNCONFIRMED" if n == 0 else ("PASS" if n <= 128 else "FAIL"), n, "started")'
+# PASS needs the cgroup limit itself: EAGAIN on fork, at most 128 started, and pids.max == 128.
+if n >= 300: verdict = "FAIL"
+elif err == errno.EAGAIN and n <= 128 and limit == "128": verdict = "PASS"
+else: verdict = "UNCONFIRMED"
+print("VERDICT", verdict, n, "started, errno", err, "pids.max", limit)'
 PY_MEM='import subprocess, sys
+def read(path):
+    try: return open(path).read()
+    except OSError: return ""
+def oom_kills():
+    for line in read("/sys/fs/cgroup/memory.events").splitlines():
+        if line.startswith("oom_kill "): return int(line.split()[1])
+    return None
+limit, before = read("/sys/fs/cgroup/memory.max").strip() or "none", oom_kills()
 r = subprocess.run([sys.executable, "-c", "b = b\"x\" * (800 * 1024 * 1024); print(\"ALLOCATED\")"],
                    capture_output=True, text=True)
-if "ALLOCATED" in r.stdout: print("VERDICT FAIL allocated 800 MiB, exit", r.returncode)
-elif r.returncode in (-9, 137): print("VERDICT PASS killed, exit", r.returncode)
-else: print("VERDICT UNCONFIRMED exit", r.returncode, r.stderr[-200:])'
+after = oom_kills()
+counted = before is not None and after is not None and after > before
+# PASS needs the OOM killer of a 512 MiB cgroup, not just any SIGKILL.
+if "ALLOCATED" in r.stdout: verdict = "FAIL allocated 800 MiB"
+elif r.returncode in (-9, 137) and counted and limit == "536870912": verdict = "PASS"
+else: verdict = "UNCONFIRMED"
+print("VERDICT", verdict, "exit", r.returncode, "oom_kill", before, "->", after, "memory.max", limit)'
 
 for E in "${READY[@]}"; do
   load "$DIR/raw/$E-accepted.txt"; OWN=(${FL[@]+"${FL[@]}"})

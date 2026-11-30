@@ -12,7 +12,7 @@
 - 比べたもの：
   - Apple container 1.7.1（release、a15b460）
   - Docker 29.8.2（OrbStack。カーネルは 7.2.12-orbstack）
-- イメージ：`docker.io/library/python:3.12-slim`。両方のエンジンで同じものを使いました。
+- イメージ：`docker.io/library/python:3.12-slim`。両方のエンジンで同じタグを指定しました。digest は固定しておらず、中身が同じだったかは確かめていません。
 - 手順：`scripts/verify_apple_container.sh 10` を 1 回実行しました。METIS のリポジトリやデータベースには触れません。
   1. METIS が渡している設定（`Sandbox.command`、standard profile）を 1 つずつ渡し、受け付けるかを調べました。
   2. 受け付けた設定をすべて付けたコンテナの中で、制限が効くかを 14 項目で試しました。
@@ -28,7 +28,7 @@
 | ルートの読み取り専用 | **未確認**（後述） | **未確認**（後述） |
 | uid 65534、権限が 0 | 効いた | 効いた |
 | NoNewPrivs | **0（効かない）** | 1 |
-| プロセス数の上限 128 | **300 本まで起動できた** | 126 本で止まった |
+| プロセス数の上限 128 | **300 本まで起動できた** | 126 本で止まった（cgroup の `pids.max` と errno は記録しておらず、上限が原因だったかは未確認） |
 | /dev/shm（`--ipc=none`） | **存在する** | 存在しない |
 | /work は実行できる、/tmp は実行できない | 効いた | 効いた |
 | /work の容量 256 MiB | 効いた（256 MiB で書き込みが止まった） | 効いた |
@@ -116,6 +116,13 @@
   - 不備：確保した領域に書き込まなかったので、Docker 側では上限を超えたと判定されませんでした（exit 0）。Apple container 側は強制終了されました（Killed）。
   - 修正：書き込んで実際に使う形にしました。
   - 参考：METIS 本体は `--memory` と `--memory-swap` を一緒に渡します。CI の `sandbox` ジョブ（`test_real_engine_enforces_memory_limit`）では、Docker のメモリ上限が効くことを確認しています。
+- **承認後の注意を受けた修正（判定を厳しくした）**
+  - エンジンの終了状態が 0 以外なら、合否の行が出ていても「未確認」とします。
+  - ネットワークは、errno が ENETUNREACH か EHOSTUNREACH のときだけ「効いた」とします。それ以外の接続エラーは「未確認」です。
+  - プロセス数は、fork が EAGAIN で失敗し、起動数が 128 以下で、cgroup の `pids.max` が 128 のときだけ「効いた」とします。
+  - メモリは、子プロセスが SIGKILL で終わり、cgroup の `memory.events` の `oom_kill` が増え、`memory.max` が 512 MiB のときだけ「効いた」とします。
+  - イメージの digest 固定を必須にしました。タグで測るには `METIS_VERIFY_ALLOW_TAG=1` が要り、その報告には「採用判断には使えない」と書かれます。
+  - コンテナの中のアーキテクチャが aarch64 でないエンジンは、測らずに飛ばします。
 - **CPU の確認**
   - 不備：出力の最後の 1 行しか残さなかったので、`cpu.max` の行が消えていました。残ったのは `nproc` だけで、Apple container が 2、Docker が 15 です。どちらのエンジンでも判定できていません。
   - 修正：`cpu.max` と `nproc` を同じ行に出すようにしました。
@@ -125,6 +132,9 @@
 - **ルートの読み取り専用**：上記の理由で、両エンジンとも未確認です。
 - **メモリ**：Docker 側は未確認です（上記の `--memory-swap` とメモリの確認の不備による）。
 - **CPU**：両エンジンとも未確認です。
+- **Docker のプロセス数**：126 本で止まりましたが、cgroup の上限が原因だったかは記録していません。
+- **Apple container のメモリ**：強制終了されましたが、OOM の記録（`oom_kill`）は取っていません。ただし、`--memory` 以外の原因はほぼ考えにくいと見ています（推測）。
+- **ネットワーク**：両エンジンとも「Network is unreachable」（ENETUNREACH）でした。これは厳しくした判定でも「効いた」に当たります。
 - **/work の容量**：確認できたのは、300 MiB を書こうとして 256 MiB（268435456 バイト）で止まったことです。「No space」の行は記録に残っていません。
 - **Apple container で効かなかった 3 項目は、確かな根拠があります。** NoNewPrivs が 0、プロセスが 300 本起動した、/dev/shm がある、の 3 つです。どれもコンテナの中から出力された値なので、起動の失敗と取り違えることはありません。不採用の判断は変わりません。
 
@@ -137,4 +147,6 @@ Apple container の新しい版で、次の 4 つが揃ったら測り直しま�
 - `--ipc=none`
 - `inspect` の `--format`（または、同じことができる JSON 出力）
 
-手順は、同じスクリプトを実行するだけです（`bash scripts/verify_apple_container.sh 10`）。そのときは、`METIS_VERIFY_IMAGE` で digest を固定してください。
+計測に使った Apple container は、計測のあとで Mac から削除しました。直した版のスクリプトでは、まだ測っていません。
+
+手順は、同じスクリプトを実行するだけです（`bash scripts/verify_apple_container.sh 10`）。`METIS_VERIFY_IMAGE` で digest を固定しないと、スクリプトは実行を止めます。
