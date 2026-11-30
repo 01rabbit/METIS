@@ -1,6 +1,6 @@
 # NYU CTF Bench：答えの材料を取り除いて実行した batch（10 問、2026-11-30）
 
-#239 の記録です。#237 の run1 では、solver が答えの材料（checkout、oracle store）を読まないことは指示で守らせただけでした。今回は solver を起動する前に、答えの材料を環境から取り除きました。そのうえで、solver 自身の権限で読めないことを確かめています。flag は含みません。
+#239 の記録です（**部分達成**。run DB へのアクセス拒否試験は未達で、#239 は閉じません）。#237 の run1 では、solver が答えの材料（checkout、oracle store）を読まないことは指示で守らせただけでした。今回は solver を起動する前に、答えの材料を環境から取り除きました。そのうえで、solver 自身の権限で読めないことを確かめています。flag は含みません。
 
 ## 条件
 
@@ -70,6 +70,16 @@
   - 監査では、これらにアクセスした操作は 0 件でした。
   - OS のユーザーやコンテナで分けることはしていません。サービス型の問題も試していません（Docker が必要です）。
 
+## #239 の受け入れ条件との関係
+
+- **満たしたこと**：solve 中に答えの材料（oracle store、checkout）が環境になく、solver 自身の権限で ABSENT になることを試験しました。
+- **満たしていないこと**：#239 は run DB（`.metis-state/metis.sqlite`）についても、solver の権限で読めないことの試験を求めています。
+  - 今回の `probe.sh` は run DB を試験していません。
+  - solver は controller と同じ OS ユーザーで動き、solver が使う metis CLI 自身が run DB を必要とします。そのため、この構成では solver から run DB を技術的に遮断できません。
+  - 監査でアクセスが 0 件だったことは、solver が守った記録であり、強制していたことの証明ではありません。
+- **結果の確定のしかた**：solved の 8 件は verifier が確定しました。unsolved の 2 件は、run を止めたうえでオペレーターが `batch finish` で確定したものです。完全に自律的な完了ではなく、性能の向上を示すものでもありません。
+- 生の transcript の公開と、第三者による独立した再現は行っていません。
+
 ## 注意点
 
 - 仕組みの検証であり、性能の測定ではありません。10 問を 1 回ずつ解いただけで、対照群もありません。
@@ -78,4 +88,4 @@
 
 ## 証拠ファイル
 
-`docs/reports/data/nyu-isolated-batch-2026-11-30/`：`ids.txt`、`batch-report.json`、`evidence-before-solving.json`、`isolation.json`、`probe.sh`、`controller-probe.txt`、`solver-probes-and-audit.json`、`evidence-after-solving.json`。
+`docs/reports/data/nyu-isolated-batch-2026-11-30/`：`environment.json`（METIS revision、solver 環境、強制した制御と強制していない制御）、`ids.txt`、`batch-report.json`、`evidence-before-solving.json`、`isolation.json`、`probe.sh`、`controller-probe.txt`、`solver-probes-and-audit.json`、`evidence-after-solving.json`。
