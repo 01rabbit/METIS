@@ -1,7 +1,7 @@
 # MOD U-25 2026 の対策: 作業計画と実装計画
 
 - 作成: 2026-11-29（HUGIN、マスターの指示による）。第 9 版（レビュー R1〜R8 の指摘を反映）
-- 状態: 確定（R8 で高・中の指摘が 0 件になった。レビュー記録は末尾の 10 章）。段 A・C・D・E は実装済み。段 B は合格基準を満たさず停止（`docs/reports/munin-case-eval-2026-11-29.md` 5 章、判断待ち）
+- 状態: 確定（R8 で高・中の指摘が 0 件になった。レビュー記録は末尾の 10 章）。段 A〜E を実装済み。段 B はカードとしては合格基準を満たさず、固定の手順としてブリーフに添える形で入れた（`docs/reports/munin-case-eval-2026-11-29.md` 5 章）
 - 作業ブランチ: `claude/exciting-maxwell-p38sca`
 - 前提資料: `docs/contests/modcc-u25-2026-issues.md`、`docs/adr/0007-enforced-contest-control-loop.md`、
   `knowledge/reference/mod-u25-2026-official.md` の #25 カード
