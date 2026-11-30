@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # A newer commit on the same pull request supersedes the older run; main runs always finish.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   linux-arm64-seccomp:
     runs-on: ubuntu-24.04-arm
@@ -42,11 +47,5 @@ jobs:
         run: python -m pytest -ra tests/test_codex_isolation.py
       - name: Issue 11 acceptance tests
         run: python -m pytest -ra tests/test_agent_orchestration.py tests/test_ctf_orchestration.py
-      - name: Full test suite
-        run: python -m pytest -ra
-      - name: Ruff
-        run: python -m ruff check src tests scripts
-      - name: Mypy
-        run: python -m mypy src/metis
-      - name: Build distributions
-        run: python -m build
+      # The full suite, ruff, mypy and the build run once, in checks.yml (python job, locked
+      # dependencies). This job keeps only what needs bubblewrap or is an acceptance gate.
