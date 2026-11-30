@@ -459,9 +459,9 @@ mask・鍵（`(0x)?[0-9a-fA-F]+` の並び。長い並びの規則の除外も�
   で直列にする（run のロックの `locks/` とは別のディレクトリ）。`LOCK_NB` で最大 2 秒まで試し、取れなければ書き出しを
   やめて `findings_export_error` を返す（同期フォルダが遅い・止まったときに待ち続けない）。
 - ロックの規則: 発見のロックを持ったまま run のロックを取らない（発見のロックの中では DB と共有フォルダにしか
-  触れない）。run のロックを持ったまま発見のロックを取ることは、`finding add` と `finding list` でだけ起こりうる
+  触れない）。run のロックを持ったまま発見のロックを取ることは、`finding add`・`finding list`・`contest board` でだけ起こりうる
   （待ちは 2 秒まで）。
-- 書き出しは `finding add`、`finding export`、`finding list` でだけ行う。ブリーフ（`brief_for_run`・
+- 書き出しは `finding add`、`finding export`、`finding list`、`contest board` でだけ行う。ブリーフ（`brief_for_run`・
   `AgentScheduler.brief`）と `reference_for_run` は**取り込みだけ**を行い、書き出さない。`AgentScheduler.brief` は
   solver の起動の間 run のロックを持っている（`agent_scheduler.py:377`・`:429`）ので、そこで共有フォルダへの書き込み
   を待たないため。取り込みは発見のロックを取らない（DB への書き込みは一意制約で重複を防ぐ）。
