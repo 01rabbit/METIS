@@ -36,7 +36,6 @@ from metis.core.codex_session import CodexSession
 from metis.core.contracts import RunStatus
 from metis.core.ctf_orchestration import AgentLedger, assigned_artifact_scope
 from metis.core.intent_identity import intent_identity
-from metis.core.reference_kb import METHOD_NOTES
 from metis.core.run_lock import locked, run_lock
 from metis.core.runtime import ToolRequest
 
@@ -622,7 +621,6 @@ class AgentScheduler:
             "prior_knowledge": prior_knowledge,
             "related_writeups": related_writeups,
             "reference_knowledge": reference_knowledge,
-            "method_notes": list(METHOD_NOTES),
             "tools": profile.recommended_tools, "max_turns": next(
                 (job["max_turns"] for job in self.jobs(run_id) if job["assignment_id"] == assignment["assignment_id"]),
                 assignment.get("max_turns", profile.max_turns)),

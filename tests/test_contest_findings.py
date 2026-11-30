@@ -402,3 +402,28 @@ def test_old_database_without_tables_does_not_break_briefs(tmp_path, library):
                                            evaluation_split="practice")["run_id"]
     brief = KnowledgeBase(database).brief_for_run(run_id)
     assert "findings" not in brief and "split_error" not in brief
+
+
+def test_method_notes_appear_only_where_a_stuck_solver_looks(tmp_path, library, monkeypatch, capsys):
+    from metis.core.reference_kb import METHOD_NOTES
+
+    share = tmp_path / "share"
+    share.mkdir()
+    database, _, run_id = operator(tmp_path, "UserA", share)
+    brief = KnowledgeBase(database).brief_for_run(run_id)
+    assert "method_notes" not in brief and METHOD_NOTES[0] not in brief["text"]
+    assignment = {"assignment_id": "w1:1", "role": "crypto-specialist", "objective": "解く", "deliverable": "report"}
+    assert "method_notes" not in AgentScheduler(database, BridgeHost()).brief(run_id, assignment, "b" * 16)
+    for argv in (["memory", "--database", str(database), "search", "回転と排他的論理和", "--run", run_id,
+                  "--reference"],
+                 ["finding", "--database", str(database), "list", "--run", run_id]):
+        monkeypatch.setattr(sys, "argv", ["metis", *argv])
+        assert main() == 0
+        assert json.loads(capsys.readouterr().out)["method_notes"] == list(METHOD_NOTES)
+    note = tmp_path / "plain.bin"
+    note.write_bytes(b"x")
+    unlisted = CodexSession(database).intake(title="t", description="d", paths=[note])["run_id"]
+    monkeypatch.setattr(sys, "argv", ["metis", "memory", "--database", str(database), "search", "回転",
+                                      "--run", unlisted, "--reference"])
+    assert main() == 0
+    assert "method_notes" not in json.loads(capsys.readouterr().out)

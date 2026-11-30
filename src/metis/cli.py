@@ -216,6 +216,10 @@ def _finding_command(args: argparse.Namespace) -> dict[str, Any]:
         output["findings_export_error"] = export_error
     if split_error:
         output["split_error"] = split_error
+    if args.run_id:
+        from metis.core.reference_kb import METHOD_NOTES
+
+        output["method_notes"] = list(METHOD_NOTES)  # solvers run this when two hypotheses failed
     return output
 
 
@@ -1067,6 +1071,11 @@ def main() -> int:
                             args.run_id, title="", text=args.query,
                             categories=[args.category] if args.category else None, contest=args.contest,
                             limit=args.limit, source="memory_search")
+                        if knowledge.session.context(args.run_id).get("evaluation_split") in {"practice",
+                                                                                               "competition"}:
+                            from metis.core.reference_kb import METHOD_NOTES
+
+                            output["method_notes"] = list(METHOD_NOTES)  # the stuck-time re-search
                 else:
                     output = {"cards": knowledge.search(args.query, category=args.category, limit=args.limit)}
                     if args.reference:

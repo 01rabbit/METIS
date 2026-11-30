@@ -388,7 +388,9 @@ def cached_library(directory: Path | None = None) -> ReferenceLibrary:
 
 # Stage B of docs/plans/2026-11-29-u25-countermeasures.md: the two method rules could not be made
 # retrievable without copying one case's wording (docs/reports/munin-case-eval-2026-11-29.md section 5),
-# so they ride along with every brief instead of competing in the ranking.
+# so they are printed where a stuck solver looks (`memory search --reference --run` and
+# `finding list --run`, the two commands the solver definitions say to run after two failed
+# hypotheses) instead of competing in the ranking or riding along with every brief.
 METHOD_NOTES = (
     ("部分構造（回転・XOR・加算など）が分かったら、等価な書き方（演算の順序の入れ替え、XOR の内側と外側、"
      "バイト順）をすべて並べ、形ごとの残りの値に候補を照合する。構造が分かるたびに、復元できるかの見積もりも"
@@ -427,8 +429,6 @@ def render_brief(brief: dict) -> str:
     findings = brief.get("findings") or []
     if not lines:
         lines.append("【MUNIN】該当するカードなし。")
-    lines.append("【詰まったときの手順（大会に依存しない。U-25 2026 の振り返りから）】")
-    lines.extend(f"- {note}" for note in METHOD_NOTES)
     if findings:
         lines.append("【この問題の発見（他の solver・相手の操作者の記録。根拠を自分で確かめること）】")
         lines.append(str(brief.get("findings_notice") or ""))

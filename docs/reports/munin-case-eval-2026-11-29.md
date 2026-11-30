@@ -78,7 +78,12 @@
 
 ### 採った対応（2026-11-30）
 
-推奨案 1 を採った。方法論の 2 行は参照カードにせず、`reference_kb.METHOD_NOTES` として、すべてのブリーフ
-（`memory brief --text` の「【詰まったときの手順】」）、`AgentScheduler.brief` の `method_notes`、Codex の
-specialist のプロンプトに常に添える。検索で選ばれる必要がないので、この評価の合格基準は適用しない。
-マスターの判断で案 2・3 に変える場合は、`METHOD_NOTES` とその 3 か所の参照を外せば元に戻る。
+案 1 を修正して採った（マスターの判断、2026-11-30）。方法論の 2 行は参照カードにせず、`reference_kb.METHOD_NOTES`
+として、solver が詰まったときに打つ 2 つのコマンドの出力（`memory search --reference --run` と
+`finding list --run` の `method_notes`）にだけ出す。solver の定義は、仮説が 2 つ外れたらこの 2 つを打つと決めている。
+
+- 最初の案（すべてのブリーフに添える）からの変更: ブリーフ、`AgentScheduler.brief`、Codex の specialist のプロンプト
+  には出さない。ナレッジを切った比較の条件（`memory_retrieval` 無効、held-out）に混ざる欠陥と、関係ない問題での
+  雑音を避けるため。`memory search --run` は run の split が practice か competition のときだけ出す。
+- 検索で選ばれる必要がないので、この評価の合格基準は適用しない。効果（2 行が出た run の解き方が変わるか）は
+  測っていない。次の練習大会か模擬大会で、出た run と出なかった run を比べて確かめる。
