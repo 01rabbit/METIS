@@ -167,6 +167,69 @@ def agent_scheduler_command(args: argparse.Namespace) -> Any:
                                specialist_turn_budget=args.specialist_turn_budget)
 
 
+def _finding_command(args: argparse.Namespace) -> dict[str, Any]:
+    """`metis finding add|list|export|import` (stage D of docs/plans/2026-11-29-u25-countermeasures.md)."""
+    from metis.core.codex_session import CodexSession
+    from metis.core.contest_findings import FIXED_LINE, ContestFindings
+    from metis.core.ctf_contest import ensure_competition_split
+
+    store = ContestFindings(args.database)
+    if args.finding_command == "add":
+        text = args.text if args.text is not None else store.read_text_file(args.text_file)
+        return store.add(args.run_id, args.kind, text, contest_id=args.contest_id, challenge_id=args.challenge_id,
+                         unlinked=args.unlinked)
+    if args.finding_command == "export":
+        error = store.export(args.contest_id)
+        return {"contest_id": args.contest_id, "exported": error is None,
+                **({"findings_export_error": error} if error else {})}
+    if args.finding_command == "import":
+        return {"contest_id": args.contest_id, **store.import_peers(args.contest_id, args.peer)}
+    challenges: list[str] | None
+    split_error = None
+    if args.run_id:
+        split_error = ensure_competition_split(args.database, args.run_id)
+        split = CodexSession(args.database).context(args.run_id).get("evaluation_split")
+        if split not in {"practice", "competition"}:
+            raise ValueError(f"findings are not available to {split} runs")
+        linked = store.links(args.run_id)
+        contests = sorted({contest for contest, _ in linked})
+        if len(contests) != 1:
+            raise ValueError("the run must be linked to exactly one contest board (it is linked to "
+                             + str(len(contests)) + ")")
+        contest_id = contests[0]
+        challenges = [challenge for _, challenge in linked]
+        if args.challenge_id is not None:
+            if args.challenge_id not in challenges:
+                raise ValueError("--challenge is not linked to this run")
+            challenges = [args.challenge_id]
+    else:
+        contest_id = args.contest_id
+        challenges = [args.challenge_id] if args.challenge_id else None
+    output: dict[str, Any] = {"contest_id": contest_id}
+    output.update(store.sync(contest_id, export=False, imports=True))
+    rows = store.rows(contest_id, challenges, limit=args.limit)
+    if rows:
+        output["findings_notice"] = FIXED_LINE
+    output["findings"] = rows
+    # The list also retries our own export (a solver sandbox may not have been able to write it).
+    export_error = store.export(contest_id) if _sharing(args.database, contest_id) else None
+    if export_error:
+        output["findings_export_error"] = export_error
+    if split_error:
+        output["split_error"] = split_error
+    if args.run_id:
+        from metis.core.reference_kb import METHOD_NOTES
+
+        output["method_notes"] = list(METHOD_NOTES)  # solvers run this when two hypotheses failed
+    return output
+
+
+def _sharing(database: Path, contest_id: str) -> bool:
+    from metis.core.contest_findings import read_share_settings, sharing_enabled
+
+    return sharing_enabled(read_share_settings(database, contest_id))
+
+
 def _explain_missing_session(reason: str) -> str:
     if "Codex session not found" in reason:
         return (reason + " (the run_id must come from `metis codex intake` or `metis web open`; "
@@ -276,6 +339,8 @@ def build_parser() -> argparse.ArgumentParser:
     contest_new.add_argument("url")
     contest_new.add_argument("--name")
     contest_new.add_argument("--max-parallel", type=int, default=4)
+    contest_new.add_argument("--ends", help="contest end, ISO 8601 with a time zone (e.g. 2026-11-29T18:00:00+09:00); "
+                                            "runs linked while it is ahead are labelled competition")
     contest_configure = contest_commands.add_parser(
         "configure", help="set platform/url/adapter/catalog and merge rules from stdin JSON")
     contest_configure.add_argument("contest_id")
@@ -716,6 +781,30 @@ def build_parser() -> argparse.ArgumentParser:
         vault_cmd.add_argument("--vault", type=Path, help="vault file (default: $METIS_ANSWER_VAULT or "
                                                           "~/.local/share/metis/answers.json)")
         vault_cmd.add_argument("--apply", action="store_true")
+    finding = sub.add_parser("finding", help="contest findings shared between solvers and operators")
+    finding.add_argument("--database", type=Path, default=Path(".metis-state/metis.sqlite"))
+    finding_commands = finding.add_subparsers(dest="finding_command", required=True)
+    finding_add = finding_commands.add_parser("add", help="record a structure/negative/decoy/environment finding")
+    finding_add.add_argument("run_id")
+    finding_add.add_argument("--kind", required=True, choices=("structure", "negative", "decoy", "environment"))
+    finding_text = finding_add.add_mutually_exclusive_group(required=True)
+    finding_text.add_argument("--text", help="10..300 characters; never a flag candidate or a credential")
+    finding_text.add_argument("--text-file", type=Path, help="file under .metis-state/work/ (written with Write)")
+    finding_add.add_argument("--contest", dest="contest_id", help="board contest (for a run that is not linked)")
+    finding_add.add_argument("--challenge", dest="challenge_id", help="board challenge (with --contest)")
+    finding_add.add_argument("--unlinked", action="store_true",
+                             help="HUGIN only: record for a run that is not linked to the board")
+    finding_list = finding_commands.add_parser("list", help="findings for a run's challenge, or for a contest")
+    finding_scope = finding_list.add_mutually_exclusive_group(required=True)
+    finding_scope.add_argument("--run", dest="run_id", help="solver form: contest and challenge come from the run")
+    finding_scope.add_argument("--contest", dest="contest_id", help="HUGIN form: the whole contest")
+    finding_list.add_argument("--challenge", dest="challenge_id")
+    finding_list.add_argument("--limit", type=int, default=20)
+    finding_export = finding_commands.add_parser("export", help="write this operator's findings to the share folder")
+    finding_export.add_argument("--contest", dest="contest_id", required=True)
+    finding_import = finding_commands.add_parser("import", help="read peers' findings from the share folder")
+    finding_import.add_argument("--contest", dest="contest_id", required=True)
+    finding_import.add_argument("--peer", action="append", default=None)
     memory = sub.add_parser("memory", help="MUNIN: reusable techniques and evidence-based revisions")
     memory.add_argument("--database", type=Path, default=Path(".metis-state/metis.sqlite"))
     memory_commands = memory.add_subparsers(dest="memory_command", required=True)
@@ -741,8 +830,12 @@ def build_parser() -> argparse.ArgumentParser:
     ref_used.add_argument("--verdict", required=True, choices=("helped", "not_helpful", "not_applicable"))
     ref_used.add_argument("--note", default="")
     reference_parser = memory_commands.add_parser(
-        "reference", help="reference layer: stats, retrieval eval, or withhold files from a run")
-    reference_parser.add_argument("action", choices=("stats", "eval", "exclude"))
+        "reference", help="reference layer: stats, retrieval eval, case eval, or withhold files from a run")
+    reference_parser.add_argument("action", choices=("stats", "eval", "cases", "exclude"))
+    reference_parser.add_argument("--file", dest="cases_file", type=Path,
+                                  help="case file for `cases` (default: the shipped knowledge/eval/cases.json)")
+    reference_parser.add_argument("--library", dest="library_dir", type=Path,
+                                  help="card directory for `cases` (default: the shipped cards only)")
     reference_parser.add_argument("--run", dest="run_id", help="run for `exclude`")
     reference_parser.add_argument("--source", action="append", default=[],
                                   help="reference file name to withhold from the run (repeatable)")
@@ -981,6 +1074,11 @@ def main() -> int:
                             args.run_id, title="", text=args.query,
                             categories=[args.category] if args.category else None, contest=args.contest,
                             limit=args.limit, source="memory_search")
+                        if knowledge.session.context(args.run_id).get("evaluation_split") in {"practice",
+                                                                                               "competition"}:
+                            from metis.core.reference_kb import METHOD_NOTES
+
+                            output["method_notes"] = list(METHOD_NOTES)  # the stuck-time re-search
                 else:
                     output = {"cards": knowledge.search(args.query, category=args.category, limit=args.limit)}
                     if args.reference:
@@ -999,6 +1097,11 @@ def main() -> int:
             elif args.memory_command == "reference":
                 from metis.core.reference_kb import cached_library, evaluate, library_dirs, stats
 
+                if args.action == "cases":
+                    from metis.core.reference_eval import evaluate_bundled
+
+                    print(json.dumps(evaluate_bundled(args.cases_file, args.library_dir), ensure_ascii=False))
+                    return 0
                 if args.action == "exclude":
                     if not args.run_id:
                         raise ValueError("exclude needs --run RUN_ID and at least one --source FILE")
@@ -1117,13 +1220,16 @@ def main() -> int:
                 output = {"counts": {key: len(value) for key, value in groups.items()},
                           "relabelled_practice": len(relabelled), "groups": groups}
             elif args.contest_command == "new":
-                output = contest_state.new(args.url, args.name, max_parallel=args.max_parallel)
+                output = contest_state.new(args.url, args.name, max_parallel=args.max_parallel, ends=args.ends)
             elif args.contest_command == "configure":
                 if not isinstance(payload, dict):
                     raise ValueError("configuration must be an object")
                 output = contest_state.configure(args.contest_id, payload)
             elif args.contest_command == "info":
                 output = contest_info_report(args.database, args.contest_id)
+                from metis.core.contest_findings import probe_writable, read_share_settings
+
+                output["share_writable"] = probe_writable(read_share_settings(args.database, args.contest_id))
             elif args.contest_command == "refresh":
                 output = refresh_contest(args.database, args.contest_id, listing_file=args.file,
                                          token_env=args.token_env, cookie_env=args.cookie_env)
@@ -1141,11 +1247,24 @@ def main() -> int:
                 output = contest_state.dispatch(args.contest_id)
             else:
                 output = contest_state.board(args.contest_id)
+                # HUGIN looks at the board after every wave: retry the findings export here (not in
+                # board(), which the dashboard and swarm call every few seconds).
+                from metis.core.contest_findings import ContestFindings
+
+                output.update(ContestFindings(args.database).sync(args.contest_id, export=True, imports=False))
             print(json.dumps(output))
             return 0
         except (OSError, ValueError, KeyError, TypeError, RuntimeError, sqlite3.Error) as exc:
             contest_reason = _explain_missing_session((str(exc).splitlines() or [type(exc).__name__])[0][:400])
             parser.exit(2, "Contest command rejected: " + contest_reason + "\n")
+    if args.command == "finding":
+        try:
+            output = _finding_command(args)
+            print(json.dumps(output, ensure_ascii=False))
+            return 0
+        except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError, sqlite3.Error) as exc:
+            finding_reason = (str(exc).splitlines() or [type(exc).__name__])[0][:400]
+            parser.exit(2, "Finding command rejected: " + finding_reason + "\n")
     if args.command == "agent":
         try:
             ledger = AgentLedger(args.database)

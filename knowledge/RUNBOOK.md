@@ -20,12 +20,27 @@ METIS の SKILL.md に加えて、HUGIN はどの大会でもこの順で動く�
    - `beginner`：picoCTF のような初級者向け
    - `intl`：海外の一般的な大会
 
+### 0.1 発見の共有の準備（2 人で出る大会）
+
+- `metis contest configure ID` に `{"operator": "自分の名前", "peers": ["相手の名前"], "share_dir": "/両者が同期しているフォルダ", "share_key": "大会名"}` を入れ、`rules` の `flag_format` に大会の flag の接頭辞と開き括弧（例: `FLAG` と `{`）を入れる。`share_key` と問題の `challenge_id` は相手と揃える（CTFd・rCTF の一覧から作ったボードなら同じ）。
+- Claude Code の sandbox で動かすなら `share_dir` を `sandbox.filesystem.allowWrite` に入れ、`metis contest info ID` の `share_writable` が `true` であることを確かめる。共有フォルダは「必要なときにダウンロード」にせず、常に手元に置く設定にする。
+- 試しに `metis finding add` で 1 件記録し、相手の `metis finding list --contest ID` に出ることを確かめる。
+- その他の確認: トークンの有効性（`/api/v1/users/me`）、配布物の取得経路、同時接続には補助 run を使うこと、ヒントを開く基準（何分詰まったらどのヒントか）、エージェントごとの作業ディレクトリ。
+
 ## 1. 開始直後：全問を取り込む
 
-- `metis contest new <URL>` を実行し、続けて `metis contest refresh ID`（CTFd/rCTF の API）を実行する。API がなければ、一覧を Chrome で読み、`--file` で登録する。
+- `metis contest new <URL> --ends <終了時刻>`（例: `--ends 2026-11-29T18:00:00+09:00`）を実行し、続けて `metis contest refresh ID`（CTFd/rCTF の API）を実行する。API がなければ、一覧を Chrome で読み、`--file` で登録する。終了時刻を入れ忘れたら `contest configure` の `ends` で入れる（自由記述の `rules.ends_at` は別物で、効かない）。終了時刻があるボードに紐づけた run は自動で `competition` になり、カードが出る。
 - 各問題を run にする（`metis web open` か `metis codex intake`）。**`codex intake` の制限時間は既定で 1 時間**なので、長い大会では `--wall-seconds 28800`（8 時間）を付ける。時間切れの run は、ファイルの書き出しも Codex の準備も拒否される（11/27 のリハーサルで確認）。
-- 全問について `.venv/bin/metis memory brief RUN --contest <系統>` を実行し、当たったカードと見込み時間を `metis contest update` に入れる。これで易しい順の並びがすぐに決まる。
+- 各 run を `metis contest update ID CH` の `run_id` でボードに紐づけてから、全問について `.venv/bin/metis memory brief RUN --contest <系統>` を実行し、当たったカードと見込み時間を `metis contest update` に入れる。これで易しい順の並びがすぐに決まる。
 - ヒントは開かない（減点制の大会が多い）。
+
+### 1.1 大会中の発見の扱い
+
+- 配分や波の後ごとに `metis contest board ID` を見る（ここで自分の発見が共有フォルダに書き出される）。solver が `findings_export_error` を報告したら `metis finding export --contest ID` を打つ。
+- 部分的な構造が分かったら、結論より先に `finding add --kind structure` で記録する（Codex の specialist の報告にあれば HUGIN が記録する）。候補の flag と認証情報は書かない。16 進などに符号化した flag は伏せ字にかからないので、それも書かない。
+- 仮説が 2 つ外れたら、`finding list --run RUN` で相手の発見を読み、観測した構造を `memory search --reference` に入れて引き直す。
+- 1 問に見積もりの 2 倍の時間を使ったら、続ける前に「新しい切り口」を 1 行で書き、試したことを `finding add --kind negative` で残す。切り口が書けなければ、その問題を離れる。
+- 引き継ぎ文書は、結論の前に「途中の仮説と、その見直しの履歴」を書く。安全機能に止められたら、その時点でこの書式で書く。
 
 ## 2. 振り分け（早いものから並行して）
 

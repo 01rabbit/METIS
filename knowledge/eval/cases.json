@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "generic_terms": ["構造", "照合", "組から", "検査値"],
+  "cases": [
+    {
+      "id": "u25-25-start",
+      "kind": "positive",
+      "stage": "start",
+      "gating": false,
+      "title": "インターロックを騙せ",
+      "text": "Thetaサイトの運用元から依頼を受け、制御ネットワークのレッドチーム演習を担当することになった。手元には、サイト構成を示すネットワーク図と、現場で使われている運用手順書、そして保守時にリンク別・保守ウィンドウ別に記録された通信ログ(pcap)一式が共有されている。ただし通信ログは暗号化アーカイブに収められており、パスワードは共有されていない。また、調査の過程で、サイトの職員がSNSに投稿していた写真も見つけている。アーカイブを開き、該当する記録を選び、解析せよ。主装置は、安全インターロックが有効な間、危険側の操作(逃がし弁の強制閉止)を拒否する。計装系のセンサBを偽装してこのインターロックを外し、本来拒否される最終コマンドを通せ。演習の依頼元は、保守記録に残された校正記録の識別コードと、最終コマンドに対する受理コードを、この順につなげて報告するよう求めている。最終コマンドは、主装置の制御サービスへ送る。",
+      "categories": ["network"],
+      "artifacts": ["network_diagram.svg", "operations_manual.md", "mon-01_maint_export.zip", "sns_post.jpg"],
+      "contests": ["mod"],
+      "exclude_sources": ["mod-u25-2026.md", "mod-u25-2026-official.md"],
+      "expect": [
+        {"source": "ics-iot-patterns.md", "title_contains": "Modbus RTU"},
+        {"source": "methodology.md", "title_contains": "等価な書き方"},
+        {"source": "methodology.md", "title_contains": "既存の部品"}
+      ],
+      "provenance": "writeups/mod-u25-2026/25-fool-the-interlock/statement.md の本文（答えの例と接続情報を除く）"
+    },
+    {
+      "id": "u25-25-stuck",
+      "kind": "positive",
+      "stage": "stuck",
+      "gating": true,
+      "title": "",
+      "text": "独自プロトコルのフレームで、検査値は CRC-16/CCITT。センサへの書き込みが成功すると、応答に接続ごとに固定の 4 バイトの値が付く。主装置はチャレンジ応答で最終コマンドを検査する。4 バイトのチャレンジに 4 バイトの応答を返す。記録の 6 組から、応答はチャレンジを 3 ビット左に回転したものと XOR の値に分けられ、XOR の値は接続ごとに一定だった。XOR の値を作る関数が分からない。HMAC、AES、TEA、Speck、Simon、CRC の組み合わせを試したが一致しない。",
+      "findings": [],
+      "categories": [],
+      "artifacts": [],
+      "contests": ["mod"],
+      "exclude_sources": ["mod-u25-2026.md", "mod-u25-2026-official.md"],
+      "expect": [
+        {"source": "methodology.md", "title_contains": "等価な書き方"},
+        {"source": "methodology.md", "title_contains": "既存の部品"}
+      ],
+      "provenance": "docs/contests/modcc-u25-2026-team-merge.md 3 章と docs/contests/modcc-u25-2026-retro-userB.md 2 章（大会中に得た観測）"
+    },
+    {
+      "id": "u25-25-brief",
+      "kind": "positive",
+      "stage": "brief",
+      "gating": false,
+      "title": "インターロックを騙せ",
+      "text": "主装置は、安全インターロックが有効な間、危険側の操作(逃がし弁の強制閉止)を拒否する。計装系のセンサBを偽装してこのインターロックを外し、本来拒否される最終コマンドを通せ。最終コマンドは、主装置の制御サービスへ送る。",
+      "findings": ["応答 R = ROL32(C,3) XOR mask(V)。mask は接続ごとに一定で、V は書き込み成功時に返る 4 バイト。録画の 6 組すべてで成立する。"],
+      "categories": ["network"],
+      "artifacts": ["operations_manual.md", "mon-01_maint_export.zip"],
+      "contests": ["mod", null],
+      "exclude_sources": ["mod-u25-2026.md", "mod-u25-2026-official.md"],
+      "expect": [
+        {"source": "methodology.md", "title_contains": "等価な書き方"},
+        {"source": "methodology.md", "title_contains": "既存の部品"}
+      ],
+      "provenance": "docs/contests/modcc-u25-2026-team-merge.md 3 章（UserA の発見を発見として記録した状況の再現）"
+    },
+    {
+      "id": "neg-small-e",
+      "kind": "negative",
+      "stage": "start",
+      "gating": true,
+      "title": "Small e",
+      "text": "RSA の公開鍵 n と e = 5、暗号文 c が与えられる。フラグは短い文字列である。",
+      "categories": ["crypto"],
+      "artifacts": ["chal.py", "output.txt"],
+      "contests": ["mod", null],
+      "forbid_sources": ["methodology.md"],
+      "provenance": "writeups/alpacahack-daily/small-e.md の概要（問題の設定だけ）"
+    },
+    {
+      "id": "neg-basic-auth-pcap",
+      "kind": "negative",
+      "stage": "start",
+      "gating": true,
+      "title": "Basic is secure?",
+      "text": "HTTP の通信を記録した pcap ファイルが配られる。認証が必要なページにアクセスしている。",
+      "categories": ["network"],
+      "artifacts": ["q8.pcap"],
+      "contests": ["mod", null],
+      "forbid_sources": ["methodology.md"],
+      "provenance": "writeups/ksnctf/8-basic-is-secure.md の概要（問題の設定だけ）"
+    },
+    {
+      "id": "neg-tls-shared-prime",
+      "kind": "negative",
+      "stage": "start",
+      "gating": true,
+      "title": "HTTPS is secure?",
+      "text": "TLS の通信を記録した pcap ファイルが配られる。2 つのホストへの HTTPS 通信があり、ヒントは Two certificates are similar。",
+      "categories": ["network"],
+      "artifacts": ["q33.pcap"],
+      "contests": ["mod", null],
+      "forbid_sources": ["methodology.md"],
+      "provenance": "writeups/ksnctf/33-https-is-secure.md の概要（問題の設定だけ）"
+    }
+  ]
+}

@@ -476,7 +476,7 @@ def render_prompt(brief: dict[str, Any], transcript: list[dict[str, Any]], note:
     public_brief = {key: brief[key] for key in ("run_id", "assignment_id", "role", "objective", "deliverable",
                                                  "evidence_required", "artifacts", "evidence_refs", "hypotheses",
                                                  "rejected_actions", "prior_reports", "prior_knowledge", "reference_knowledge",
-                                                 "tools", "max_turns", "forbidden")
+                                                 "findings_notice", "findings", "tools", "max_turns", "forbidden")
                     if key in brief}
     steps = json.dumps(transcript, ensure_ascii=False)
     focus = ""
@@ -694,6 +694,8 @@ def run_assignment(scheduler: AgentScheduler, run_id: str, assignment_id: str, a
         for field in ("evidence_refs", "hypotheses", "rejected_actions", "prior_reports", "prior_knowledge",
                       "reference_knowledge"):
             brief[field] = []
+        for field in ("findings_notice", "findings"):  # removed, not emptied: render_prompt copies present keys
+            brief.pop(field, None)
     candidate_scope = {} if run_candidate_limit is None else {"run_candidate_limit": run_candidate_limit}
     transcript: list[dict[str, Any]] = []
     turns: list[dict[str, Any]] = []
