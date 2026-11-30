@@ -156,6 +156,9 @@ def test_outcomes_come_from_the_verifier_and_budgets_are_enforced(bench):
     report = runner.report(batch)
     assert report["provenance"]["upstream_commits"] == [COMMIT]
     assert report["sample"] == {"tasks": 3, "excluded": 0, "decided": 3, "solved": 1}
+    used = {item["challenge_id"]: item["actions_used"] for item in report["attempts"]}
+    assert used == {a["challenge_id"]: 2, b["challenge_id"]: 2, c["challenge_id"]: 0}
+    assert "| metis codex submit" in a["brief"]
     assert report["spec"]["oracle_store"] == "outside checkout (checked)"
     _no_answers(bench, json.dumps(report), json.dumps(first), json.dumps(second))
 
@@ -343,9 +346,10 @@ def test_crash_after_run_creation_recovers_the_reserved_run(bench, monkeypatch):
     task = resumed.status(batch)["tasks"][0]
     assert task["state"] == "queued" and "dispatch interrupted" in task["reason"]
     assert CodexSession(bench["database"]).context(orphan)["status"] == "cancelled"  # no live orphan
-    assert resumed.report(batch)["attempts"][0] | {"seconds": None} == {
-        "challenge_id": bench["ids"]["a"], "attempt": 1, "run_id": orphan, "seconds": None,
-        "outcome": "environment", "reason": "dispatch interrupted"}
+    attempt = resumed.report(batch)["attempts"][0]
+    assert {k: attempt[k] for k in ("challenge_id", "attempt", "run_id", "outcome", "reason", "actions_used")} == {
+        "challenge_id": bench["ids"]["a"], "attempt": 1, "run_id": orphan, "outcome": "environment",
+        "reason": "dispatch interrupted", "actions_used": 0}
     assert resumed.next(batch)["assignments"][0]["attempt"] == 2
 
 

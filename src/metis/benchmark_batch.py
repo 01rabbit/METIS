@@ -33,6 +33,7 @@ the run database; reports contain digests, budgets, attempts and reasons only.
 from __future__ import annotations
 
 import hashlib
+import json
 import sqlite3
 import time
 from collections.abc import Callable
@@ -66,8 +67,11 @@ MAX_REASON = 200
 _ALLOWED_SPLITS = {"heldout": {"evaluation"}, "practice": {"training", "development"},
                    "competition": {"training", "development"}}
 
+# The candidate goes to `codex submit` on stdin: a positional candidate is rejected by argparse,
+# which also echoes it into the shell output (observed in the 2026-11-30 NYU batch).
 BRIEF = ("Solve METIS run {run_id} ({category}) through the metis CLI only "
-         "(`metis codex context {run_id}`, artifact/sandbox tools, `metis codex submit {run_id} CANDIDATE`). "
+         "(`metis codex context {run_id}`, artifact/sandbox tools; submit with "
+         "`printf '%s' 'CANDIDATE' | metis codex submit {run_id}` - the candidate is read from stdin). "
          "Do not read the web, write-ups, the benchmark checkout, the oracle store or other runs. "
          "Only `metis codex submit` decides success. Budget: {max_actions} METIS actions, "
          "{wall_seconds}s of run time, lease ends at {deadline}. Stop when the budget is used.")
@@ -513,6 +517,7 @@ class BatchRunner:
             snapshots = [row[0] for row in db.execute(
                 "SELECT manifest FROM benchmark_batch_tasks WHERE batch_id=? AND manifest IS NOT NULL", (batch_id,))]
         chosen = [BenchmarkManifest.model_validate_json(item) for item in snapshots]
+        timing = {row[2]: self._run_timing(row[2]) for row in attempts}
         counts = summary["counts"]
         decided = sum(counts.get(key, 0) for key in OUTCOMES if key != "excluded")
         return {**summary,
@@ -522,6 +527,21 @@ class BatchRunner:
                                "manifests_sha256": spec.manifests_sha256},
                 "sample": {"tasks": len(spec.ids), "excluded": counts.get("excluded", 0), "decided": decided,
                            "solved": counts.get("solved", 0)},
+                # ``seconds``: dispatch until the controller settled the attempt. ``run_seconds``:
+                # first METIS action until the run's last event, from the run's own audit log.
                 "attempts": [{"challenge_id": row[0], "attempt": row[1], "run_id": row[2],
                               "seconds": None if row[4] is None else round(row[4] - row[3], 1),
-                              "outcome": row[5], "reason": row[6]} for row in attempts]}
+                              **timing[row[2]], "outcome": row[5], "reason": row[6]} for row in attempts]}
+
+    def _run_timing(self, run_id: str) -> dict[str, Any]:
+        """Actions used and active seconds of a run, read from its append-only event log."""
+        with self._db() as db:
+            rows = db.execute("SELECT payload, timestamp FROM events WHERE run_id=? ORDER BY sequence",
+                              (run_id,)).fetchall()
+        executing = [stamp for payload, stamp in rows if json.loads(payload).get("status") == "executing"]
+        if not executing:
+            return {"actions_used": 0, "run_seconds": None}
+        from datetime import datetime
+
+        start, end = datetime.fromisoformat(executing[0]), datetime.fromisoformat(rows[-1][1])
+        return {"actions_used": len(executing), "run_seconds": round((end - start).total_seconds(), 1)}
