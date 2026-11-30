@@ -142,10 +142,12 @@ def present(text: str, flag_format: str | None = None) -> str:
     return redact(normalize(text), flag_format)
 
 
-def digest(kind: str, text: str) -> str:
-    """Duplicate key. Always computed from text that has already been redacted (our stored text, or the
-    peer's exported text), so the database never holds a hash of an unredacted secret."""
-    return hashlib.sha256(f"{kind}\0{text}".encode()).hexdigest()
+def digest(kind: str, normalized: str) -> str:
+    """Duplicate key, computed from the text after the default redaction (no contest-specific
+    ``flag_format``). The database therefore never holds a hash of text that redaction would hide,
+    and the key does not change when ``flag_format`` is set later on either side (the stored text is
+    redacted with ``flag_format`` on top). Used the same way for local and imported findings."""
+    return hashlib.sha256(f"{kind}\0{redact(normalized)}".encode()).hexdigest()
 
 
 # -- settings ------------------------------------------------------------------------------------
@@ -155,6 +157,12 @@ def ensure_share_columns(db: sqlite3.Connection) -> None:
     for name in SHARE_COLUMNS:
         if columns and name not in columns:
             db.execute(f"ALTER TABLE ctf_contest_meta ADD COLUMN {name} TEXT")
+    if columns:
+        # share_key is unique per database (two boards must not write one share file). The check in
+        # `contest configure` gives the readable error; the index holds even under concurrent writers.
+        with contextlib.suppress(sqlite3.IntegrityError):  # an older database already holding duplicates
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS ctf_contest_meta_share_key "
+                       "ON ctf_contest_meta(share_key) WHERE share_key IS NOT NULL")
 
 
 def validate_share_settings(changes: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
@@ -171,9 +179,10 @@ def validate_share_settings(changes: dict[str, Any], current: dict[str, Any]) ->
     if "peers" in changes:
         peers = changes["peers"]
         if (not isinstance(peers, list) or len(peers) > 4
-                or any(not isinstance(peer, str) or not NAME_RE.fullmatch(peer) for peer in peers)
+                or any(not isinstance(peer, str) or not NAME_RE.fullmatch(peer) or peer == RESERVED_OPERATOR
+                       for peer in peers)
                 or len(set(peers)) != len(peers)):
-            raise ValueError("peers must be up to 4 distinct names matching ^[A-Za-z0-9_-]{1,32}$")
+            raise ValueError("peers must be up to 4 distinct names matching ^[A-Za-z0-9_-]{1,32}$, not 'local'")
         out["peers"] = list(peers)
     peers_now = out.get("peers", current.get("peers") or [])
     if operator is not None and operator in peers_now:
@@ -416,13 +425,25 @@ class ContestFindings:
             raise ValueError(f"finding text must be {MIN_TEXT}..{MAX_TEXT} characters")
         settings = read_share_settings(self.database, target[0])
         stored = redact(normalized, settings.get("flag_format"))
-        operator = settings.get("operator") or RESERVED_OPERATOR
-        with sqlite3.connect(self.database) as db:
-            cursor = db.execute(
-                "INSERT OR IGNORE INTO contest_findings(contest_id,challenge_id,run_id,operator,origin,peer_id,digest,"
-                "kind,text,created) VALUES (?,?,?,?,'local',NULL,?,?,?,?)",
-                (target[0], target[1], run_id, operator, digest(kind, stored), kind, stored, time.time()))
-            identity = cursor.lastrowid if cursor.rowcount else None
+        db = sqlite3.connect(self.database, isolation_level=None)
+        try:
+            # Read the operator and insert under one write lock, so a concurrent first `contest configure`
+            # (which renames 'local' rows in its own write transaction) cannot leave a stale 'local' row.
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                row = db.execute("SELECT operator FROM ctf_contest_meta WHERE contest_id=?", (target[0],)).fetchone()
+                operator = (row[0] if row and row[0] else None) or RESERVED_OPERATOR
+                cursor = db.execute(
+                    "INSERT OR IGNORE INTO contest_findings(contest_id,challenge_id,run_id,operator,origin,peer_id,"
+                    "digest,kind,text,created) VALUES (?,?,?,?,'local',NULL,?,?,?,?)",
+                    (target[0], target[1], run_id, operator, digest(kind, normalized), kind, stored, time.time()))
+                identity = cursor.lastrowid if cursor.rowcount else None
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+            db.execute("COMMIT")
+        finally:
+            db.close()
         result: dict[str, Any] = {"contest_id": target[0], "challenge_id": target[1], "kind": kind,
                                   "finding_id": identity, "duplicate": identity is None}
         if split_error:
@@ -437,7 +458,7 @@ class ContestFindings:
 
     # read -------------------------------------------------------------------------------------
     def rows(self, contest_id: str, challenge_ids: list[str] | None = None, *, limit: int = 50,
-             kinds: tuple[str, ...] = KINDS) -> list[dict[str, Any]]:
+             kinds: tuple[str, ...] = KINDS, origin: str | None = None) -> list[dict[str, Any]]:
         settings = read_share_settings(self.database, contest_id)
         clauses, values = ["contest_id=?"], [contest_id]
         if challenge_ids is not None:
@@ -447,6 +468,9 @@ class ContestFindings:
             values.extend(challenge_ids)
         clauses.append("kind IN (" + ",".join("?" * len(kinds)) + ")")
         values.extend(kinds)
+        if origin is not None:
+            clauses.append("origin=?")
+            values.append(origin)
         try:
             with sqlite3.connect(self.database) as db:
                 found = db.execute(
@@ -476,10 +500,19 @@ class ContestFindings:
     def search_terms(self, run_id: str) -> list[str]:
         """Structure findings that may steer the reference search: this operator's first, then at most one
         from a peer, three in all (a peer cannot fill the query with its own text)."""
-        found = self.for_run(run_id, limit=BRIEF_LIMIT, kinds=("structure",)).get("findings", [])
-        local = [item["text"] for item in found if item["origin"] == "local"]
-        external = [item["text"] for item in found if item["origin"] == "external"][:1]
-        return (local[:3] + external)[:3]
+        linked = self.links(run_id)
+        contests = sorted({contest for contest, _ in linked})
+        if len(contests) != 1:
+            return []
+        self.sync(contests[0], export=False, imports=True)
+        challenges = [challenge for _, challenge in linked]
+        # Separate slots, chosen in the query: many (or newer) peer findings cannot evict our own.
+        local = [item["text"] for item in
+                 self.rows(contests[0], challenges, limit=3, kinds=("structure",), origin="local")]
+        external = [] if len(local) >= 3 else [
+            item["text"] for item in
+            self.rows(contests[0], challenges, limit=1, kinds=("structure",), origin="external")]
+        return local + external
 
     # share ------------------------------------------------------------------------------------
     def sync(self, contest_id: str, *, export: bool, imports: bool) -> dict[str, Any]:
@@ -541,10 +574,12 @@ class ContestFindings:
                     name = f"{settings['operator']}.json"
                     try:
                         existing = json.loads(_read_bounded(directory, name))
-                        if isinstance(existing, dict) and existing.get("findings") == findings:
-                            return None
-                    except (OSError, ValueError):
-                        pass  # missing, unreadable or invalid: write it
+                        if (isinstance(existing, dict) and existing.get("findings") == findings
+                                and existing.get("operator") == settings["operator"]
+                                and existing.get("share_key") == settings["share_key"]):
+                            return None  # exactly what a peer would accept: nothing to rewrite
+                    except SHARE_ERRORS:
+                        pass  # missing, unreadable, invalid or too deeply nested: rewrite it
                     payload = {"operator": settings["operator"], "share_key": settings["share_key"],
                                "generated_at": time.time(), "claims": [], "findings": findings}
                     temporary = f".tmp-{settings['operator']}-{uuid.uuid4().hex}"

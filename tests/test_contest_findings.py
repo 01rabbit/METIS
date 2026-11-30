@@ -5,6 +5,7 @@ import os
 import sqlite3
 import sys
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -561,3 +562,121 @@ def test_no_memory_arm_gets_no_findings(tmp_path, library):
     assignment = {"assignment_id": "w1:1", "role": "crypto-specialist", "objective": "解く", "deliverable": "report"}
     brief = scheduler.brief(run_id, assignment, "c" * 16)
     assert "findings" not in brief and "method_notes" not in brief and brief["reference_knowledge"] == []
+
+
+# -- Codex review of 852a2e5 ------------------------------------------------------------------------
+
+def test_peer_flood_cannot_evict_local_structure(tmp_path, library):  # H-01
+    share = tmp_path / "share"
+    share.mkdir()
+    database, _, run_id = operator(tmp_path, "UserB", share, peers=["UserA"])
+    ContestFindings(database).add(run_id, "structure", STRUCTURE)
+    _peer_file(share, "UserA", [{"id": n, "challenge_id": "25", "kind": "structure",
+                                 "text": f"別の構造についての観測事項 {n}"} for n in range(1, 10)])
+    terms = KnowledgeBase(database).search_terms_for_run(run_id)
+    assert terms[0] == STRUCTURE and len(terms) == 2
+
+
+def test_imported_digest_uses_redacted_text(tmp_path, library):  # H-02
+    import hashlib
+
+    share = tmp_path / "share"
+    share.mkdir()
+    database, contest_id, _ = operator(tmp_path, "UserB", share, peers=["UserA"])
+    raw = "Observed decoy token=" + "synthetic-test-secret"
+    _peer_file(share, "UserA", [{"id": 1, "challenge_id": "25", "kind": "decoy", "text": raw}])
+    assert ContestFindings(database).import_peers(contest_id)["peers"]["UserA"] == 1
+    with sqlite3.connect(database) as db:
+        stored, stored_digest = db.execute("SELECT text, digest FROM contest_findings").fetchone()
+    assert "synthetic-test-secret" not in stored
+    assert stored_digest != hashlib.sha256(f"decoy\0{raw}".encode()).hexdigest()
+    assert stored_digest == hashlib.sha256(f"decoy\0{redact(raw)}".encode()).hexdigest()
+
+
+def test_configure_revalidates_under_the_write_lock(tmp_path, library, monkeypatch):  # H-03
+    import metis.core.contest_findings as findings_module
+
+    database, contest_id, _ = operator(tmp_path, "UserA", tmp_path, configure=False)
+    board = ContestBoard(database)
+    board.configure(contest_id, {"operator": "UserA"})
+    real = findings_module.read_share_settings
+
+    def stale(db_path, contest):  # what a concurrent process read before UserA was committed
+        return {**real(db_path, contest), "operator": None}
+
+    monkeypatch.setattr(findings_module, "read_share_settings", stale)
+    with pytest.raises(ValueError, match="cannot change"):
+        board.configure(contest_id, {"operator": "UserB"})
+    monkeypatch.setattr(findings_module, "read_share_settings", real)
+    assert board.meta(contest_id)["sharing"]["operator"] == "UserA"
+    other = board.create({"name": "Other"})["contest_id"]
+    board.configure(other, {"share_key": "taken"})
+    with sqlite3.connect(database) as db, pytest.raises(sqlite3.IntegrityError):
+        db.execute("UPDATE ctf_contest_meta SET share_key='taken' WHERE contest_id=?", (contest_id,))
+
+
+def test_add_reads_the_operator_inside_its_write_transaction(tmp_path, library, monkeypatch):  # H-04
+    import metis.core.contest_findings as findings_module
+
+    database, contest_id, run_id = operator(tmp_path, "UserA", tmp_path, configure=False)
+    ContestBoard(database).configure(contest_id, {"operator": "UserA"})
+    real = findings_module.read_share_settings
+    monkeypatch.setattr(findings_module, "read_share_settings",
+                        lambda db_path, contest: {**real(db_path, contest), "operator": None})
+    ContestFindings(database).add(run_id, "structure", STRUCTURE)
+    with sqlite3.connect(database) as db:
+        assert db.execute("SELECT operator FROM contest_findings").fetchone()[0] == "UserA"
+
+
+def test_split_is_rechecked_after_waiting_for_the_run_lock(tmp_path, library):  # H-05
+    from metis.core.ctf_contest import ensure_competition_split
+    from metis.core.run_lock import run_lock
+
+    database, contest_id, run_id = operator(tmp_path, "UserA", tmp_path, configure=False)
+    with sqlite3.connect(database) as db:  # back to unlisted, still linked to the live board
+        db.execute("UPDATE codex_sessions SET evaluation_split='unlisted' WHERE run_id=?", (run_id,))
+    holding, release = threading.Event(), threading.Event()
+    outcome: list = []
+
+    def hold() -> None:
+        with run_lock(database, run_id):
+            holding.set()
+            release.wait(10)
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    holding.wait(5)
+    waiter = threading.Thread(target=lambda: outcome.append(ensure_competition_split(database, run_id,
+                                                                                     lock_timeout=8)))
+    waiter.start()
+    time.sleep(0.3)  # the waiter has passed its cheap check and is blocked on the run lock
+    with sqlite3.connect(database) as db:  # the contest ends meanwhile
+        db.execute("UPDATE ctf_contests SET ends=? WHERE contest_id=?", (time.time() - 1, contest_id))
+    release.set()
+    holder.join()
+    waiter.join()
+    assert outcome == [None]
+    assert CodexSession(database).context(run_id)["evaluation_split"] == "unlisted"
+
+
+@pytest.mark.parametrize("damage", ["nested", "operator"])
+def test_export_repairs_a_damaged_own_file(tmp_path, library, damage):  # M-01, M-02
+    share = tmp_path / "share"
+    share.mkdir()
+    database, contest_id, run_id = operator(tmp_path, "UserA", share)
+    ContestFindings(database).add(run_id, "structure", STRUCTURE)
+    path = share / "mod-u25-2026" / "UserA.json"
+    if damage == "nested":
+        path.write_text("[" * 100000 + "]" * 100000, encoding="utf-8")
+    else:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        path.write_text(json.dumps({**payload, "operator": "Mallory"}), encoding="utf-8")
+    assert ContestFindings(database).export(contest_id) is None
+    repaired = json.loads(path.read_text(encoding="utf-8"))
+    assert repaired["operator"] == "UserA" and repaired["findings"]
+
+
+def test_reserved_peer_name_is_refused(tmp_path, library):  # M-03
+    database, contest_id, _ = operator(tmp_path, "UserA", tmp_path, configure=False)
+    with pytest.raises(ValueError, match="local"):
+        ContestBoard(database).configure(contest_id, {"operator": "UserA", "peers": ["local"]})

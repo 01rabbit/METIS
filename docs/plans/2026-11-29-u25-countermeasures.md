@@ -381,7 +381,7 @@ CREATE TABLE IF NOT EXISTS contest_findings (
   operator TEXT NOT NULL,               -- 作者（6.2）
   origin TEXT NOT NULL CHECK (origin IN ('local','external')),
   peer_id INTEGER,                      -- external の元の id
-  digest TEXT NOT NULL,                 -- sha256(kind, 正規化した後・伏せ字の前の文)
+  digest TEXT NOT NULL,                 -- sha256(kind, 正規化し既定の伏せ字をかけた文)（実装後の改訂、11 章）
   kind TEXT NOT NULL CHECK (kind IN ('structure','negative','decoy','environment')),
   text TEXT NOT NULL,                   -- 伏せ字の後、10〜300 文字
   created REAL NOT NULL,
@@ -484,7 +484,7 @@ mask・鍵（`(0x)?[0-9a-fA-F]+` の並び。長い並びの規則の除外も�
   待たされる。これは限界として受け入れる（共有フォルダは常に手元にある設定を推奨し、RUNBOOK に書く）。新しい列や
   `contest_findings` の表がない古いデータベースでは、取り込みと一覧は何もしない（`OperationalError` を捕まえる。
   表と列は `ContestFindings` の初期化と `ContestBoard` の移行で作る）。
-- 一意制約の `digest` は、正規化した後・伏せ字をかける前の文から作る。取り込む側が後から `flag_format` を設定して
+- （11 章で改訂）一意制約の `digest` は、正規化した後・伏せ字をかける前の文から作る。取り込む側が後から `flag_format` を設定して
   伏せ字の結果が変わっても、同じ相手の発見を取り込み直したときに重複しない。書き出す側が後から `flag_format` を
   設定すると、ファイルの文が変わり、取り込む側では別の発見として重複する。両者とも大会前に `flag_format` を
   設定する（7 章）ので、これは限界として受け入れる。
@@ -823,3 +823,19 @@ solver（9 ファイルと swarm の指示）には、`finding add` の出力に
 
 8 回のレビュー（R1〜R8）で、高・中の指摘は 3・10 → 1・6 → 1・5 → 0・3 → 0・1 → 0・1 → 0・1 → 0・0 と減った。
 R8 で停止条件（高・中が 0 件のレビューが 1 回）を満たしたので、第 9 版で実装に入る。
+
+## 11. 実装後の改訂（PR #233 のレビューによる）
+
+この章は、実装の後に受けたレビューで変えた仕様を記録する。上の章の記述と食い違う場合は、この章が現行の仕様である。
+
+| 項目 | 現行の仕様 | 変えた理由 |
+|---|---|---|
+| `digest` | ローカルの発見も取り込んだ発見も、正規化した文に**既定の伏せ字**（`flag_format` なし）をかけた文から作る。保存する本文は、さらに `flag_format` の伏せ字をかけたもの | 伏せ字をかける前の文のハッシュを DB に残さないため（オーナーのレビュー P2-7、Codex の H-02）。既定の伏せ字の後から作るので、どちらの側で後から `flag_format` を設定しても `digest` は変わらない |
+| 16 進 | 128 ビット（32 桁）までは残し、それより長い並びは伏せる | 長い 16 進は秘密鍵やトークンである可能性が高いため（P2-7） |
+| 検索に入る発見 | 自分の `structure` の発見を最大 3 件、空きがあれば相手の発見を 1 件。取得の時点で枠を分ける | 相手の発見が多い・新しい場合に、自分の発見が押し出されないため（P2-4、Codex の H-01） |
+| `contest configure` | すべての項目を先に検証し、`BEGIN IMMEDIATE` の書き込みロックの下で `operator` を読み直してから、1 つのトランザクションで書く。`share_key` には DB の一意索引も付ける | 部分更新と、同時実行での `operator` の変更・`share_key` の重複を防ぐため（P2-3、Codex の H-03） |
+| `finding add` | `operator` の読み取りと挿入を 1 つの書き込みトランザクションで行う | 最初の `operator` の設定と同時に記録したときに、`local` の行が残らないため（Codex の H-04） |
+| split の自動変更 | run のロックを取った後で、紐づきと終了時刻と split を確かめ直す | ロックを待つ間に大会が終わった場合に、誤って `competition` にしないため（Codex の H-05） |
+| 書き出し | 今ある共有ファイルの `operator`・`share_key`・`findings` がすべて一致するときだけ書き直しを省く。読めない・壊れているときは書き直す | 壊れた自分のファイルを修復できるようにするため（Codex の M-01・M-02） |
+| `peers` | `local` を拒否する | 設定が通っても取り込みが必ず失敗する状態を防ぐため（Codex の M-03） |
+| 明示した問題への記録 | `--contest/--challenge` は run の紐づき先に限る。紐づいていない run は HUGIN 専用の `--unlinked` が要る | 無関係な問題への記録を防ぐため（P2-6） |

@@ -53,21 +53,26 @@ def ensure_competition_split(database: Path, run_id: str, *, lock_timeout: float
     """
     from metis.core.run_lock import run_lock
 
-    try:
+    def eligible() -> bool:
         with sqlite3.connect(database) as db:
             rows = db.execute(
                 "SELECT c.ends FROM ctf_contest_challenges AS b JOIN ctf_contests AS c "
                 "ON c.contest_id=b.contest_id WHERE b.run_id=?", (run_id,)).fetchall()
             current = db.execute("SELECT evaluation_split FROM codex_sessions WHERE run_id=?",
                                  (run_id,)).fetchone()
+        return (current is not None and current[0] == "unlisted"
+                and any(contest_is_live({"ends_at": row[0]}) for row in rows))
+
+    try:
+        if not eligible():  # cheap check first, so unrelated runs never wait for the run lock
+            return None
     except sqlite3.Error:
         return None  # no board (or no session table) in this database: nothing to relabel
-    if current is None or current[0] != "unlisted":
-        return None
-    if not any(contest_is_live({"ends_at": row[0]}) for row in rows):
-        return None
     try:
         with run_lock(database, run_id, timeout=lock_timeout):
+            # The contest may have ended, or the link may have changed, while we waited for the lock.
+            if not eligible():
+                return None
             CodexSession(database).set_split(run_id, "competition")
     except (OSError, sqlite3.Error, ValueError) as exc:
         return f"split not changed: {type(exc).__name__}: {str(exc)[:160]}"
@@ -205,9 +210,19 @@ class ContestBoard:
         name = self._text(main["name"], "name", 2, 160) if "name" in main else None
         rename_operator = share_values.get("operator") if current_share.get("operator") is None else None
         # 2. Write everything in one transaction.
-        db = sqlite3.connect(self.database)
+        db = sqlite3.connect(self.database, isolation_level=None)
         try:
-            with db:
+            db.execute("BEGIN IMMEDIATE")  # take the write lock before re-reading what was validated
+            try:
+                # Re-check, under the write lock, the settings another process may have changed since
+                # they were read above (operator is set once; share_key is unique per database).
+                locked_operator = db.execute("SELECT operator FROM ctf_contest_meta WHERE contest_id=?",
+                                             (contest_id,)).fetchone()
+                locked_operator = locked_operator[0] if locked_operator else None
+                if locked_operator != current_share.get("operator"):
+                    if "operator" in share_values and share_values["operator"] != locked_operator:
+                        raise ValueError("operator is already set for this contest and cannot change")
+                    rename_operator = None
                 key = share_values.get("share_key")
                 if key and db.execute("SELECT 1 FROM ctf_contest_meta WHERE share_key=? AND contest_id!=?",
                                       (key, contest_id)).fetchone():
@@ -230,6 +245,10 @@ class ContestBoard:
                         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='contest_findings'").fetchone():
                     db.execute("UPDATE contest_findings SET operator=? WHERE contest_id=? AND origin='local' "
                                "AND operator='local'", (rename_operator, contest_id))
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+            db.execute("COMMIT")
         finally:
             db.close()
         result = self.meta(contest_id)
