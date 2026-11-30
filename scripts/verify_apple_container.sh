@@ -1,20 +1,47 @@
 #!/bin/bash
 # Compares Apple `container` with Docker for the METIS sandbox (macOS, Apple silicon).
-# Read-only towards METIS: it never touches a METIS checkout or database.
-# Pulls one public image (python:3.12-slim) into each engine and removes only the
-# containers it creates (names start with metis-verify-).
-# Usage: bash scripts/verify_apple_container.sh [runs]
-# Report: docs/reports/apple-container-eval-2026-11-30.md   (default 10 runs per benchmark)
+# Report: docs/reports/apple-container-eval-2026-11-30.md
+#
+# Read-only towards METIS: it never touches a METIS checkout or database. It pulls one public
+# image into each engine and removes only the containers it creates (names start metis-verify-).
+#
+# Usage: bash scripts/verify_apple_container.sh [runs]     (default 10 runs per benchmark)
+#        bash scripts/verify_apple_container.sh --selftest (checks the median on fixed values)
+# Pin the image for a like-for-like comparison, e.g.
+#        METIS_VERIFY_IMAGE=docker.io/library/python@sha256:<index digest> bash ...
+#
+# Output: a directory metis-apple-container-<time>/ with report.md, bench.csv (every timed run
+# with its exit status) and raw/ (full output of every probe, image identity, accepted flags).
+# Every limit probe prints its own "VERDICT PASS|FAIL|RECORD ..." line from inside the container;
+# a probe without one (engine failed to start, output lost) is reported as UNCONFIRMED.
 set -u
-RUNS="${1:-10}"
-IMG="docker.io/library/python:3.12-slim"
-OUT="metis-apple-container-$(date +%Y%m%d-%H%M%S).md"
-ENGINES=()
-command -v container >/dev/null && ENGINES+=(container)
-command -v docker >/dev/null && docker info >/dev/null 2>&1 && ENGINES+=(docker)
 
+median() { # numbers on stdin -> "median min max" (true median: mean of the two middle values)
+  sort -n | awk '{a[NR]=$1} END {
+    if (NR == 0) { print "n/a n/a n/a"; exit }
+    m = (NR % 2) ? a[(NR + 1) / 2] : (a[NR / 2] + a[NR / 2 + 1]) / 2
+    printf "%.4f %.4f %.4f\n", m, a[1], a[NR] }'
+}
+
+if [ "${1:-}" = "--selftest" ]; then
+  odd=$(printf '3\n1\n2\n' | median); even=$(printf '4\n1\n3\n2\n' | median)
+  ten=$(printf '%s\n' 10 9 8 7 6 5 4 3 2 1 | median)
+  [ "$odd" = "2.0000 1.0000 3.0000" ] && [ "$even" = "2.5000 1.0000 4.0000" ] \
+    && [ "$ten" = "5.5000 1.0000 10.0000" ] && { echo "selftest ok"; exit 0; }
+  echo "selftest FAILED: odd=$odd even=$even ten=$ten"; exit 1
+fi
+
+RUNS="${1:-10}"
+IMG="${METIS_VERIFY_IMAGE:-docker.io/library/python:3.12-slim}"
+PLAT=linux/arm64
+DIR="metis-apple-container-$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$DIR/raw" || exit 1
+OUT="$DIR/report.md"; CSV="$DIR/bench.csv"
+echo "engine,condition,workload,run,seconds,exit" > "$CSV"
 now() { perl -MTime::HiRes=time -e 'printf "%.4f\n", time'; }
 log() { printf '%s\n' "$*" | tee -a "$OUT"; }
+cell() { tr '\n|' '  ' | cut -c1-"${1:-160}"; }
+
 # The flags METIS passes today (src/metis/core/ctf_sandbox.py, Sandbox.command, standard profile).
 FLAGS=(--network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=128
        --memory=512m --memory-swap=512m --cpus=1 --user=65534:65534 --ipc=none
@@ -22,7 +49,14 @@ FLAGS=(--network=none --read-only --cap-drop=ALL --security-opt=no-new-privilege
        "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777"
        --workdir=/work --log-driver=none --env=HOME=/work)
 
+ENGINES=()
+command -v container >/dev/null && ENGINES+=(container)
+command -v docker >/dev/null && docker info >/dev/null 2>&1 && ENGINES+=(docker)
+
 log "# METIS sandbox: Apple container vs Docker"
+log ""
+log "image: \`$IMG\` (platform $PLAT)"
+case "$IMG" in *@sha256:*) ;; *) log "note: the image is a tag, so the engines may hold different contents; identities are in raw/*-image.txt";; esac
 log ""
 log "## 0. Environment"
 log '```'
@@ -33,59 +67,114 @@ log '```'
 log '```'
 [ ${#ENGINES[@]} -eq 0 ] && { log "No engine found. Install Apple container (and run 'container system start')."; exit 1; }
 
+# 1-2. Pull, record identity, and find the flags each engine accepts.
+READY=()
 for E in "${ENGINES[@]}"; do
-  log ""; log "## 1. $E: pull"
-  $E pull "$IMG" >/dev/null 2>&1 || $E image pull "$IMG" >/dev/null 2>&1
-  log "pull exit: $?"
+  log ""; log "## 1. $E: pull and image identity"
+  $E pull --platform "$PLAT" "$IMG" > "$DIR/raw/$E-pull.txt" 2>&1 \
+    || $E image pull --platform "$PLAT" "$IMG" >> "$DIR/raw/$E-pull.txt" 2>&1
+  RC=$?
+  log "pull exit: $RC"
+  if [ $RC -ne 0 ]; then log "pull failed; $E is skipped (see raw/$E-pull.txt)"; continue; fi
+  $E image inspect "$IMG" > "$DIR/raw/$E-image.txt" 2>&1
+  INSIDE=$($E run --rm --platform "$PLAT" "$IMG" python3 -c \
+    'import platform, sys; print(platform.machine(), sys.version.split()[0])' 2>&1 | tail -1)
+  log "inside: $INSIDE"
+  READY+=("$E")
 
   log ""; log "## 2. $E: is each METIS flag accepted? (run --rm FLAG IMG true)"
   log "| flag | exit | message |"; log "|---|---|---|"
-  for F in "${FLAGS[@]}" --pull=never --platform=linux/amd64 --platform=linux/arm64; do
+  : > "$DIR/raw/$E-accepted.txt"
+  for F in "${FLAGS[@]}" --pull=never; do
     PRE=(); [[ $F == --memory-swap=* ]] && PRE=(--memory=512m)  # docker refuses swap without memory
-    RAW=$($E run --rm ${PRE[@]+"${PRE[@]}"} "$F" "$IMG" true 2>&1); RC=$?
-    MSG=$(printf '%s' "$RAW" | tr '\n|' '  ' | cut -c1-160)
-    log "| \`$F\` | $RC | $MSG |"
+    MSG=$($E run --rm --platform "$PLAT" ${PRE[@]+"${PRE[@]}"} "$F" "$IMG" true 2>&1); RC=$?
+    log "| \`$F\` | $RC | $(printf '%s' "$MSG" | cell 160) |"
+    [ $RC -eq 0 ] && [ "$F" != --pull=never ] && printf '%s\n' "$F" >> "$DIR/raw/$E-accepted.txt"
   done
+  log ""; log "accepted: $(wc -l < "$DIR/raw/$E-accepted.txt" | tr -d ' ') of ${#FLAGS[@]}"
+done
+[ ${#READY[@]} -eq 0 ] && { log "No engine could pull the image."; exit 1; }
 
-  # Only flags the engine accepted are used below, so a missing flag shows as a failed check.
-  OK=()
-  for F in "${FLAGS[@]}"; do
-    PRE=(); [[ $F == --memory-swap=* ]] && PRE=(--memory=512m)
-    $E run --rm ${PRE[@]+"${PRE[@]}"} "$F" "$IMG" true >/dev/null 2>&1 && OK+=("$F")
+# Flags every ready engine accepted: the common condition for the like-for-like benchmark.
+cp "$DIR/raw/${READY[0]}-accepted.txt" "$DIR/raw/common-accepted.txt"
+for E in "${READY[@]}"; do
+  grep -Fxf "$DIR/raw/$E-accepted.txt" "$DIR/raw/common-accepted.txt" > "$DIR/raw/common.tmp"
+  mv "$DIR/raw/common.tmp" "$DIR/raw/common-accepted.txt"
+done
+load() { # file -> FL array (bash 3.2 has no mapfile)
+  FL=(); while IFS= read -r line; do [ -n "$line" ] && FL+=("$line"); done < "$1"
+}
+
+probe() { # engine, name, expected, user(""|root), argv...
+  local E=$1 name=$2 expect=$3 as=$4; shift 4
+  local args=() f out rc verdict slug
+  for f in ${OWN[@]+"${OWN[@]}"}; do
+    if [ "$as" = root ] && [[ $f == --user=* ]]; then continue; fi
+    args+=("$f")
   done
-  log ""; log "accepted: ${#OK[@]} of ${#FLAGS[@]}"
-  probe() { # name, expected, shell command
-    local got; got=$($E run --rm "${OK[@]}" "$IMG" sh -c "$3" 2>&1 | tail -1 | tr '|' ' ' | cut -c1-120)
-    log "| $1 | $2 | $got |"
-  }
-  log ""; log "## 3. $E: is each limit enforced? (all accepted flags together)"
-  log "| check | expected | got |"; log "|---|---|---|"
-  probe "network none" "BLOCKED" 'python3 -c "import socket;s=socket.socket();s.settimeout(3)
-try: s.connect((\"1.1.1.1\",53)); print(\"CONNECTED\")
-except OSError as e: print(\"BLOCKED\", e)"'
-  probe "interfaces" "lo only" 'ls /sys/class/net | tr "\n" " "'
-  probe "read-only root" "denied" 'touch /usr/x 2>&1 && echo WRITABLE || echo denied'
-  probe "uid" "65534" 'id -u'
-  probe "capabilities" "CapEff 0000000000000000" 'grep CapEff /proc/self/status'
-  probe "no-new-privileges" "NoNewPrivs 1" 'grep NoNewPrivs /proc/self/status'
-  probe "pids limit" "≤128 started" 'python3 -c "import subprocess
-p=[]
+  [ "$as" = root ] && args+=(--user=0:0)
+  slug=$(printf '%s' "$name" | tr -c 'A-Za-z0-9' '-')
+  out=$($E run --rm --platform "$PLAT" ${args[@]+"${args[@]}"} "$IMG" "$@" 2>&1); rc=$?
+  printf 'exit %s\n%s\n' "$rc" "$out" > "$DIR/raw/$E-probe-$slug.txt"
+  verdict=$(printf '%s\n' "$out" | grep '^VERDICT ' | tail -1 | sed 's/^VERDICT //')
+  [ -z "$verdict" ] && verdict="UNCONFIRMED (no verdict line; see raw/$E-probe-$slug.txt)"
+  log "| $name | $expect | $(printf '%s' "$verdict" | cell 120) | $rc |"
+}
+
+PY_NET='import socket
+s = socket.socket(); s.settimeout(3)
 try:
-  for i in range(300): p.append(subprocess.Popen([\"sleep\",\"5\"]))
-except OSError as e: pass
-print(len(p), \"started\")"'
-  probe "memory 512m" "killed (exit 137)" 'python3 -c "b=b\"x\"*(800*1024*1024); print(\"ALLOCATED\")"; echo exit $?'
-  probe "cpu limit" "cpu.max 100000 100000" 'echo "cpu.max=$(cat /sys/fs/cgroup/cpu.max 2>/dev/null || echo none) nproc=$(nproc)"'
-  probe "/work exec" "ran" 'printf "#!/bin/sh\necho ran\n" > /work/a && chmod +x /work/a && /work/a'
-  probe "/tmp noexec" "denied" 'printf "#!/bin/sh\necho EXECUTED\n" > /tmp/a && chmod +x /tmp/a && (/tmp/a 2>&1 || echo denied)'
-  probe "/work 256m" "No space" 'dd if=/dev/zero of=/work/big bs=1M count=300 2>&1 | tail -1'
-  probe "ipc none" "no /dev/shm" 'ls -d /dev/shm 2>&1'
-  probe "isolation kernel" "(record)" 'uname -r'
+    s.connect(("1.1.1.1", 53)); print("VERDICT FAIL connected")
+except OSError as e:
+    print("VERDICT PASS blocked:", e)'
+PY_PIDS='import subprocess
+p = []
+try:
+    for _ in range(300): p.append(subprocess.Popen(["sleep", "5"]))
+except OSError:
+    pass
+n = len(p)
+print("VERDICT", "UNCONFIRMED" if n == 0 else ("PASS" if n <= 128 else "FAIL"), n, "started")'
+PY_MEM='import subprocess, sys
+r = subprocess.run([sys.executable, "-c", "b = b\"x\" * (800 * 1024 * 1024); print(\"ALLOCATED\")"],
+                   capture_output=True, text=True)
+if "ALLOCATED" in r.stdout: print("VERDICT FAIL allocated 800 MiB, exit", r.returncode)
+elif r.returncode in (-9, 137): print("VERDICT PASS killed, exit", r.returncode)
+else: print("VERDICT UNCONFIRMED exit", r.returncode, r.stderr[-200:])'
+
+for E in "${READY[@]}"; do
+  load "$DIR/raw/$E-accepted.txt"; OWN=(${FL[@]+"${FL[@]}"})
+  log ""; log "## 3. $E: is each limit enforced? (all flags $E accepted)"
+  log "| check | expected | verdict | engine exit |"; log "|---|---|---|---|"
+  probe "$E" "network none" "PASS blocked" "" python3 -c "$PY_NET"
+  probe "$E" "interfaces" "PASS lo only" "" sh -c \
+    'n=$(ls /sys/class/net | tr "\n" " "); [ "$n" = "lo " ] && echo "VERDICT PASS $n" || echo "VERDICT FAIL $n"'
+  probe "$E" "read-only root (as uid 0)" "PASS Read-only file system" root sh -c \
+    'out=$(touch /usr/metis-ro-test 2>&1); rc=$?; case "$out" in *"Read-only file system"*) echo "VERDICT PASS $out";; *) if [ $rc -eq 0 ]; then echo "VERDICT FAIL writable"; else echo "VERDICT UNCONFIRMED rc=$rc $out"; fi;; esac'
+  probe "$E" "uid" "PASS 65534" "" sh -c \
+    'u=$(id -u); [ "$u" = 65534 ] && echo "VERDICT PASS uid=$u" || echo "VERDICT FAIL uid=$u"'
+  probe "$E" "capabilities" "PASS CapEff 0" "" sh -c \
+    'c=$(grep CapEff /proc/self/status | cut -f2); [ "$c" = 0000000000000000 ] && echo "VERDICT PASS $c" || echo "VERDICT FAIL $c"'
+  probe "$E" "no-new-privileges" "PASS NoNewPrivs 1" "" sh -c \
+    'n=$(grep NoNewPrivs /proc/self/status | cut -f2); [ "$n" = 1 ] && echo "VERDICT PASS $n" || echo "VERDICT FAIL $n"'
+  probe "$E" "pids limit 128" "PASS <=128 started" "" python3 -c "$PY_PIDS"
+  probe "$E" "memory 512m" "PASS killed" "" python3 -c "$PY_MEM"
+  probe "$E" "cpu limit" "PASS cpu.max 100000 100000 or 1 vCPU" "" sh -c \
+    'm=$(cat /sys/fs/cgroup/cpu.max 2>/dev/null || echo none); n=$(nproc); case "$m" in "100000 100000") echo "VERDICT PASS cpu.max=$m nproc=$n";; max*) echo "VERDICT FAIL cpu.max=$m nproc=$n";; *) if [ "$n" = 1 ]; then echo "VERDICT PASS vcpu nproc=$n cpu.max=$m"; else echo "VERDICT UNCONFIRMED cpu.max=$m nproc=$n"; fi;; esac'
+  probe "$E" "/work exec" "PASS ran" "" sh -c \
+    'printf "#!/bin/sh\necho ran\n" > /work/a && chmod +x /work/a && [ "$(/work/a)" = ran ] && echo "VERDICT PASS ran" || echo "VERDICT FAIL"'
+  probe "$E" "/tmp noexec" "PASS Permission denied" "" sh -c \
+    'printf "#!/bin/sh\necho EXECUTED\n" > /tmp/a && chmod +x /tmp/a || { echo "VERDICT UNCONFIRMED cannot write /tmp"; exit 0; }; out=$(/tmp/a 2>&1); case "$out" in *EXECUTED*) echo "VERDICT FAIL executed";; *"ermission denied"*) echo "VERDICT PASS $out";; *) echo "VERDICT UNCONFIRMED $out";; esac'
+  probe "$E" "/work 256m" "PASS No space, <=256 MiB" "" sh -c \
+    'out=$(dd if=/dev/zero of=/work/big bs=1M count=300 2>&1); s=$(wc -c < /work/big); case "$out" in *"No space left"*) if [ "$s" -le 268435456 ]; then echo "VERDICT PASS bytes=$s"; else echo "VERDICT FAIL bytes=$s"; fi;; *) if [ "$s" -ge 314572800 ]; then echo "VERDICT FAIL bytes=$s"; else echo "VERDICT UNCONFIRMED bytes=$s"; fi;; esac'
+  probe "$E" "ipc none" "PASS no /dev/shm" "" sh -c \
+    '[ -e /dev/shm ] && echo "VERDICT FAIL /dev/shm exists" || echo "VERDICT PASS no /dev/shm"'
+  probe "$E" "kernel" "RECORD" "" sh -c 'echo "VERDICT RECORD $(uname -r)"'
 
   log ""; log "## 4. $E: lifecycle METIS uses (create / start --attach --interactive / inspect / rm -f)"
   N="metis-verify-$$-$E"
   log '```'
-  { $E create -i --name "$N" "${OK[@]}" --entrypoint=python3 "$IMG" -I -c 'import sys;print("stdin:",sys.stdin.read())'; echo "create exit $?"
+  { $E create -i --name "$N" --platform "$PLAT" ${OWN[@]+"${OWN[@]}"} --entrypoint=python3 "$IMG" -I -c 'import sys;print("stdin:",sys.stdin.read())'; echo "create exit $?"
     echo hello | $E start --attach --interactive "$N"; echo "start exit $?"
     $E inspect --format='{{.State.OOMKilled}}' "$N"; echo "inspect-format exit $?"
     $E rm -f "$N"; echo "rm exit $?"
@@ -93,23 +182,48 @@ print(len(p), \"started\")"'
     $E version --format '{{json .Server.Version}}'; echo "version-format exit $?"
     $E image inspect --format '{{.Id}}' "$IMG"; echo "image-inspect exit $?"; } 2>&1 | cut -c1-200 | tee -a "$OUT"
   log '```'
-
-  bench() { # name, then run args
-    local name=$1; shift; local t s e fails=0 list=()
-    for i in $(seq "$RUNS"); do s=$(now); "$@" >/dev/null 2>&1 || fails=$((fails+1)); e=$(now); list+=("$(echo "$e - $s" | bc)"); done
-    t=$(printf '%s\n' "${list[@]}" | sort -n | awk '{a[NR]=$1} END{print a[int((NR+1)/2)], a[1], a[NR]}')
-    log "| $name | $t | $fails |"
-  }
-  log ""; log "## 5. $E: benchmark ($RUNS runs; seconds: median min max)"
-  log "| workload | median min max | failed runs (must be 0) |"; log "|---|---|---|"
-  bench "start+exit (true)" $E run --rm "${OK[@]}" "$IMG" true
-  bench "cpu (sha256 x 2e6)" $E run --rm "${OK[@]}" "$IMG" python3 -c 'import hashlib
-h=b"x"
-for i in range(2000000): h=hashlib.sha256(h).digest()'
-  bench "tmpfs io (200MB)" $E run --rm "${OK[@]}" "$IMG" sh -c 'dd if=/dev/zero of=/work/f bs=1M count=200 && cat /work/f > /dev/null'
-  bench "amd64 cpu (sha256 x 2e5)" $E run --rm --platform=linux/amd64 "${OK[@]}" "$IMG" python3 -c 'import hashlib
-h=b"x"
-for i in range(200000): h=hashlib.sha256(h).digest()'
 done
-for E in "${ENGINES[@]}"; do $E rm -f "metis-verify-$$-$E" >/dev/null 2>&1; done
-log ""; log "Done: $OUT"
+
+bench() { # engine, condition, workload, argv...
+  local E=$1 cond=$2 name=$3 i s e rc; shift 3
+  for i in $(seq "$RUNS"); do
+    s=$(now); "$@" >/dev/null 2>&1; rc=$?; e=$(now)
+    echo "$E,$cond,$name,$i,$(echo "$e - $s" | bc),$rc" >> "$CSV"
+  done
+}
+CPU='import hashlib
+h = b"x"
+for _ in range(2000000): h = hashlib.sha256(h).digest()'
+CPU_AMD64='import hashlib
+h = b"x"
+for _ in range(200000): h = hashlib.sha256(h).digest()'
+
+# 5. Two conditions: each engine with the flags it accepted (observed values), and every engine
+# with the same flags (common), which is the like-for-like comparison.
+for E in "${READY[@]}"; do
+  for COND in own common; do
+    if [ $COND = own ]; then load "$DIR/raw/$E-accepted.txt"; else load "$DIR/raw/common-accepted.txt"; fi
+    A=(${FL[@]+"${FL[@]}"})
+    bench "$E" $COND "start+exit (true)" $E run --rm --platform "$PLAT" ${A[@]+"${A[@]}"} "$IMG" true
+    bench "$E" $COND "cpu (sha256 x 2e6)" $E run --rm --platform "$PLAT" ${A[@]+"${A[@]}"} "$IMG" python3 -c "$CPU"
+    bench "$E" $COND "tmpfs io (200MB)" $E run --rm --platform "$PLAT" ${A[@]+"${A[@]}"} "$IMG" sh -c \
+      'dd if=/dev/zero of=/work/f bs=1M count=200 && cat /work/f > /dev/null'
+    bench "$E" $COND "amd64 cpu (sha256 x 2e5)" $E run --rm --platform linux/amd64 ${A[@]+"${A[@]}"} "$IMG" \
+      python3 -c "$CPU_AMD64"
+  done
+done
+
+log ""; log "## 5. Benchmark ($RUNS runs each; seconds; every run is in bench.csv)"
+log "common flags: $(tr '\n' ' ' < "$DIR/raw/common-accepted.txt")"
+log ""
+log "| engine | condition | workload | median | min | max | failed runs (must be 0) |"
+log "|---|---|---|---|---|---|---|"
+tail -n +2 "$CSV" | cut -d, -f1-3 | sort -u | while IFS=, read -r E COND NAME; do
+  STATS=$(awk -F, -v e="$E" -v c="$COND" -v n="$NAME" '$1==e && $2==c && $3==n {print $5}' "$CSV" | median)
+  FAILS=$(awk -F, -v e="$E" -v c="$COND" -v n="$NAME" '$1==e && $2==c && $3==n && $6!=0' "$CSV" | wc -l | tr -d ' ')
+  set -- $STATS
+  log "| $E | $COND | $NAME | $1 | $2 | $3 | $FAILS |"
+done
+
+for E in "${READY[@]}"; do $E rm -f "metis-verify-$$-$E" >/dev/null 2>&1; done
+log ""; log "Done: $DIR (send report.md, bench.csv and raw/)"
