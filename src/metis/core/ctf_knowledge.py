@@ -371,8 +371,9 @@ class KnowledgeBase:
         with sqlite3.connect(self.database) as db:
             excluded = {row[0] for row in db.execute(
                 "SELECT source FROM munin_reference_exclusions WHERE run_id=?", (run_id,))}
-        ranked = cached_library().rank(title=scrub_query(title)[:300], text=scrub_query(text)[:2000],
-                                       categories=categories, artifacts=artifacts,
+        query_title, query_text, query_artifacts = reference_query(title, text, artifacts)
+        ranked = cached_library().rank(title=query_title, text=query_text,
+                                       categories=categories, artifacts=query_artifacts,
                                        contest=contest or os.environ.get("METIS_KB_PROFILE") or None,
                                        limit=limit, exclude_sources=excluded)
         cards = [card for card in ranked if card["source"] not in excluded]
@@ -516,6 +517,23 @@ class KnowledgeBase:
                 result["notes"] = notes[identity]
             results.append(result)
         return results
+
+
+FINDINGS_QUERY_CHARS = 900
+
+
+def reference_query(title: str, text: str, artifacts: list[str] | None = None,
+                    findings: list[str] | tuple[str, ...] = ()) -> tuple[str, str, list[str]]:
+    """The one preprocessing step before reference ranking (briefs, re-searches and the case eval).
+
+    Answer-shaped values and credentials are scrubbed, METIS-generated artifact names are dropped,
+    and structure findings (if any) go first in the text so the 2000-character cap never cuts them.
+    """
+    observed = " ".join(scrub_query(item) for item in findings if item)[:FINDINGS_QUERY_CHARS]
+    body = scrub_query(text)
+    combined = (observed + " " + body).strip() if observed else body
+    kept = [str(item) for item in (artifacts or []) if not str(item).startswith(_GENERATED_ARTIFACT_PREFIXES)]
+    return scrub_query(title)[:300], combined[:2000], kept
 
 
 def scrub_query(query: str) -> str:

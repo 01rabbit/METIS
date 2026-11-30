@@ -741,8 +741,12 @@ def build_parser() -> argparse.ArgumentParser:
     ref_used.add_argument("--verdict", required=True, choices=("helped", "not_helpful", "not_applicable"))
     ref_used.add_argument("--note", default="")
     reference_parser = memory_commands.add_parser(
-        "reference", help="reference layer: stats, retrieval eval, or withhold files from a run")
-    reference_parser.add_argument("action", choices=("stats", "eval", "exclude"))
+        "reference", help="reference layer: stats, retrieval eval, case eval, or withhold files from a run")
+    reference_parser.add_argument("action", choices=("stats", "eval", "cases", "exclude"))
+    reference_parser.add_argument("--file", dest="cases_file", type=Path,
+                                  help="case file for `cases` (default: the shipped knowledge/eval/cases.json)")
+    reference_parser.add_argument("--library", dest="library_dir", type=Path,
+                                  help="card directory for `cases` (default: the shipped cards only)")
     reference_parser.add_argument("--run", dest="run_id", help="run for `exclude`")
     reference_parser.add_argument("--source", action="append", default=[],
                                   help="reference file name to withhold from the run (repeatable)")
@@ -999,6 +1003,11 @@ def main() -> int:
             elif args.memory_command == "reference":
                 from metis.core.reference_kb import cached_library, evaluate, library_dirs, stats
 
+                if args.action == "cases":
+                    from metis.core.reference_eval import evaluate_bundled
+
+                    print(json.dumps(evaluate_bundled(args.cases_file, args.library_dir), ensure_ascii=False))
+                    return 0
                 if args.action == "exclude":
                     if not args.run_id:
                         raise ValueError("exclude needs --run RUN_ID and at least one --source FILE")
