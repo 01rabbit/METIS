@@ -19,9 +19,12 @@ Trust model (what this module does and does not guarantee):
   anyone who can write the shared folder can write a peer file. Peers are trusted only as far as
   "a colleague's notes"; a malformed peer file is contained to that peer and never stops a brief,
   a search or a solver.
-- A peer's file is the current version of that peer's own findings. Re-importing it updates the text
-  of rows the same peer (same operator name and same source database) wrote, for example after the
-  peer set ``flag_format`` and re-redacted them; it never touches other rows and never deletes. A
+- A peer's file is a version of that peer's own findings, numbered by the peer's export ``generation``.
+  Importing a newer generation updates the text of rows the same peer (same operator name and same
+  source database) wrote, for example after the peer set ``flag_format`` and re-redacted them; an
+  older or re-delivered file never overwrites a newer one (one conditional UPSERT in the database).
+  Imports never touch other rows and never delete. The generation is the peer's own counter, not
+  authentication. A
   finding missing from a later file is not a retraction (files keep only the newest 50 per
   challenge), so imported findings stay until the contest's data is removed.
 - The fixed notice line and the quote framing reduce, but do not prevent, indirect prompt
@@ -364,6 +367,7 @@ class ContestFindings:
                 operator TEXT NOT NULL,
                 origin TEXT NOT NULL CHECK (origin IN ('local','external')),
                 peer_id INTEGER,
+                peer_generation INTEGER,
                 identity TEXT NOT NULL,
                 kind TEXT NOT NULL CHECK (kind IN ('structure','negative','decoy','environment')),
                 text TEXT NOT NULL,
@@ -377,8 +381,13 @@ class ContestFindings:
                                  "drop that table to use contest findings")
             # One random id per database, used to tell this database's exports apart from a recreated one.
             # The fixed primary key makes the first insert win atomically under concurrent start-up.
+            if "peer_generation" not in columns:  # a table from an earlier commit of this PR
+                db.execute("ALTER TABLE contest_findings ADD COLUMN peer_generation INTEGER")
             db.execute("CREATE TABLE IF NOT EXISTS contest_findings_origin ("
-                       "singleton INTEGER PRIMARY KEY CHECK (singleton = 1), source TEXT NOT NULL)")
+                       "singleton INTEGER PRIMARY KEY CHECK (singleton = 1), source TEXT NOT NULL, "
+                       "generation INTEGER NOT NULL DEFAULT 0)")
+            if "generation" not in {row[1] for row in db.execute("PRAGMA table_info(contest_findings_origin)")}:
+                db.execute("ALTER TABLE contest_findings_origin ADD COLUMN generation INTEGER NOT NULL DEFAULT 0")
             db.execute("INSERT OR IGNORE INTO contest_findings_origin(singleton, source) VALUES (1, ?)",
                        (uuid.uuid4().hex,))
             self.source = str(db.execute("SELECT source FROM contest_findings_origin WHERE singleton = 1")
@@ -639,9 +648,14 @@ class ContestFindings:
                             return None  # exactly what a peer would accept: nothing to rewrite
                     except SHARE_ERRORS:
                         pass  # missing, unreadable, invalid or too deeply nested: rewrite it
+                    with sqlite3.connect(self.database) as db:  # short write, not held during the I/O below
+                        db.execute("UPDATE contest_findings_origin SET generation = generation + 1 "
+                                   "WHERE singleton = 1")
+                        generation = int(db.execute("SELECT generation FROM contest_findings_origin "
+                                                    "WHERE singleton = 1").fetchone()[0])
                     payload = {"operator": settings["operator"], "share_key": settings["share_key"],
-                               "source": self.source, "generated_at": time.time(), "claims": [],
-                               "findings": findings}
+                               "source": self.source, "generation": generation, "generated_at": time.time(),
+                               "claims": [], "findings": findings}
                     temporary = f".tmp-{settings['operator']}-{uuid.uuid4().hex}"
                     descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600,
                                          dir_fd=directory)
@@ -691,6 +705,9 @@ class ContestFindings:
             raise ValueError("peer file has no valid source id (written by an older version)")
         if payload.get("share_key") != settings["share_key"]:
             raise ValueError("peer file share_key does not match")
+        generation = payload.get("generation")
+        if type(generation) is not int or not 1 <= generation <= MAX_PEER_ID:
+            raise ValueError("peer file has no valid generation (written by an older version)")
         findings = payload.get("findings")
         if not isinstance(findings, list):
             raise ValueError("peer file has no findings list")  # noqa: TRY004 - reported as a bad file
@@ -713,23 +730,23 @@ class ContestFindings:
                     continue
                 identity = peer_identity(source, peer_id)
                 text_here = redact(normalized, settings.get("flag_format"))
-                existing = db.execute(
-                    "SELECT kind, text FROM contest_findings WHERE contest_id=? AND challenge_id=? "
-                    "AND origin='external' AND operator=? AND identity=?",
-                    (contest_id, challenge, peer, identity)).fetchone()
-                if existing is None:
-                    db.execute(
-                        "INSERT INTO contest_findings(contest_id,challenge_id,run_id,operator,origin,peer_id,"
-                        "identity,kind,text,created) VALUES (?,?,NULL,?,'external',?,?,?,?,?)",
-                        (contest_id, challenge, peer, peer_id, identity, kind, text_here, now))
+                existed = db.execute(
+                    "SELECT 1 FROM contest_findings WHERE contest_id=? AND challenge_id=? AND origin='external' "
+                    "AND operator=? AND identity=?", (contest_id, challenge, peer, identity)).fetchone() is not None
+                # One atomic statement: insert, or replace the text only if this file is a newer generation
+                # of the peer's export than the one we hold. A stale or re-delivered older file (sync delay,
+                # conflict copy, a concurrent import that read the old file first) cannot bring back a text
+                # the peer has since re-redacted. Generations are the peer's own counter, not authentication.
+                cursor = db.execute(
+                    "INSERT INTO contest_findings(contest_id,challenge_id,run_id,operator,origin,peer_id,"
+                    "peer_generation,identity,kind,text,created) VALUES (?,?,NULL,?,'external',?,?,?,?,?,?) "
+                    "ON CONFLICT(contest_id,challenge_id,origin,operator,identity) DO UPDATE SET "
+                    "kind=excluded.kind, text=excluded.text, peer_generation=excluded.peer_generation "
+                    "WHERE excluded.peer_generation > COALESCE(contest_findings.peer_generation, 0) "
+                    "AND (contest_findings.kind != excluded.kind OR contest_findings.text != excluded.text)",
+                    (contest_id, challenge, peer, peer_id, generation, identity, kind, text_here, now))
+                if cursor.rowcount and not existed:
                     imported += 1
-                elif tuple(existing) != (kind, text_here):
-                    # The peer's file is the current version of the peer's own findings: a re-redacted or
-                    # corrected text replaces what we hold. Only rows this peer authored (same operator,
-                    # same source database) can change this way; nothing is ever deleted by an import.
-                    db.execute(
-                        "UPDATE contest_findings SET kind=?, text=? WHERE contest_id=? AND challenge_id=? "
-                        "AND origin='external' AND operator=? AND identity=?",
-                        (kind, text_here, contest_id, challenge, peer, identity))
+                elif cursor.rowcount:
                     result["updated"] = result.get("updated", 0) + 1
         return imported

@@ -436,11 +436,12 @@ def test_method_notes_appear_only_where_a_stuck_solver_looks(tmp_path, library, 
 
 # -- review of PR #233 (owner's request for changes) ----------------------------------------------
 
-def _peer_file(share, peer, findings, key="mod-u25-2026"):
+def _peer_file(share, peer, findings, key="mod-u25-2026", generation=1):
     folder = share / key
     folder.mkdir(exist_ok=True)
     (folder / f"{peer}.json").write_text(json.dumps({"operator": peer, "share_key": key, "source": "ab" * 16,
-                                                     "generated_at": 0, "claims": [], "findings": findings}),
+                                                     "generation": generation, "generated_at": 0, "claims": [],
+                                                     "findings": findings}),
                                          encoding="utf-8")
 
 
@@ -862,3 +863,38 @@ def test_export_reads_the_settings_after_taking_its_lock(tmp_path, library, monk
     assert ContestFindings(database).export(contest_id) is None
     assert (new_share / "mod-u25-2026" / "UserA.json").is_file()
     assert not (old_share / "mod-u25-2026" / "UserA.json").exists()
+
+
+# -- owner's re-review of 7b3efd9 -------------------------------------------------------------------
+
+def test_an_older_share_file_cannot_bring_back_a_redacted_text(tmp_path, library):  # P1
+    share = tmp_path / "share"
+    share.mkdir()
+    a_db, a_id, a_run = operator(tmp_path, "UserA", share, peers=["UserB"])
+    b_db, b_id, b_run = operator(tmp_path, "UserB", share, peers=["UserA"])
+    ContestFindings(a_db).add(a_run, "decoy", "Observed decoy MOD" + "{" + "123456")
+    path = share / "mod-u25-2026" / "UserA.json"
+    old_file = path.read_bytes()  # the first share file, kept as a stale copy
+    assert ContestFindings(b_db).import_peers(b_id)["peers"]["UserA"] == 1
+    ContestBoard(a_db).configure(a_id, {"rules": {"flag_format": "MOD{"}})  # only the sender changes
+    assert ContestFindings(a_db).export(a_id) is None
+    assert json.loads(path.read_text())["generation"] > json.loads(old_file)["generation"]
+    assert ContestFindings(b_db).import_peers(b_id)["updated"] == 1
+    path.write_bytes(old_file)  # the older version arrives again (sync delay, conflict copy)
+    again = ContestFindings(b_db).import_peers(b_id)
+    assert again["peers"]["UserA"] == 0 and "updated" not in again
+    with sqlite3.connect(b_db) as db:
+        assert db.execute("SELECT COUNT(*) FROM contest_findings WHERE origin='external'").fetchone()[0] == 1
+    assert "123456" not in ContestFindings(b_db).rows(b_id)[0]["text"]
+    brief = KnowledgeBase(b_db).brief_for_run(b_run)
+    assert "123456" not in brief["text"] and all("123456" not in item["text"] for item in brief["findings"])
+
+
+def test_share_files_without_a_generation_are_refused(tmp_path, library):
+    share = tmp_path / "share"
+    share.mkdir()
+    database, contest_id, _ = operator(tmp_path, "UserB", share, peers=["UserA"])
+    for bad in (0, -1, True, "3", None):
+        _peer_file(share, "UserA", [{"id": 1, "challenge_id": "25", "kind": "structure", "text": STRUCTURE}],
+                   generation=bad)
+        assert "generation" in ContestFindings(database).import_peers(contest_id)["errors"]["UserA"]
