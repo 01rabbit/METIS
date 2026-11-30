@@ -22,6 +22,7 @@ METIS の SKILL.md に加えて、HUGIN はどの大会でもこの順で動く�
 
 ### 0.1 発見の共有の準備（2 人で出る大会）
 
+- 先に大会のボードを作る: `metis contest new <URL> --ends <終了時刻>`（例: `--ends 2026-11-29T18:00:00+09:00`）。出力の `contest_id` が以下の `ID` になる。1 章の `contest new` はこの手順で済んでいるので、もう一度作らない。
 - `metis contest configure ID` に `{"operator": "自分の名前", "peers": ["相手の名前"], "share_dir": "/両者が同期しているフォルダ", "share_key": "大会名"}` を入れ、`rules` の `flag_format` に大会の flag の接頭辞と開き括弧（例: `FLAG` と `{`）を入れる。`share_key` と問題の `challenge_id` は相手と揃える（CTFd・rCTF の一覧から作ったボードなら同じ）。
 - Claude Code の sandbox で動かすなら `share_dir` を `sandbox.filesystem.allowWrite` に入れ、`metis contest info ID` の `share_writable` が `true` であることを確かめる。共有フォルダは「必要なときにダウンロード」にせず、常に手元に置く設定にする。
 - 試しに `metis finding add` で 1 件記録し、相手の `metis finding list --contest ID` に出ることを確かめる。
@@ -29,7 +30,7 @@ METIS の SKILL.md に加えて、HUGIN はどの大会でもこの順で動く�
 
 ## 1. 開始直後：全問を取り込む
 
-- `metis contest new <URL> --ends <終了時刻>`（例: `--ends 2026-11-29T18:00:00+09:00`）を実行し、続けて `metis contest refresh ID`（CTFd/rCTF の API）を実行する。API がなければ、一覧を Chrome で読み、`--file` で登録する。終了時刻を入れ忘れたら `contest configure` の `ends` で入れる（自由記述の `rules.ends_at` は別物で、効かない）。終了時刻があるボードに紐づけた run は自動で `competition` になり、カードが出る。
+- `metis contest new <URL> --ends <終了時刻>`（例: `--ends 2026-11-29T18:00:00+09:00`。0.1 で作った場合は不要）を実行し、続けて `metis contest refresh ID`（CTFd/rCTF の API）を実行する。API がなければ、一覧を Chrome で読み、`--file` で登録する。終了時刻を入れ忘れたら `contest configure` の `ends` で入れる（自由記述の `rules.ends_at` は別物で、効かない）。終了時刻があるボードに紐づけた run は自動で `competition` になり、カードが出る。
 - 各問題を run にする（`metis web open` か `metis codex intake`）。**`codex intake` の制限時間は既定で 1 時間**なので、長い大会では `--wall-seconds 28800`（8 時間）を付ける。時間切れの run は、ファイルの書き出しも Codex の準備も拒否される（11/27 のリハーサルで確認）。
 - 各 run を `metis contest update ID CH` の `run_id` でボードに紐づけてから、全問について `.venv/bin/metis memory brief RUN --contest <系統>` を実行し、当たったカードと見込み時間を `metis contest update` に入れる。これで易しい順の並びがすぐに決まる。
 - ヒントは開かない（減点制の大会が多い）。

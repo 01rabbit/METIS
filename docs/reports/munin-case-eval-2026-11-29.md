@@ -87,3 +87,7 @@
   雑音を避けるため。`memory search --run` は run の split が practice か competition のときだけ出す。
 - 検索で選ばれる必要がないので、この評価の合格基準は適用しない。効果（2 行が出た run の解き方が変わるか）は
   測っていない。次の練習大会か模擬大会で、出た run と出なかった run を比べて確かめる。
+
+### 事例ファイルの更新（2026-11-30）
+
+方法論を参照カードとして出荷しなかったため、`u25-25-stuck` を合否に使う事例から外し、記録だけの事例（`gating: false`）にした。`memory reference cases` の `gating_passed` は、無関係な問題 3 件に方法論カードが割り込まないこと（今はカード自体がないので自明）だけで決まる。同梱の事例とカードで合否が `true` になることを、恒常テスト（`tests/test_reference_eval.py::test_bundled_cases_gate_passes_on_the_bundled_library`）で確かめる。

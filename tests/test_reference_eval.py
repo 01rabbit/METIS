@@ -222,3 +222,12 @@ def test_bundled_cases_are_valid():
     loaded = load_cases(bundled_cases())
     assert {case.id for case in loaded.cases} >= {"u25-25-stuck", "u25-25-start", "u25-25-brief"}
     assert all(case.kind == "negative" for case in loaded.cases if case.id.startswith("neg-"))
+
+
+def test_bundled_cases_gate_passes_on_the_bundled_library():
+    """The shipped cases must pass on the shipped cards (negatives clean, no method card intrudes)."""
+    from metis.core.reference_eval import evaluate_bundled
+
+    result = evaluate_bundled()
+    assert result["gating_passed"] is True, result["gating_summary"]
+    assert result["regressions"] == []
