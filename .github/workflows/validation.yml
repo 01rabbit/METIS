@@ -10,7 +10,9 @@ permissions:
   contents: read
 
 concurrency:
-  # A newer commit on the same pull request supersedes the older run; main runs always finish.
+  # A newer commit on the same pull request cancels the older run. Elsewhere (main) a started run
+  # is never cancelled, but a group holds one running and one pending run: a newer pending run
+  # replaces an older pending one, so an intermediate main commit can end up with no run.
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
