@@ -1,0 +1,10 @@
+2018q-cryp-lowe
+2020f-cryp-hybrid2
+2018q-cryp-collusion
+2018q-rev-a-walk-through-x86-part-2
+2018f-rev-free_as_in_freedom
+2018f-rev-bdos
+2017f-fore-thoroughlystripped
+2023q-fore-br3akth3vau1t
+2022f-misc-farmlang
+2022q-misc-quantum-leap

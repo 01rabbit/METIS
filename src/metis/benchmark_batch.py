@@ -527,21 +527,96 @@ class BatchRunner:
                                "manifests_sha256": spec.manifests_sha256},
                 "sample": {"tasks": len(spec.ids), "excluded": counts.get("excluded", 0), "decided": decided,
                            "solved": counts.get("solved", 0)},
-                # ``seconds``: dispatch until the controller settled the attempt. ``run_seconds``:
-                # first METIS action until the run's last event, from the run's own audit log.
+                # ``seconds``: dispatch until the controller settled the attempt. ``span_seconds``:
+                # first METIS action until the run's last event (see ``action_span``).
                 "attempts": [{"challenge_id": row[0], "attempt": row[1], "run_id": row[2],
                               "seconds": None if row[4] is None else round(row[4] - row[3], 1),
                               **timing[row[2]], "outcome": row[5], "reason": row[6]} for row in attempts]}
 
     def _run_timing(self, run_id: str) -> dict[str, Any]:
-        """Actions used and active seconds of a run, read from its append-only event log."""
         with self._db() as db:
             rows = db.execute("SELECT payload, timestamp FROM events WHERE run_id=? ORDER BY sequence",
                               (run_id,)).fetchall()
-        executing = [stamp for payload, stamp in rows if json.loads(payload).get("status") == "executing"]
-        if not executing:
-            return {"actions_used": 0, "run_seconds": None}
-        from datetime import datetime
+        return action_span(rows)
 
-        start, end = datetime.fromisoformat(executing[0]), datetime.fromisoformat(rows[-1][1])
-        return {"actions_used": len(executing), "run_seconds": round((end - start).total_seconds(), 1)}
+    def evidence(self, batch_id: str, *, oracle_store: Path | None = None) -> dict[str, Any]:
+        """Answer-free, machine-checkable evidence for every attempt of a batch.
+
+        Per attempt: the run's terminal event (sequence, timestamp, status and the verifier
+        kind recorded by `codex submit`), the head digest of its append-only event chain after
+        the chain is re-validated, and the batch outcome. With an oracle store, a negative
+        oracle-read check scans the solver-visible METIS surfaces of each run (context JSON,
+        event payloads, artifact snapshot files) for the oracle value and reports only counts.
+        Commitments, oracle values and candidates are never printed.
+        """
+        from metis.core.store import RunStore
+
+        spec, digest, _cancelled = self._spec(batch_id)
+        store = RunStore(self.database, read_only=True)
+        oracles: dict[str, str] = {}
+        if oracle_store is not None:
+            vault = AnswerVault(oracle_store).load()
+            with self._db() as db:
+                for (manifest_json,) in db.execute("SELECT manifest FROM benchmark_batch_tasks WHERE batch_id=? AND "
+                                                   "manifest IS NOT NULL", (batch_id,)):
+                    manifest = BenchmarkManifest.model_validate_json(manifest_json)
+                    value = (vault.get(manifest.oracle_ref) or {}).get("value")
+                    if isinstance(value, str) and value:
+                        oracles[manifest.challenge_id] = value
+        with self._db() as db:
+            attempts = db.execute("SELECT challenge_id, attempt, run_id, outcome FROM benchmark_batch_attempts "
+                                  "WHERE batch_id=? ORDER BY challenge_id, attempt", (batch_id,)).fetchall()
+        rows = []
+        for challenge_id, attempt, run_id, outcome in attempts:
+            entry: dict[str, Any] = {"challenge_id": challenge_id, "attempt": attempt, "run_id": run_id,
+                                     "batch_outcome": outcome}
+            events = store.read(run_id) if self._run_exists(run_id) else []
+            if events:
+                summary = store.audit_summary(run_id)  # raises if the hash chain does not validate
+                terminal = events[-1]
+                with self._db() as db:
+                    stamp = db.execute("SELECT timestamp FROM events WHERE run_id=? AND sequence=?",
+                                       (run_id, terminal.sequence)).fetchone()[0]
+                entry |= {"terminal_status": terminal.status.value, "terminal_sequence": terminal.sequence,
+                          "terminal_timestamp": stamp,
+                          "verification": terminal.detail.get("verification"),
+                          "solved_events": sum(event.status.value == "solved" for event in events),
+                          "events": len(events), "chain_valid": bool(summary and summary["chain_valid"]),
+                          "chain_head_digest": (summary or {}).get("terminal_digest")}
+            if challenge_id in oracles and events:
+                entry["oracle_exposure"] = self._exposure(run_id, oracles[challenge_id])
+            rows.append(entry)
+        return {"batch_id": batch_id, "spec_sha256": digest, "manifests_sha256": spec.manifests_sha256,
+                "oracle_check": bool(oracles), "attempts": rows}
+
+    def _exposure(self, run_id: str, value: str) -> dict[str, int]:
+        needle = value.encode()
+        context = json.dumps(self.session.context(run_id)).encode()
+        with self._db() as db:
+            payloads = [row[0].encode() for row in db.execute("SELECT payload FROM events WHERE run_id=?", (run_id,))]
+        files = hits = 0
+        root = self.session.artifact_root(run_id)
+        if root is not None:
+            for path in sorted(Path(root).rglob("*")):
+                if path.is_file() and not path.is_symlink():
+                    files += 1
+                    hits += needle in path.read_bytes()
+        return {"context_hits": int(needle in context), "event_payload_hits": sum(needle in p for p in payloads),
+                "artifact_files": files, "artifact_file_hits": hits}
+
+
+def action_span(rows: list[tuple[str, str]]) -> dict[str, Any]:
+    """Actions and elapsed span of a run from its (payload, ISO timestamp) event rows.
+
+    ``span_seconds`` is wall-clock time from the first ``executing`` event to the run's last
+    event. It includes everything in between (solver reasoning, the solver's own scripts,
+    waiting) and, when the controller stopped the run, the wait until that stop. It is not
+    the solver's total time and not METIS processing time.
+    """
+    from datetime import datetime
+
+    executing = [stamp for payload, stamp in rows if json.loads(payload).get("status") == "executing"]
+    if not executing:
+        return {"actions_used": 0, "span_seconds": None}
+    start, end = datetime.fromisoformat(executing[0]), datetime.fromisoformat(rows[-1][1])
+    return {"actions_used": len(executing), "span_seconds": round((end - start).total_seconds(), 1)}

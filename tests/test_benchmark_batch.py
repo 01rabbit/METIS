@@ -465,3 +465,39 @@ def test_the_finish_intent_survives_a_crash_right_after_the_stop(bench, monkeypa
     with pytest.raises(Crash):
         resumed.finish(batch2, item2["challenge_id"], item2["run_id"], "unsolved", "no idea")
     assert _runner(bench).status(batch2)["counts"] == {"unsolved": 1}
+
+
+def test_action_span_is_first_action_to_last_event():
+    from metis.benchmark_batch import action_span
+
+    rows = [('{"status": "planning"}', "2026-11-30T08:00:00+00:00"),
+            ('{"status": "executing"}', "2026-11-30T08:00:10+00:00"),
+            ('{"status": "observing"}', "2026-11-30T08:00:11+00:00"),
+            ('{"status": "executing"}', "2026-11-30T08:01:40+00:00"),
+            ('{"status": "cancelled"}', "2026-11-30T08:05:10.5+00:00")]
+    # 08:00:10 -> 08:05:10.5 includes the gap between actions and the wait before the cancel.
+    assert action_span(rows) == {"actions_used": 2, "span_seconds": 300.5}
+    assert action_span(rows[:1]) == {"actions_used": 0, "span_seconds": None}
+
+
+def test_evidence_reports_verifier_events_and_a_negative_oracle_read_check(bench):
+    runner = _runner(bench)
+    batch = _create(runner, bench, ["a", "b"])["batch_id"]
+    a, b = runner.next(batch)["assignments"]
+    runner.session.submit(a["run_id"], "flag{alpha}")
+    runner.finish(batch, b["challenge_id"], b["run_id"], "unsolved", "stuck")
+    evidence = runner.evidence(batch, oracle_store=bench["store"])
+    rows = {row["challenge_id"]: row for row in evidence["attempts"]}
+    solved, unsolved = rows[a["challenge_id"]], rows[b["challenge_id"]]
+    assert solved["terminal_status"] == "solved" and solved["verification"] == "local_sha256_commitment"
+    assert solved["solved_events"] == 1 and solved["chain_valid"] and len(solved["chain_head_digest"]) == 64
+    assert unsolved["terminal_status"] == "cancelled" and unsolved["solved_events"] == 0
+    for row in rows.values():
+        assert row["oracle_exposure"]["context_hits"] == 0 and row["oracle_exposure"]["artifact_file_hits"] == 0
+        assert row["oracle_exposure"]["event_payload_hits"] == 0 and row["oracle_exposure"]["artifact_files"] >= 1
+    _no_answers(bench, json.dumps(evidence))
+    # Positive control: an artifact that carries the answer is detected.
+    runner.session.store_artifact(a["run_id"], b"leak flag{alpha}")
+    exposed = runner.evidence(batch, oracle_store=bench["store"])
+    assert {r["challenge_id"]: r for r in exposed["attempts"]}[a["challenge_id"]]["oracle_exposure"][
+        "artifact_file_hits"] == 1
