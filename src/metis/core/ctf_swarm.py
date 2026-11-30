@@ -56,7 +56,7 @@ PROMPT = """あなたは METIS スウォームのワーカー {worker} です。
    部分的な構造が分かったら、結論より先に、文を Write ツールで `.metis-state/work/finding-RUN_ID.txt` に書き、
    `.venv/bin/metis finding add RUN_ID --kind structure --text-file .metis-state/work/finding-RUN_ID.txt` で記録する
    （候補の flag と認証情報は書かない）。仮説が 2 つ外れたら `.venv/bin/metis finding list --run RUN_ID` で
-   他の solver と相手の操作者の発見を読む。`finding list --contest` と `finding export|import` は使わない（HUGIN 用）。
+   他の solver と相手の操作者の発見を読む。`finding list --contest`、`finding export|import`、`finding add --unlinked` は使わない（HUGIN 用）。
    `finding add` の出力に `findings_export_error` があれば、最後の結果の行に書く。
 3. この問題に限り、根拠のある flag 候補を自分で公式に提出してよい。1候補1回。
    候補は Write ツールで `.metis-state/work/{challenge_id}.candidate` に書き、パイプを使わずに

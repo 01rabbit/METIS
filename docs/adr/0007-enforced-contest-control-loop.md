@@ -622,5 +622,11 @@ reconcile these differences:
   `digest` taken from the normalized text before redaction, instead of `(operator, peer id)`.
 - **Share file (C7).** The file is `<share_dir>/<share_key>/<operator>.json`, because `contest_id` is random per
   database; it carries `share_key`, omits `findings[].quoted`, and `claims` is an empty list.
+- **Uniqueness, revised after the owner's review of PR #233:** the digest is taken from redacted text (stored text
+  for local rows, the peer's exported text for external rows), never from text before redaction.
+- **Trust model:** findings are unverified and grant no authority; `share_key` is a namespace, not authentication;
+  a broken peer file is contained to that peer; at most one peer text enters the card search; redaction is best
+  effort and keeps hex only up to 128 bits. An explicit `--contest/--challenge` must be one of the run's links;
+  unlinked runs need the HUGIN-only `--unlinked`.
 - **Not shipped:** attempts, quotes, the inbox and unread counts, the completion rule, claims, delivery to running
   attempts, and enforcement.

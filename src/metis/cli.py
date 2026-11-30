@@ -176,7 +176,8 @@ def _finding_command(args: argparse.Namespace) -> dict[str, Any]:
     store = ContestFindings(args.database)
     if args.finding_command == "add":
         text = args.text if args.text is not None else store.read_text_file(args.text_file)
-        return store.add(args.run_id, args.kind, text, contest_id=args.contest_id, challenge_id=args.challenge_id)
+        return store.add(args.run_id, args.kind, text, contest_id=args.contest_id, challenge_id=args.challenge_id,
+                         unlinked=args.unlinked)
     if args.finding_command == "export":
         error = store.export(args.contest_id)
         return {"contest_id": args.contest_id, "exported": error is None,
@@ -791,6 +792,8 @@ def build_parser() -> argparse.ArgumentParser:
     finding_text.add_argument("--text-file", type=Path, help="file under .metis-state/work/ (written with Write)")
     finding_add.add_argument("--contest", dest="contest_id", help="board contest (for a run that is not linked)")
     finding_add.add_argument("--challenge", dest="challenge_id", help="board challenge (with --contest)")
+    finding_add.add_argument("--unlinked", action="store_true",
+                             help="HUGIN only: record for a run that is not linked to the board")
     finding_list = finding_commands.add_parser("list", help="findings for a run's challenge, or for a contest")
     finding_scope = finding_list.add_mutually_exclusive_group(required=True)
     finding_scope.add_argument("--run", dest="run_id", help="solver form: contest and challenge come from the run")
@@ -1259,7 +1262,7 @@ def main() -> int:
             output = _finding_command(args)
             print(json.dumps(output, ensure_ascii=False))
             return 0
-        except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:
+        except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError, sqlite3.Error) as exc:
             finding_reason = (str(exc).splitlines() or [type(exc).__name__])[0][:400]
             parser.exit(2, "Finding command rejected: " + finding_reason + "\n")
     if args.command == "agent":

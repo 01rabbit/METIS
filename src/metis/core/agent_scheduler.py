@@ -654,7 +654,7 @@ class AgentScheduler:
             from metis.core.contest_findings import FIXED_LINE
 
             brief["findings_notice"] = FIXED_LINE
-            brief["findings"] = [{key: item[key] for key in ("kind", "author", "origin", "text")}
+            brief["findings"] = [{key: item[key] for key in ("kind", "author", "origin", "trust", "text")}
                                  for item in shared["findings"]]
         for key in ("findings_import_error", "warnings"):
             if shared.get(key):

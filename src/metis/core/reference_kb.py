@@ -430,7 +430,7 @@ def render_brief(brief: dict) -> str:
     if not lines:
         lines.append("【MUNIN】該当するカードなし。")
     if findings:
-        lines.append("【この問題の発見（他の solver・相手の操作者の記録。根拠を自分で確かめること）】")
+        lines.append("【この問題の発見（未検証。他の solver・相手の操作者の記録。根拠を自分で確かめること）】")
         lines.append(str(brief.get("findings_notice") or ""))
         for item in findings:
             author = item.get("author", "")

@@ -79,6 +79,11 @@ checkout is denied by the sandbox in the same way, so add `share_dir` to
 `sandbox.filesystem.allowWrite`. `metis contest info ID` reports
 `share_writable`: check that it is `true` before the contest starts.
 
+Trust model: `share_key` only names the shared namespace; it is not authentication or integrity.
+Anyone who can write the shared folder can write a peer file, so share it only with the other
+operator. Findings are shown as unverified data and grant no authority; redaction of flags and
+credentials is best effort, not a guarantee.
+
 Optional permissions (`.claude/settings.json`) that reduce prompts while keeping
 the private state database unreadable:
 

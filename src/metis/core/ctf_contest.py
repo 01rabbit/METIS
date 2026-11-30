@@ -164,33 +164,35 @@ class ContestBoard:
         return {**created, "ends_at": end_time, **self.meta(created["contest_id"]), "list_hint": detected["list_hint"]}
 
     def configure(self, contest_id: str, changes: dict[str, Any]) -> dict[str, Any]:
-        """Set platform/url/adapter/catalog and merge rules (unspecified fields are kept)."""
+        """Set platform/url/adapter/catalog/name, merge rules, set the end time and finding sharing.
+
+        Every field is validated before anything is written, and all writes (including renaming
+        findings recorded before an operator name existed) happen in one transaction: a rejected
+        field leaves the contest exactly as it was.
+        """
+        from metis.core.contest_findings import read_share_settings, validate_share_settings
         from metis.core.ctf_platforms import GENERIC_RULES, validate_rules
 
         contest = self._contest(contest_id)
-        allowed = {"platform", "url", "adapter", "catalog", "rules", "name", "ends",
-                   "operator", "peers", "share_dir", "share_key"}
+        share_fields = {"operator", "peers", "share_dir", "share_key"}
+        allowed = {"platform", "url", "adapter", "catalog", "rules", "name", "ends"} | share_fields
         if not changes or set(changes) - allowed:
             raise ValueError("configure fields: " + ", ".join(sorted(allowed)))
-        if "ends" in changes:
-            end_time = None if changes["ends"] is None else parse_end_time(changes["ends"])
+        # 1. Validate everything first.
+        end_given = "ends" in changes
+        end_time = None
+        if end_given and changes["ends"] is not None:
+            end_time = parse_end_time(changes["ends"])
             starts = contest.get("starts_at")
-            if end_time is not None and starts is not None and end_time <= float(starts):
+            if starts is not None and end_time <= float(starts):
                 raise ValueError("contest end must follow start")
-            with sqlite3.connect(self.database) as db:
-                db.execute("UPDATE ctf_contests SET ends=? WHERE contest_id=?", (end_time, contest_id))
-            changes = {key: value for key, value in changes.items() if key != "ends"}
-            if not changes:
-                return {**self.meta(contest_id), "ends_at": end_time}
-        share_keys = {"operator", "peers", "share_dir", "share_key"}
-        if share_keys & set(changes):
-            self._configure_sharing(contest_id, {key: changes[key] for key in share_keys & set(changes)})
-            changes = {key: value for key, value in changes.items() if key not in share_keys}
-            if not changes:
-                return self.meta(contest_id)
+        current_share = read_share_settings(self.database, contest_id)
+        share_values = validate_share_settings({key: changes[key] for key in share_fields & set(changes)},
+                                               current_share)
+        main = {key: value for key, value in changes.items() if key not in share_fields | {"ends"}}
         current = self.meta(contest_id)
-        merged = {**current, **{key: value for key, value in changes.items() if key != "rules"}}
-        rules = {**GENERIC_RULES, **current["rules"], **validate_rules(dict(changes.get("rules") or {}))}
+        merged = {**current, **{key: value for key, value in main.items() if key != "rules"}}
+        rules = {**GENERIC_RULES, **current["rules"], **validate_rules(dict(main.get("rules") or {}))}
         if merged["catalog"] not in {"ctfd", "rctf", "agent"}:
             raise ValueError("catalog must be ctfd, rctf or agent")
         if merged["adapter"] is not None and merged["adapter"] not in {"auto", "html", "ctfd", "rctf", "ksnctf"}:
@@ -200,42 +202,40 @@ class ContestBoard:
             if not str(merged["url"]).startswith(("http://", "https://")):
                 raise ValueError("contest url must be http(s)")
         platform = self._text(merged["platform"], "platform", 1, 40)
-        with sqlite3.connect(self.database) as db:
-            db.execute("INSERT INTO ctf_contest_meta(contest_id,platform,url,adapter,catalog,rules,refreshed) "
-                       "VALUES (?,?,?,?,?,?,?) ON CONFLICT(contest_id) DO UPDATE SET platform=excluded.platform, "
-                       "url=excluded.url, adapter=excluded.adapter, catalog=excluded.catalog, rules=excluded.rules",
-                       (contest_id, platform, merged["url"], merged["adapter"], merged["catalog"],
-                        json.dumps(rules, ensure_ascii=False), current["refreshed"]))
-            if "name" in changes:
-                db.execute("UPDATE ctf_contests SET name=? WHERE contest_id=?",
-                           (self._text(changes["name"], "name", 2, 160), contest_id))
-        return self.meta(contest_id)
-
-    def _configure_sharing(self, contest_id: str, changes: dict[str, Any]) -> None:
-        from metis.core.contest_findings import (
-            ContestFindings,
-            read_share_settings,
-            validate_share_settings,
-        )
-
-        current = read_share_settings(self.database, contest_id)
-        values = validate_share_settings(changes, current)
-        key = values.get("share_key")
-        with sqlite3.connect(self.database) as db:
-            if key and db.execute("SELECT 1 FROM ctf_contest_meta WHERE share_key=? AND contest_id!=?",
-                                  (key, contest_id)).fetchone():
-                raise ValueError("share_key is already used by another contest in this database")
-            if db.execute("SELECT 1 FROM ctf_contest_meta WHERE contest_id=?", (contest_id,)).fetchone() is None:
-                meta = self.meta(contest_id)
-                db.execute("INSERT INTO ctf_contest_meta(contest_id,platform,url,adapter,catalog,rules,refreshed) "
-                           "VALUES (?,?,?,?,?,?,?)", (contest_id, meta["platform"], meta["url"], meta["adapter"],
-                                                      meta["catalog"], json.dumps(meta["rules"], ensure_ascii=False),
-                                                      meta["refreshed"]))
-            for name, value in values.items():
-                db.execute(f"UPDATE ctf_contest_meta SET {name}=? WHERE contest_id=?",
-                           (json.dumps(value) if name == "peers" else value, contest_id))
-        if "operator" in values and current.get("operator") is None:
-            ContestFindings(self.database).rename_local(contest_id, values["operator"])
+        name = self._text(main["name"], "name", 2, 160) if "name" in main else None
+        rename_operator = share_values.get("operator") if current_share.get("operator") is None else None
+        # 2. Write everything in one transaction.
+        db = sqlite3.connect(self.database)
+        try:
+            with db:
+                key = share_values.get("share_key")
+                if key and db.execute("SELECT 1 FROM ctf_contest_meta WHERE share_key=? AND contest_id!=?",
+                                      (key, contest_id)).fetchone():
+                    raise ValueError("share_key is already used by another contest in this database")
+                if end_given:
+                    db.execute("UPDATE ctf_contests SET ends=? WHERE contest_id=?", (end_time, contest_id))
+                if main or share_values:
+                    db.execute("INSERT INTO ctf_contest_meta(contest_id,platform,url,adapter,catalog,rules,refreshed) "
+                               "VALUES (?,?,?,?,?,?,?) ON CONFLICT(contest_id) DO UPDATE SET "
+                               "platform=excluded.platform, url=excluded.url, adapter=excluded.adapter, "
+                               "catalog=excluded.catalog, rules=excluded.rules",
+                               (contest_id, platform, merged["url"], merged["adapter"], merged["catalog"],
+                                json.dumps(rules, ensure_ascii=False), current["refreshed"]))
+                for column, value in share_values.items():
+                    db.execute(f"UPDATE ctf_contest_meta SET {column}=? WHERE contest_id=?",
+                               (json.dumps(value) if column == "peers" else value, contest_id))
+                if name is not None:
+                    db.execute("UPDATE ctf_contests SET name=? WHERE contest_id=?", (name, contest_id))
+                if rename_operator and db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='contest_findings'").fetchone():
+                    db.execute("UPDATE contest_findings SET operator=? WHERE contest_id=? AND origin='local' "
+                               "AND operator='local'", (rename_operator, contest_id))
+        finally:
+            db.close()
+        result = self.meta(contest_id)
+        if end_given:
+            result["ends_at"] = end_time
+        return result
 
     def meta(self, contest_id: str) -> dict[str, Any]:
         from metis.core.ctf_platforms import GENERIC_RULES

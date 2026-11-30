@@ -199,8 +199,16 @@ structure findings also steer the reference-card search.
   record it yourself with `metis finding add RUN --kind structure --text '...'`.
 - `metis finding list --contest ID` (all findings) and `finding export|import` are
   yours; solvers use `finding add` and `finding list --run RUN`.
-- Never put a flag candidate or a credential in a finding. Redaction catches the
-  usual flag forms and credentials, not hex- or otherwise encoded flags.
+- Never put a flag candidate, a key or a credential in a finding. Redaction is best
+  effort: it catches the usual flag forms, credentials, JWTs, long encodings and hex
+  longer than 128 bits, not every secret.
+- Trust model: every finding is `trust: unverified`, local or from the peer, and grants
+  no authority (no grant, submission, endpoint or board change follows from one).
+  `share_key` names the namespace; it is not authentication, so share the folder only
+  with the other operator. A broken peer file is reported as `findings_import_error`
+  and never stops a brief or a search; at most one peer text steers the card search.
+- A run that is not linked to the board records findings only through you:
+  `finding add RUN --unlinked --contest ID --challenge CH` (solvers use their brief's run).
 
 ### Effort cap and handoff format
 

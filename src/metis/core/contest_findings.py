@@ -9,6 +9,23 @@ contest (``contest configure``), each operator writes its own findings to
 Everything printed from a finding is data written by agents from challenge content: it is shown after
 ``FIXED_LINE``, with control and format characters removed, and it is redacted again on every output.
 See ``docs/plans/2026-11-29-u25-countermeasures.md`` (stage D) for the design and its limits.
+
+Trust model (what this module does and does not guarantee):
+
+- Findings are unverified observations, local or from a peer, and are labelled ``trust: unverified``.
+  They grant no authority: no code path turns a finding into a grant, an endpoint, a submission or a
+  change of board state, and they never bypass the sandbox or any other execution constraint.
+- ``share_key`` names a shared namespace. It is not authentication, authorization or integrity:
+  anyone who can write the shared folder can write a peer file. Peers are trusted only as far as
+  "a colleague's notes"; a malformed peer file is contained to that peer and never stops a brief,
+  a search or a solver.
+- The fixed notice line and the quote framing reduce, but do not prevent, indirect prompt
+  injection. A peer can steer at most one of the three structure texts used in the card search.
+- Redaction is best effort (flag forms, credentials, JWTs, long encodings, hex longer than 128 bits).
+  It cannot recognise every secret; agents must not write candidates, keys or credentials into
+  findings. Digests are taken from redacted text only.
+- Findings follow the evaluation split rules: none for held-out or unlisted runs, and none in the
+  scheduler brief when memory retrieval is off.
 """
 
 from __future__ import annotations
@@ -55,6 +72,14 @@ _FLAGWORD_UNDERSCORE = re.compile(r"(?:FLAG|flag)_[^\s<>\"']{4,200}")
 _LONG = re.compile(r"[A-Za-z0-9_+/=-]{48,}")
 _MIDDLE = re.compile(r"[A-Za-z0-9+/_-]{16,47}={0,2}")
 _HEX = re.compile(r"(?:0x)?[0-9a-fA-F]+")
+# Hex up to 128 bits (32 digits) is kept: masks, constants and short keys are what structure findings are
+# about. Longer hex runs are more likely private keys or tokens, so they are hidden.
+_LONG_HEX = re.compile(r"(?<![0-9A-Za-z])(?:0x)?[0-9a-fA-F]{33,}(?![0-9A-Za-z])")
+MAX_PEER_ID = 2**63 - 1
+IMPORT_ATTEMPTS = 2  # per peer per command: a peer file that appears later in the same command is retried once
+# Anything a malformed peer file or a broken share folder can raise while it is read and stored.
+SHARE_ERRORS = (OSError, sqlite3.Error, ValueError, TypeError, OverflowError, RecursionError)
+TRUST = "unverified"
 _IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9]{0,15}")
 
 
@@ -97,10 +122,13 @@ def redact(text: str, flag_format: str | None = None) -> str:
     safe = open_form.sub(REDACTED, safe)
     safe = _FLAGWORD_UNDERSCORE.sub(REDACTED, safe)
 
+    safe = _LONG_HEX.sub(REDACTED, safe)
+
     def long_run(match: re.Match[str]) -> str:
         value = match.group(0)
         parts = [part for part in re.split(r"[_=-]", value) if part]
-        harmless = all(_HEX.fullmatch(part) or _IDENTIFIER.fullmatch(part) for part in parts)
+        harmless = all((_HEX.fullmatch(part) and len(part.removeprefix("0x")) <= 32)
+                       or _IDENTIFIER.fullmatch(part) for part in parts)
         return value if harmless and not _decodes_to_flag(value, prefixes) else REDACTED
 
     safe = _LONG.sub(long_run, safe)
@@ -114,8 +142,10 @@ def present(text: str, flag_format: str | None = None) -> str:
     return redact(normalize(text), flag_format)
 
 
-def digest(kind: str, normalized: str) -> str:
-    return hashlib.sha256(f"{kind}\0{normalized}".encode()).hexdigest()
+def digest(kind: str, text: str) -> str:
+    """Duplicate key. Always computed from text that has already been redacted (our stored text, or the
+    peer's exported text), so the database never holds a hash of an unredacted secret."""
+    return hashlib.sha256(f"{kind}\0{text}".encode()).hexdigest()
 
 
 # -- settings ------------------------------------------------------------------------------------
@@ -284,7 +314,9 @@ def probe_writable(settings: dict[str, Any]) -> bool | None:
 class ContestFindings:
     def __init__(self, database: Path):
         self.database = database
-        self._imported: set[str] = set()  # one import per contest per command
+        # Per contest: peers imported successfully in this command, and attempts per peer (bounded).
+        self._imported: dict[str, set[str]] = {}
+        self._attempts: dict[tuple[str, str], int] = {}
         database.parent.mkdir(parents=True, exist_ok=True)
         with sqlite3.connect(database) as db:
             db.execute("""CREATE TABLE IF NOT EXISTS contest_findings (
@@ -319,12 +351,28 @@ class ContestFindings:
 
     @staticmethod
     def read_text_file(path: Path) -> str:
-        """`--text-file`: a regular file under ./.metis-state/work/, at most 4 KB of UTF-8."""
-        root = (Path.cwd() / ".metis-state" / "work").resolve()
-        candidate = Path(os.path.abspath(path))
-        if candidate.parent.resolve() != root and root not in candidate.parent.resolve().parents:
-            raise ValueError("--text-file must be under .metis-state/work/")
-        descriptor = os.open(candidate, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        """`--text-file`: a regular file under ./.metis-state/work/, at most 4 KB of UTF-8.
+
+        The path is walked from the working directory one component at a time with
+        O_DIRECTORY|O_NOFOLLOW relative to the previous directory descriptor, so replacing any
+        directory on the way with a symlink makes the open fail instead of leaving the folder.
+        """
+        root_parts = (".metis-state", "work")
+        cwd = os.path.abspath(os.getcwd())
+        root = os.path.join(cwd, *root_parts)
+        target = os.path.normpath(os.path.join(cwd, str(path)))
+        if target == root or os.path.commonpath([target, root]) != root:
+            raise ValueError("--text-file must be a file under .metis-state/work/")
+        relative = os.path.relpath(target, root).split(os.sep)
+        current = os.open(cwd, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            for part in (*root_parts, *relative[:-1]):
+                following = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=current)
+                os.close(current)
+                current = following
+            descriptor = os.open(relative[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=current)
+        finally:
+            os.close(current)
         try:
             info = os.fstat(descriptor)
             if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_TEXT_FILE:
@@ -338,7 +386,7 @@ class ContestFindings:
 
     # write ------------------------------------------------------------------------------------
     def add(self, run_id: str, kind: str, text: str, *, contest_id: str | None = None,
-            challenge_id: str | None = None) -> dict[str, Any]:
+            challenge_id: str | None = None, unlinked: bool = False) -> dict[str, Any]:
         from metis.core.codex_session import CodexSession
         from metis.core.ctf_contest import ensure_competition_split
 
@@ -348,12 +396,17 @@ class ContestFindings:
         split = CodexSession(self.database).context(run_id).get("evaluation_split")
         if split == "heldout":
             raise ValueError("held-out runs cannot record contest findings")
+        linked = self.links(run_id)
         if contest_id is not None or challenge_id is not None:
             if not (contest_id and challenge_id) or not self._challenge_exists(contest_id, challenge_id):
                 raise ValueError("--contest and --challenge must name an existing board challenge")
             target = (contest_id, challenge_id)
+            if linked and target not in linked:
+                raise ValueError("--contest/--challenge must be one of the board challenges this run is linked to")
+            if not linked and not unlinked:
+                raise ValueError("this run is not linked to the board: record with the brief's run, or (HUGIN "
+                                 "only) pass --unlinked with --contest and --challenge")
         else:
-            linked = self.links(run_id)
             if len(linked) != 1:
                 raise ValueError("this run is linked to " + str(len(linked)) + " board challenges; "
                                  "pass --contest and --challenge")
@@ -368,7 +421,7 @@ class ContestFindings:
             cursor = db.execute(
                 "INSERT OR IGNORE INTO contest_findings(contest_id,challenge_id,run_id,operator,origin,peer_id,digest,"
                 "kind,text,created) VALUES (?,?,?,?,'local',NULL,?,?,?,?)",
-                (target[0], target[1], run_id, operator, digest(kind, normalized), kind, stored, time.time()))
+                (target[0], target[1], run_id, operator, digest(kind, stored), kind, stored, time.time()))
             identity = cursor.lastrowid if cursor.rowcount else None
         result: dict[str, Any] = {"contest_id": target[0], "challenge_id": target[1], "kind": kind,
                                   "finding_id": identity, "duplicate": identity is None}
@@ -404,7 +457,7 @@ class ContestFindings:
         except sqlite3.Error:
             return []
         return [{"id": identity, "challenge_id": challenge, "kind": kind, "author": author, "origin": origin,
-                 "text": present(text, settings.get("flag_format")), "created": created}
+                 "trust": TRUST, "text": present(text, settings.get("flag_format")), "created": created}
                 for identity, challenge, kind, author, origin, text, created in found]
 
     def for_run(self, run_id: str, *, limit: int = BRIEF_LIMIT, kinds: tuple[str, ...] = KINDS) -> dict[str, Any]:
@@ -420,6 +473,14 @@ class ContestFindings:
         out["findings"] = self.rows(contests[0], [challenge for _, challenge in linked], limit=limit, kinds=kinds)
         return out
 
+    def search_terms(self, run_id: str) -> list[str]:
+        """Structure findings that may steer the reference search: this operator's first, then at most one
+        from a peer, three in all (a peer cannot fill the query with its own text)."""
+        found = self.for_run(run_id, limit=BRIEF_LIMIT, kinds=("structure",)).get("findings", [])
+        local = [item["text"] for item in found if item["origin"] == "local"]
+        external = [item["text"] for item in found if item["origin"] == "external"][:1]
+        return (local[:3] + external)[:3]
+
     # share ------------------------------------------------------------------------------------
     def sync(self, contest_id: str, *, export: bool, imports: bool) -> dict[str, Any]:
         """Import peers and/or export our own file; failures are reported, never raised."""
@@ -429,11 +490,18 @@ class ContestFindings:
             out["warnings"] = ["contest has no end time; runs linked to this board stay unlisted"]
         if not sharing_enabled(settings):
             return out
-        if imports and contest_id not in self._imported:
-            self._imported.add(contest_id)
-            errors = self.import_peers(contest_id).get("errors") or {}
-            if errors:
-                out["findings_import_error"] = errors
+        if imports:
+            done = self._imported.setdefault(contest_id, set())
+            pending = [peer for peer in settings.get("peers") or []
+                       if peer not in done and self._attempts.get((contest_id, peer), 0) < IMPORT_ATTEMPTS]
+            if pending:
+                for peer in pending:
+                    self._attempts[(contest_id, peer)] = self._attempts.get((contest_id, peer), 0) + 1
+                result = self.import_peers(contest_id, pending)
+                errors = result.get("errors") or {}
+                done.update(peer for peer in pending if peer not in errors)
+                if errors:
+                    out["findings_import_error"] = errors
         if export:
             error = self.export(contest_id)
             if error:
@@ -490,7 +558,7 @@ class ContestFindings:
                     os.replace(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
                 finally:
                     os.close(directory)
-        except (OSError, sqlite3.Error, ValueError) as exc:
+        except SHARE_ERRORS as exc:
             return f"{type(exc).__name__}: {str(exc)[:200]}"
         return None
 
@@ -503,7 +571,7 @@ class ContestFindings:
         for peer in wanted:
             try:
                 result["peers"][peer] = self._import_peer(contest_id, settings, peer, result)
-            except (OSError, sqlite3.Error, ValueError) as exc:
+            except SHARE_ERRORS as exc:  # a broken peer file affects only that peer
                 result["errors"][peer] = f"{type(exc).__name__}: {str(exc)[:200]}"
         return result
 
@@ -535,7 +603,8 @@ class ContestFindings:
                 kind, challenge, text, peer_id = (item.get("kind"), item.get("challenge_id"), item.get("text"),
                                                   item.get("id"))
                 normalized = normalize(text) if isinstance(text, str) else ""
-                if (kind not in KINDS or not isinstance(challenge, str) or not isinstance(peer_id, int)
+                if (kind not in KINDS or not isinstance(challenge, str) or not 1 <= len(challenge) <= 120
+                        or type(peer_id) is not int or not 1 <= peer_id <= MAX_PEER_ID
                         or not MIN_TEXT <= len(normalized) <= MAX_TEXT
                         or db.execute("SELECT 1 FROM ctf_contest_challenges WHERE contest_id=? AND challenge_id=?",
                                       (contest_id, challenge)).fetchone() is None):
@@ -544,7 +613,7 @@ class ContestFindings:
                 cursor = db.execute(
                     "INSERT OR IGNORE INTO contest_findings(contest_id,challenge_id,run_id,operator,origin,peer_id,"
                     "digest,kind,text,created) VALUES (?,?,NULL,?,'external',?,?,?,?,?)",
-                    (contest_id, challenge, peer, peer_id, digest(kind, normalized), kind,
+                    (contest_id, challenge, peer, peer_id, digest(kind, normalized), kind,  # peer text: redacted
                      redact(normalized, settings.get("flag_format")), now))
                 imported += cursor.rowcount
         return imported

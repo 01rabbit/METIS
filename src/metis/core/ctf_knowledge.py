@@ -14,7 +14,7 @@ from typing import Literal
 from pydantic import Field
 
 from metis.core.codex_session import CodexSession
-from metis.core.contest_findings import FIXED_LINE, KINDS, ContestFindings
+from metis.core.contest_findings import FIXED_LINE, KINDS, SHARE_ERRORS, ContestFindings
 from metis.core.contracts import ChallengeCategory, Contract, RunStatus
 from metis.core.run_lock import run_lock
 
@@ -262,8 +262,17 @@ class KnowledgeBase:
         try:
             return self.findings.for_run(run_id, limit=limit,
                                          kinds=("structure",) if structure_only else KINDS)
-        except (OSError, sqlite3.Error, ValueError) as exc:  # findings must never break a brief
+        except SHARE_ERRORS as exc:  # findings must never break a brief, a search or a solver
             return {"findings": [], "findings_import_error": {"*": f"{type(exc).__name__}: {str(exc)[:160]}"}}
+
+    def search_terms_for_run(self, run_id: str) -> list[str]:
+        """Structure findings that may steer the reference search (local first, at most one from a peer)."""
+        if self.session.context(run_id).get("evaluation_split") not in {"practice", "competition"}:
+            return []
+        try:
+            return self.findings.search_terms(run_id)
+        except SHARE_ERRORS:
+            return []
 
     def ensure_split(self, run_id: str) -> str | None:
         """Relabel an unlisted run linked to a live board (at most once per KnowledgeBase); never raises."""
@@ -403,8 +412,7 @@ class KnowledgeBase:
         with sqlite3.connect(self.database) as db:
             excluded = {row[0] for row in db.execute(
                 "SELECT source FROM munin_reference_exclusions WHERE run_id=?", (run_id,))}
-        observed = [item["text"] for item in
-                    self.findings_for_run(run_id, limit=3, structure_only=True).get("findings", [])]
+        observed = self.search_terms_for_run(run_id)
         query_title, query_text, query_artifacts = reference_query(title, text, artifacts, observed)
         ranked = cached_library().rank(title=query_title, text=query_text,
                                        categories=categories, artifacts=query_artifacts,
@@ -488,7 +496,7 @@ class KnowledgeBase:
             brief["split_error"] = split_error
         if shared.get("findings"):
             brief["findings_notice"] = FIXED_LINE
-            brief["findings"] = [{key: item[key] for key in ("kind", "author", "origin", "text")}
+            brief["findings"] = [{key: item[key] for key in ("kind", "author", "origin", "trust", "text")}
                                  for item in shared["findings"]]
         for key in ("findings_import_error", "warnings"):
             if shared.get(key):
