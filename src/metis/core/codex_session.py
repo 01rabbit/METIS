@@ -159,8 +159,12 @@ class CodexSession:
     def start(self, manifest: ChallengeManifest, *, commitment: str | None = None,
               max_actions: int = 40, wall_seconds: int = 1200,
               artifact_root: Path | None = None,
-              evaluation_split: str = "unlisted") -> dict:
+              evaluation_split: str = "unlisted", run_id: str | None = None) -> dict:
+        """Create a run. ``run_id`` lets a controller reserve the identity before the run exists,
+        so a crash between creation and the controller's own record can be recovered (ADR 0008)."""
         manifest = ChallengeManifest.model_validate(manifest.model_dump())
+        if run_id is not None and not re.fullmatch(r"[0-9a-f]{32}", run_id):
+            raise ValueError("reserved run id must be 32 lowercase hex characters")
         if manifest.artifacts and artifact_root is None:
             raise ValueError("artifact root is required for file challenges")
         root = str(artifact_root.resolve(strict=True)) if artifact_root is not None else None
@@ -174,8 +178,10 @@ class CodexSession:
             raise ValueError("evaluation_split must be practice, competition, heldout or unlisted")
         if not 1 <= max_actions <= 1000 or not 1 <= wall_seconds <= 86_400:
             raise ValueError("invalid session budget")
-        run_id = uuid4().hex
+        run_id = run_id or uuid4().hex
         with sqlite3.connect(self.database) as db:
+            if db.execute("SELECT 1 FROM codex_sessions WHERE run_id=?", (run_id,)).fetchone():
+                raise ValueError("run id already exists")
             db.execute("INSERT INTO codex_sessions "
                        "(run_id, manifest, commitment, started, max_actions, wall_seconds, artifact_root, "
                        "evaluation_split) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (
@@ -509,7 +515,7 @@ class CodexSession:
     def intake(self, *, title: str, description: str, paths: list[Path],
                categories: list[str] | None = None, commitment: str | None = None,
                max_actions: int = 80, wall_seconds: int = 3600,
-               evaluation_split: str = "unlisted") -> dict:
+               evaluation_split: str = "unlisted", run_id: str | None = None) -> dict:
         if len(paths) > 32 or len(description.encode()) > 65_536:
             raise ValueError("intake limit exceeded")
         workspace = Path(tempfile.mkdtemp(prefix=".metis-artifacts-", dir=self.database.parent))
@@ -541,7 +547,7 @@ class CodexSession:
             })
             return self.start(manifest, artifact_root=workspace, commitment=commitment,
                               max_actions=max_actions, wall_seconds=wall_seconds,
-                              evaluation_split=evaluation_split)
+                              evaluation_split=evaluation_split, run_id=run_id)
         except (OSError, ValueError):
             shutil.rmtree(workspace)
             raise

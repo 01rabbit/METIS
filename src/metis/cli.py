@@ -400,6 +400,42 @@ def build_parser() -> argparse.ArgumentParser:
     bench_serve.add_argument("--run", required=True, help="the run created by `benchmark intake --allow-service`")
     bench_serve.add_argument("--engine", choices=("docker", "podman"), default="docker")
     bench_serve.add_argument("--database", type=Path, default=Path(".metis-state/metis.sqlite"))
+    bench_batch = bench_commands.add_parser(
+        "batch", help="operator only: checkpointed held-out batch (queue, retries, cancel, outcome report)")
+    batch_commands = bench_batch.add_subparsers(dest="batch_command", required=True)
+    batch_create = batch_commands.add_parser("create", help="fix a task list and budgets; refused tasks are excluded")
+    batch_create.add_argument("root", type=Path)
+    batch_create.add_argument("--manifests", type=Path, required=True)
+    batch_create.add_argument("--id", dest="ids", action="append", default=[], help="challenge_id (repeatable)")
+    batch_create.add_argument("--ids-file", type=Path, help="one challenge_id per line")
+    batch_create.add_argument("--split", choices=("heldout", "practice", "competition"), default="heldout")
+    batch_create.add_argument("--max-actions", type=int, default=80, help="METIS actions per run (enforced)")
+    batch_create.add_argument("--wall-seconds", type=int, default=3600, help="run wall clock from first action")
+    batch_create.add_argument("--lease-seconds", type=int, default=5400, help="solver deadline from dispatch")
+    batch_create.add_argument("--max-attempts", type=int, default=2, help="fresh runs after environment failures")
+    batch_create.add_argument("--concurrency", type=int, default=4, help="runs leased at once (1-20)")
+    batch_create.add_argument("--allow-service", action="store_true", help="start service tasks (ADR 0006)")
+    batch_create.add_argument("--include-answer-in-artifact", action="store_true")
+    batch_create.add_argument("--engine", choices=("docker", "podman"), default="docker")
+    batch_create.add_argument("--oracle-store", type=Path)
+    batch_next = batch_commands.add_parser("next", help="collect finished runs and lease queued tasks")
+    batch_next.add_argument("batch_id")
+    batch_next.add_argument("--slots", type=int, help="lease at most this many now")
+    batch_finish = batch_commands.add_parser("finish", help="report a solver that stopped without a verified answer")
+    batch_finish.add_argument("batch_id")
+    batch_finish.add_argument("challenge_id")
+    batch_finish.add_argument("--run", dest="run_id", required=True,
+                              help="the attempt's run id (a report for an earlier attempt changes nothing)")
+    batch_finish.add_argument("--outcome", choices=("unsolved", "environment"), required=True)
+    batch_finish.add_argument("--reason", required=True)
+    batch_cancel = batch_commands.add_parser("cancel", help="cancel every leased run and the queue")
+    batch_cancel.add_argument("batch_id")
+    batch_status = batch_commands.add_parser("status", help="reconcile and show per-task state")
+    batch_status.add_argument("batch_id")
+    batch_report = batch_commands.add_parser("report", help="answer-free outcome and provenance report")
+    batch_report.add_argument("batch_id")
+    for batch_parser in (batch_create, batch_next, batch_finish, batch_cancel, batch_status, batch_report):
+        batch_parser.add_argument("--database", type=Path, default=Path(".metis-state/metis.sqlite"))
     bench_stop = bench_commands.add_parser("stop", help="operator only: remove a run's service containers")
     bench_stop.add_argument("run_id")
     bench_stop.add_argument("--engine", choices=("docker", "podman"), default="docker")
@@ -1151,10 +1187,40 @@ def main() -> int:
             manifests = load_manifests(args.manifests)
             session = CodexSession(args.database)
             runs = [intake_task(session, args.root, manifests[identifier], oracle_store=args.oracle_store,
-                                split=args.split, allow_service=args.allow_service) for identifier in args.ids]
+                                split=args.split, allow_service=args.allow_service, database=args.database)
+                    for identifier in args.ids]
         except (OSError, ValueError, TypeError, KeyError) as exc:
             parser.exit(2, f"Benchmark intake rejected: {str(exc)[:300]}\n")
         print(json.dumps({"runs": runs}))
+        return 0
+    if args.command == "benchmark" and args.benchmark_command == "batch":
+        from metis.benchmark_batch import BatchRunner
+        try:
+            batches = BatchRunner(args.database)
+            if args.batch_command == "create":
+                ids = list(args.ids)
+                if args.ids_file is not None:
+                    ids += [line.strip() for line in args.ids_file.read_text(encoding="utf-8").splitlines()
+                            if line.strip() and not line.startswith("#")]
+                output = batches.create(
+                    args.root, args.manifests, ids, split=args.split, max_actions=args.max_actions,
+                    wall_seconds=args.wall_seconds, lease_seconds=args.lease_seconds,
+                    max_attempts=args.max_attempts, concurrency=args.concurrency, allow_service=args.allow_service,
+                    include_answer_in_artifact=args.include_answer_in_artifact, engine=args.engine,
+                    oracle_store=args.oracle_store)
+            elif args.batch_command == "next":
+                output = batches.next(args.batch_id, slots=args.slots)
+            elif args.batch_command == "finish":
+                output = batches.finish(args.batch_id, args.challenge_id, args.run_id, args.outcome, args.reason)
+            elif args.batch_command == "cancel":
+                output = batches.cancel(args.batch_id)
+            elif args.batch_command == "status":
+                output = batches.status(args.batch_id)
+            else:
+                output = batches.report(args.batch_id)
+        except (OSError, ValueError, TypeError, KeyError, RuntimeError, TimeoutError, sqlite3.Error) as exc:
+            parser.exit(2, f"Benchmark batch rejected: {str(exc)[:300]}\n")
+        print(json.dumps(output))
         return 0
     if args.command == "benchmark" and args.benchmark_command in {"serve", "stop"}:
         from metis.benchmark_nyu import load_manifests
