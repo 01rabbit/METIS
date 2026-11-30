@@ -641,10 +641,18 @@ class ContestFindings:
                     name = f"{settings['operator']}.json"
                     try:
                         existing = json.loads(_read_bounded(directory, name))
+                        with sqlite3.connect(self.database) as db:
+                            last_generation = int(db.execute("SELECT generation FROM contest_findings_origin "
+                                                             "WHERE singleton = 1").fetchone()[0])
+                        # Skip only a file that is exactly our last export: same content and the generation
+                        # this database last wrote. A file from an older version (no generation) or one whose
+                        # generation does not match our counter is rewritten with a new generation.
                         if (isinstance(existing, dict) and existing.get("findings") == findings
                                 and existing.get("operator") == settings["operator"]
                                 and existing.get("share_key") == settings["share_key"]
-                                and existing.get("source") == self.source):
+                                and existing.get("source") == self.source
+                                and type(existing.get("generation")) is int
+                                and existing["generation"] == last_generation >= 1):
                             return None  # exactly what a peer would accept: nothing to rewrite
                     except SHARE_ERRORS:
                         pass  # missing, unreadable, invalid or too deeply nested: rewrite it
@@ -730,9 +738,10 @@ class ContestFindings:
                     continue
                 identity = peer_identity(source, peer_id)
                 text_here = redact(normalized, settings.get("flag_format"))
-                existed = db.execute(
-                    "SELECT 1 FROM contest_findings WHERE contest_id=? AND challenge_id=? AND origin='external' "
-                    "AND operator=? AND identity=?", (contest_id, challenge, peer, identity)).fetchone() is not None
+                held = db.execute(
+                    "SELECT kind, text FROM contest_findings WHERE contest_id=? AND challenge_id=? "
+                    "AND origin='external' AND operator=? AND identity=?",
+                    (contest_id, challenge, peer, identity)).fetchone()
                 # One atomic statement: insert, or replace the text only if this file is a newer generation
                 # of the peer's export than the one we hold. A stale or re-delivered older file (sync delay,
                 # conflict copy, a concurrent import that read the old file first) cannot bring back a text
@@ -742,11 +751,12 @@ class ContestFindings:
                     "peer_generation,identity,kind,text,created) VALUES (?,?,NULL,?,'external',?,?,?,?,?,?) "
                     "ON CONFLICT(contest_id,challenge_id,origin,operator,identity) DO UPDATE SET "
                     "kind=excluded.kind, text=excluded.text, peer_generation=excluded.peer_generation "
-                    "WHERE excluded.peer_generation > COALESCE(contest_findings.peer_generation, 0) "
-                    "AND (contest_findings.kind != excluded.kind OR contest_findings.text != excluded.text)",
+                    # Every newer generation is recorded, even when the text is unchanged, so a file of an
+                    # intermediate generation that arrives later (1, then 3, then 2) is still recognised as old.
+                    "WHERE excluded.peer_generation > COALESCE(contest_findings.peer_generation, 0)",
                     (contest_id, challenge, peer, peer_id, generation, identity, kind, text_here, now))
-                if cursor.rowcount and not existed:
+                if cursor.rowcount and held is None:
                     imported += 1
-                elif cursor.rowcount:
-                    result["updated"] = result.get("updated", 0) + 1
+                elif cursor.rowcount and tuple(held) != (kind, text_here):
+                    result["updated"] = result.get("updated", 0) + 1  # counts changed texts only
         return imported

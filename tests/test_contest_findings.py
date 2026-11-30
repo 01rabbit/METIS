@@ -898,3 +898,44 @@ def test_share_files_without_a_generation_are_refused(tmp_path, library):
         _peer_file(share, "UserA", [{"id": 1, "challenge_id": "25", "kind": "structure", "text": STRUCTURE}],
                    generation=bad)
         assert "generation" in ContestFindings(database).import_peers(contest_id)["errors"]["UserA"]
+
+
+# -- owner's re-review of c3700f8 -------------------------------------------------------------------
+
+def test_out_of_order_generations_never_regress(tmp_path, library):  # P1: 1 -> 3 -> 2
+    share = tmp_path / "share"
+    share.mkdir()
+    database, contest_id, _ = operator(tmp_path, "UserB", share, peers=["UserA"])
+    redacted = "Observed decoy ⟦redacted⟧ in the frame"
+    leaky = "Observed decoy MOD" + "{" + "123456 in the frame"
+    item = {"id": 7, "challenge_id": "25", "kind": "decoy"}
+    store = ContestFindings(database)
+    for generation, text in ((1, redacted), (3, redacted), (2, leaky)):
+        _peer_file(share, "UserA", [{**item, "text": text}], generation=generation)
+        ContestFindings(database).import_peers(contest_id)
+    with sqlite3.connect(database) as db:
+        rows = db.execute("SELECT text, peer_generation FROM contest_findings WHERE origin='external'").fetchall()
+    assert len(rows) == 1 and rows[0][1] == 3
+    assert "123456" not in store.rows(contest_id)[0]["text"]
+
+
+def test_an_old_share_file_without_generation_is_repaired(tmp_path, library):  # P2
+    share = tmp_path / "share"
+    share.mkdir()
+    a_db, a_id, a_run = operator(tmp_path, "UserA", share, peers=["UserB"])
+    b_db, b_id, _ = operator(tmp_path, "UserB", share, peers=["UserA"])
+    ContestFindings(a_db).add(a_run, "structure", STRUCTURE)
+    path = share / "mod-u25-2026" / "UserA.json"
+    legacy = json.loads(path.read_text())
+    legacy.pop("generation")  # as written by the previous revision of this PR
+    path.write_text(json.dumps(legacy))
+    assert "generation" in ContestFindings(b_db).import_peers(b_id)["errors"]["UserA"]
+    assert ContestFindings(a_db).export(a_id) is None
+    repaired = json.loads(path.read_text())
+    with sqlite3.connect(a_db) as db:
+        counter = db.execute("SELECT generation FROM contest_findings_origin WHERE singleton = 1").fetchone()[0]
+    assert type(repaired["generation"]) is int and repaired["generation"] == counter >= 1
+    assert ContestFindings(b_db).import_peers(b_id)["peers"]["UserA"] == 1
+    before = path.stat().st_mtime_ns
+    assert ContestFindings(a_db).export(a_id) is None  # now exactly our last export: not rewritten
+    assert path.stat().st_mtime_ns == before
