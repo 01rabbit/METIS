@@ -149,8 +149,27 @@ SYNONYMS = {
 }
 
 
+# A small RSA public exponent written as a number ("e = 5", "公開指数が 3") or in English ("small e",
+# "low public exponent"). The tokenizer drops one-letter words and bare digits, so without this the
+# strongest cue in such a statement reaches no card (docs/reports/munin-small-e-eval-2026-11-30.md).
+SMALL_EXPONENT_RE = re.compile(
+    r"(?<![A-Za-z0-9_])e\s*[=:＝]\s*(\d{1,2})(?!\d)|公開指数\s*(?:が|は|[=:＝])?\s*(\d{1,2})(?!\d)"
+    r"|\bsmall\s+e\b|\b(?:small|low)\s+(?:public\s+)?exponent\b", re.IGNORECASE)
+SMALL_EXPONENT_TERMS = "e が小さく 整数の e 乗根"
+
+
+def _small_exponent(text: str) -> bool:
+    for match in SMALL_EXPONENT_RE.finditer(text):
+        value = match.group(1) or match.group(2)
+        if value is None or 2 <= int(value) <= 17:
+            return True
+    return False
+
+
 def expand_query(text: str) -> str:
     extra = [value for key, value in SYNONYMS.items() if key in text]
+    if _small_exponent(text):
+        extra.append(SMALL_EXPONENT_TERMS)
     return text + (" " + " ".join(extra) if extra else "")
 
 

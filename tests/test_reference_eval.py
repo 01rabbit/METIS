@@ -253,3 +253,26 @@ def test_bundled_gate_fails_when_retrieval_is_broken(tmp_path):
 def test_negative_with_an_empty_result_does_not_pass():
     result = run_case([], case_file(negative()).cases[0])
     assert result["passed"] is False
+
+
+@pytest.mark.parametrize(("text", "small"), [
+    ("e = 5", True), ("e=3", True), ("E: 17", True), ("公開指数が 3", True), ("small e", True),
+    ("Textbook RSA with a low public exponent", True), ("Small exponent", True),
+    ("e = 65537", False), ("e=18", False), ("size=5", False), ("we = 3", False),
+])
+def test_small_exponent_cue(text, small):
+    from metis.core.reference_kb import _small_exponent
+
+    assert _small_exponent(text) is small
+
+
+def test_small_e_cases_pass_on_the_bundled_library():
+    """docs/reports/munin-small-e-eval-2026-11-30.md: pos-small-e and its reworded variants."""
+    from pathlib import Path
+
+    from metis.core.reference_eval import bundled_cases, evaluate_bundled
+
+    variants = Path(bundled_cases()).with_name("small-e-variants.json")
+    assert all(row["passed"] for row in evaluate_bundled(case_path=variants)["cases"])
+    bundled = {row["id"]: row["passed"] for row in evaluate_bundled()["cases"]}
+    assert bundled["pos-small-e"] is True
