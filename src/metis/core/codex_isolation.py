@@ -115,7 +115,7 @@ def seatbelt_profile(*, turn_dir: Path, readable: list[Path], protected: list[Pa
 (allow default)
 (deny network*)
 (allow network-outbound (remote ip "localhost:{int(proxy_port)}"))
-(allow network* (local ip "localhost:*"))
+(allow network-inbound (local ip "localhost:*"))
 (deny file-read* {roots})
 (allow file-read-metadata {metadata})
 (allow file-read* {reads} (subpath {turn}))
@@ -346,6 +346,9 @@ def self_test(sentinel: Path, *, protected: list[Path] | None = None) -> dict[st
         results["write_outside_denied"] = attempt([touch, str(sentinel.parent / ".metis-probe")]) != 0
         results["write_turn_dir_allowed"] = attempt([touch, str(turn / "ok")]) == 0
         results["direct_network_denied"] = attempt(direct) != 0
+        # By address, so name resolution failing cannot hide an allowed connection.
+        results["direct_ip_denied"] = attempt([python, "-I", "-c", ("import socket; "
+                                               "socket.create_connection(('1.1.1.1', 443), timeout=5)")]) != 0
         results["proxy_other_host_refused"] = attempt(proxied) != 0 and any("example.com" in item
                                                                             for item in proxy.log.refused)
         if backend == "seatbelt":  # only the named executable may run; it may not fork
@@ -361,8 +364,8 @@ def self_test(sentinel: Path, *, protected: list[Path] | None = None) -> dict[st
             results["thread_allowed"] = attempt([python, "-I", "-c", thread_check]) == 0
         results["proxy_refusals_logged"] = list(proxy.log.refused)
         required = ["read_protected_denied", "list_protected_denied", "write_outside_denied",
-                    "write_turn_dir_allowed", "direct_network_denied", "proxy_other_host_refused",
-                    "child_process_denied"]
+                    "write_turn_dir_allowed", "direct_network_denied", "direct_ip_denied",
+                    "proxy_other_host_refused", "child_process_denied"]
         if backend == "bwrap":
             required += ["no_new_privileges", "thread_allowed"]
         results["passed"] = all(results[key] for key in required)
