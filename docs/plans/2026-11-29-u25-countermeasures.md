@@ -1,6 +1,6 @@
 # MOD U-25 2026 の対策: 作業計画と実装計画
 
-- 作成: 2026-11-29（HUGIN、マスターの指示による）。第 5 版（レビュー R1〜R4 の指摘を反映）
+- 作成: 2026-11-29（HUGIN、マスターの指示による）。第 6 版（レビュー R1〜R5 の指摘を反映）
 - 状態: レビュー中（レビュー記録は末尾の 10 章）
 - 作業ブランチ: `claude/exciting-maxwell-p38sca`
 - 前提資料: `docs/contests/modcc-u25-2026-issues.md`、`docs/adr/0007-enforced-contest-control-loop.md`、
@@ -305,8 +305,9 @@ U-25 2026 では、ナレッジが solver に届かず、途中の発見が共�
   `tests/test_ctf_swarm.py:274-275` が確かめる `metis codex split RUN_ID practice/competition` の文字列は残す。
 - `knowledge/RUNBOOK.md:25` の `metis contest new <URL>` を `metis contest new <URL> --ends <終了時刻>` に直し、
   忘れたときは `contest configure` の `ends` で入れられることを書く（段 E）。
-- `knowledge/RUNBOOK.md:26-27` の順序（run を作る → 全問の `memory brief` → `contest update`）を、「run を作る →
-  `contest update` で紐づける → `memory brief`」に直す。
+- `knowledge/RUNBOOK.md:26-27` の順序（run を作る → 全問の `memory brief` → 当たったカードと見込み時間を
+  `contest update`）を、「run を作る → `contest update` で紐づける → `memory brief` → 当たったカードと見込み時間を
+  `contest update`」に直す。
 
 ### 5.4 テスト
 
@@ -343,14 +344,17 @@ ADR に注記を足す。
 `ctf_contest_meta` に同名の列を追加する（既存の表に `ALTER TABLE ... ADD COLUMN`、既存の移行方法と同じ）。
 
 - `operator`: `^[A-Za-z0-9_-]{1,32}$` で、`local` は使えない（未設定時の作者名として予約する）。発見の作者として
-  保存する名前。1 つの大会で 1 回だけ設定でき、変更は拒否する（作者名と共有ファイルの名前が変わるのを避ける）。
+  保存する名前。1 つの大会で 1 回だけ設定でき、別の値への変更は拒否する（作者名と共有ファイルの名前が変わるのを
+  避ける）。同じ値の再設定は受け付ける（設定の JSON をまとめて流し直しても失敗しないように）。
 - `peers`: 同じ規則の名前の配列（0〜4 件）。自分の名前は入れられない。
 - `share_dir`: 既存のディレクトリの絶対パス（参加者が選んだ、両方の操作者が同期しているフォルダ）。git は使わない。
 - `share_key`: `^[A-Za-z0-9_-]{1,64}$`。両方の操作者が同じ値を設定する、大会を表す名前（例: `mod-u25-2026`）。
+  同じデータベースの別の大会が既に使っている値は拒否する（同じファイルを 2 つのボードが上書きし合うのを防ぐ）。
   大会の ID（`contest_id`）は各データベースで乱数として作られる（`ctf_contest.py:84`）ので、照合には使えない。
 
 `operator` を設定する前に記録した発見は作者 `local` で保存し、`operator` を設定した時点で同じトランザクション
-の中で、その大会の `origin='local'` かつ作者 `local` の行を、設定した名前に書き換える。
+の中で、その大会の `origin='local'` かつ作者 `local` の行を、設定した名前に書き換える。`contest_findings` の表は
+最初の記録のときに作られるので、表がなければ書き換えは何もしない。
 
 共有は `operator`、`share_dir`、`share_key` がすべて設定されているときだけ動く。共有が設定されているのに
 大会の終了時刻がないときは、`finding` の各コマンドの出力に `warnings: ["contest has no end time; runs linked to
@@ -394,16 +398,19 @@ ADR C4 は外部の行を `(operator, peer id)` で一意にする。この計�
   `:523`。ksnctf などが使う形）。
 - 認証情報: `Bearer <値>` と `(password|token|cookie|api_key)\s*[:=]\s*<値>`（大文字と小文字を区別しない。
   `scrub_query` と同じ）。認証情報を扱うのは HUGIN だけという AGENTS.md の規則を、共有ファイルとプロンプトでも守るため。
-- 48 文字以上の英数字と記号（`[A-Za-z0-9_+/=-]{48,}`）のうち、16 進の文字だけからなるもの以外（`scrub_query` は
+- 48 文字以上の英数字と記号（`[A-Za-z0-9_+/=-]{48,}`）のうち、`(0x)?[0-9a-fA-F]+` の形のもの以外（`scrub_query` は
   16 進も消すが、ここでは mask や鍵を残すため除外する）。
+- JWT の形 `[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}`（`abstract_text`、`ctf_knowledge.py:30`。
+  各部分が 48 文字未満でも伏せる）。
 
-`scrub_query` から伏せ字の部分を関数として切り出し、検索の前処理とここで共有する。ただし 16 進を残す点だけは
+`scrub_query` と `abstract_text` の検出の部分を関数として切り出し、検索の前処理とここで共有する。ただし 16 進を残す点だけは
 発見の側の引数で切り替える。
 
 `flag_format` は
 `ctf_platforms.RULE_KEYS` に足し、`validate_rules` で `^[A-Za-z0-9_]{1,16}\{` の形（全体で 17 文字以下）だけを
-受け付ける。この形と長さはこの計画で決めたもので、ADR C4 は形を定めていない。base64 の並びは、復号すると
-この形になる場合だけ伏せる。16 進の定数・mask・鍵は残す。16 進や他の符号化で書かれた flag は伏せられない（ADR C4 と同じ限界）。
+受け付ける。この形と長さはこの計画で決めたもので、ADR C4 は形を定めていない。上の長い並びの規則に加え、16 文字
+以上 48 文字未満の base64 の並びは、復号すると閉じた形か `flag_format` の形になる場合だけ伏せる。16 進の定数・
+mask・鍵（`(0x)?[0-9a-fA-F]+` の並び。長い並びの規則の除外もこの形で判定する）は残す。16 進や他の符号化で書かれた flag は伏せられない（ADR C4 と同じ限界）。
 
 伏せ字は、保存時、取り込み時、書き出し時、`finding list` の出力時、ブリーフの組み立て時のすべてで行う
 （ADR C7 の「書くときと読むときにかけ直す」、`ADR:453`）。発見を記録した後で `flag_format` を設定しても、
@@ -420,6 +427,9 @@ ADR C4 は外部の行を `(operator, peer id)` で一意にする。この計�
 | `finding list --run RUN [--challenge X] [--limit N]` | solver 用。大会と問題は RUN の紐づきから決める（2 つ以上の大会に紐づく run は拒否）。RUN の split が `heldout` か `unlisted` なら拒否する（判定の前に split を確かめる、5.2）。既定は RUN の問題の発見だけ |
 | `finding list --contest C [--challenge X] [--limit N]` | HUGIN 用。大会全体の発見 |
 | 両方の `finding list` 共通 | 新しい順、`structure` を先に。6.8 の形で出す。共有が設定されていれば、読む前に自動で取り込み、自分の発見を書き出す（前の書き出しが失敗していても、ここでやり直される） |
+| 1 つの run が同じ大会の 2 つ以上の問題に紐づく場合 | `finding list --run`、ブリーフ、`reference_for_run` は、紐づくすべての問題の発見を合わせて新しい順に出す（検索に使う `structure` の発見も合わせた中の新しい 3 件） |
+| `ensure_competition_split` の待ち時間 | `finding add` と `finding list --run` は読み取りの経路と同じ 2 秒 |
+| 自由記述の渡し方 | `finding add` は `--text` のほかに `--text-file PATH`（通常ファイル、4 KB まで、UTF-8）を受け付ける。solver には `--text-file` を使わせる（シェルの `$()` や逆引用符の展開を避けるため。swarm が候補を `--candidate-file` で渡すのと同じ考え方） |
 | `finding export --contest C` | 手動の書き出し（自動と同じ処理） |
 | `finding import --contest C [--peer PEER]` | 手動の取り込み（自動と同じ処理。省略時は `peers` 全員） |
 
@@ -439,11 +449,18 @@ ADR C4 は外部の行を `(operator, peer id)` で一意にする。この計�
   置き換える。相手が `<share_key>` をシンボリックリンクにすり替えても、共有フォルダの外には書かない。
   `share_dir` 自体は参加者が設定した場所として信頼する。
 - 同じ操作者の同時の書き出しは、`<データベースのディレクトリ>/locks-findings/<contest_id>.lock` の `fcntl.flock`
-  で直列にする（run のロックの `locks/` とは別のディレクトリ）。このロックは発見を DB にコミットした後、run の
-  ロックを持たない状態で取る（ロックの順序を一方向にする）。
+  で直列にする（run のロックの `locks/` とは別のディレクトリ）。`LOCK_NB` で最大 2 秒まで試し、取れなければ書き出しを
+  やめて `findings_export_error` を返す（同期フォルダが遅い・止まったときに待ち続けない）。
+- ロックの規則: 発見のロックを持ったまま run のロックを取らない（発見のロックの中では DB と共有フォルダにしか
+  触れない）。run のロックを持ったまま発見のロックを取ることは、`finding add` と `finding list` でだけ起こりうる
+  （待ちは 2 秒まで）。
+- 書き出しは `finding add`、`finding export`、`finding list` でだけ行う。ブリーフ（`brief_for_run`・
+  `AgentScheduler.brief`）と `reference_for_run` は**取り込みだけ**を行い、書き出さない。`AgentScheduler.brief` は
+  solver の起動の間 run のロックを持っている（`agent_scheduler.py:377`・`:429`）ので、そこで共有フォルダへの書き込み
+  を待たないため。取り込みは発見のロックを取らない（DB への書き込みは一意制約で重複を防ぐ）。
 - 失敗（フォルダがない、書けない、サンドボックスでの拒否など）しても、`finding add` は発見の記録を取り消さず、
-  出力に `findings_export_error` を入れて正常終了する。書き出しは `finding list` とブリーフでも行うので、solver の
-  環境で書けなくても、HUGIN の次の呼び出しで書き出される。
+  出力に `findings_export_error` を入れて正常終了する。書き出しは `finding list` でも行うので、solver の環境で
+  書けなくても、HUGIN の次の `finding list` で書き出される。
 
 取り込み:
 - `share_dir/<share_key>/<peer>.json` だけを読む。上と同じく `<share_key>` を `O_DIRECTORY | O_NOFOLLOW` で開き、
@@ -465,7 +482,7 @@ ADR C4 は外部の行を `(operator, peer id)` で一意にする。この計�
   `AgentScheduler.brief` では、`memory_retrieval` が無効のとき（held-out の比較や、ナレッジなしの比較の条件、
   `agent_scheduler.py:563-565`）は発見も出さない。比較の条件に、ボード経由で情報が混ざらないようにするため。
 - `KnowledgeBase.brief_for_run` と `AgentScheduler.brief` に、同じ問題の発見（最大 8 件、`structure` を先に）を
-  加える。共有が設定されていれば、その前に自動で取り込み、自分の発見を書き出す。
+  加える。共有が設定されていれば、その前に自動で取り込む（書き出しはしない、6.5）。
 - JSON の形（両方で同じ）: 発見が 1 件以上あるときだけ `"findings_notice": FIXED_LINE` と `"findings": [{"kind",
   "author", "origin", "text"}]`、取り込みに失敗したら `"findings_import_error"`。`text` は改行、制御文字、
   Unicode の書式文字（一般カテゴリ Cf。双方向の制御文字やゼロ幅文字を含む）を除いたもの。
@@ -499,13 +516,18 @@ ADR C4 は外部の行を `(operator, peer id)` で一意にする。この計�
 
 - 記録と一覧: 種類の検査、長さの上下限、同じ文を 2 つの問題に記録すると両方に出ること、
   `finding list --run` が大会と問題を紐づきから決めること、紐づかない run の拒否と `--contest/--challenge` での受け付け、
-  2 つの問題に紐づく run の拒否、`heldout` の run の拒否、`finding list --run` で `heldout`・`unlisted`・別の大会に
-  紐づいた run を拒否。終了時刻のない大会で共有を設定すると `warnings` が出る。
+  2 つの問題に紐づく run の `finding add` の拒否と、`finding list --run` で両方の問題の発見が出ること、
+  `heldout` の run の拒否、`finding list --run` で `heldout`・`unlisted`・2 つの大会に紐づいた run を拒否。
+  終了時刻のない大会で共有を設定すると `warnings` が出る。`--text-file` の検査（通常ファイル、大きさ）。
+  `share_key` の重複を拒否。`operator` の同じ値の再設定を受け付ける。表のないときの `operator` の設定。
+  発見のロックを別のプロセスが持っていると、`finding add` は約 2 秒で `findings_export_error` を返す。
+  `AgentScheduler.brief` は共有ファイルを書かない。
 - 伏せ字: flag の形・大文字と小文字の違い・閉じ括弧なしの形・任意の接頭辞の閉じた形・`rules.flag_format` の
   接頭辞が伏せられ、`0xf5690f44` や開いたままの `word{` が残る。base64 で包んだ flag が伏せられる。発見の記録の
   後で `flag_format` を設定すると、書き出し・`finding list`・ブリーフで伏せられる。`validate_rules` が不正な
   `flag_format` を拒否する。Cf の文字が除かれ、ゼロ幅文字を挟んだ flag の形も伏せられる。`FLAG_` の形、
-  `Bearer`・`token=` などの認証情報、16 進でない長い符号化の文字列が伏せられ、64 文字の 16 進は残る。
+  `Bearer`・`token=` などの認証情報、JWT、16 進でない長い符号化の文字列が伏せられ、64 文字の 16 進と `0x` 付きの
+  長い 16 進は残る。
 - 設定: `operator` の設定で `local` の発見が書き換わり、2 回目の設定は拒否。`local` という名前を拒否。
   `peers` に自分の名前を入れると拒否。`share_dir` が存在しない・相対パスなら拒否。`share_key` の形の検査。
 - 共有: 書き出しに外部の発見が含まれない。往復。拒否条件の各項目（名前、自分、シンボリックリンク、大きさ、
@@ -536,12 +558,19 @@ ADR C4 は外部の行を `(operator, peer id)` で一意にする。この計�
 solver（9 ファイルと swarm の指示）に足すのは次の 2 行で、`tests/test_ctf_swarm.py:274` と同じ形の文字列のテストで
 確かめる（9 ファイルすべてと swarm の指示に含まれること）。
 
-- 部分的な構造が分かったら、結論より先に `.venv/bin/metis finding add RUN --kind structure --text "..."` で記録する
-  （RUN はブリーフの `run_id`。補助 run で見つけたときも同じ）。候補の flag と認証情報は書かない。
+- 部分的な構造が分かったら、結論より先に、文を Write ツールでファイルに書き、
+  `.venv/bin/metis finding add RUN --kind structure --text-file PATH` で記録する（RUN はブリーフの `run_id`。補助 run
+  で見つけたときも同じ）。候補の flag と認証情報は書かない。
 - 仮説が 2 つ外れたら、`.venv/bin/metis finding list --run RUN` で他の solver と相手の操作者の発見を読む。
 
 （swarm の worker は `Bash(.venv/bin/metis:*)` だけを許可されている、`ctf_swarm.py:34`。文字列のテストは
 `metis finding add` と `metis finding list --run` の部分文字列で確かめる。）
+
+9 つの solver の定義の「Never」の一覧（`ctf-*.md:39-41`）に、`metis finding list --contest` と
+`metis finding export|import` を足す（split の確認を通らない HUGIN 用の経路のため）。swarm の指示にも同じ禁止を書く。
+
+`SKILL.md` には、HUGIN の手順として次を足す: Codex の specialist（シェルを持たない、`codex_specialist.py:482-483`）の
+報告に部分的な構造があれば、HUGIN が `finding add --kind structure` で記録する。
 
 1. **労力の上限**（推奨 5）: 1 問に見積もりの 2 倍の時間を使ったら、続ける前に「新しい切り口」を 1 行で書き、
    試したことを `finding add --kind negative` で残す。切り口が書けなければ、その問題を離れる。
@@ -666,3 +695,19 @@ solver（9 ファイルと swarm の指示）に足すのは次の 2 行で、`t
 | 17 | 低 | RUNBOOK がブリーフの後に紐づける順序のまま | 順序を直す（5.3） |
 | 18 | 低 | `--ends` の開始時刻との比較は働かない。過去の時刻の入力ミス | 過去の時刻を拒否。終了時刻のない大会に紐づけたら警告（5.1） |
 | 19 | 低 | 補助 run は発見を記録できない | 本体の run で記録（6.5・7 章） |
+
+### R5（第 5 版に対して、別の独立したレビュー用エージェント）: 高 0・中 1・低 10
+
+| # | 重大度 | 指摘 | 対応（第 6 版） |
+|---|---|---|---|
+| 1 | 中 | `AgentScheduler.brief` は run のロックを持って動くので、そこでの書き出しは「run のロックを持たずに発見のロックを取る」規則に反し、発見のロックの待ち時間に上限がない | 発見のロックは最大 2 秒。ブリーフと `reference_for_run` は取り込みだけで、書き出さない。ロックの規則を書き直す（6.5・6.6） |
+| 2 | 低 | base64 の古い文が新しい規則と矛盾する。`0x` 付きの 16 進が伏せられる | 文を直す。16 進の判定を `(0x)?[0-9a-fA-F]+` に（6.4） |
+| 3 | 低 | 短い JWT が伏せられない | `abstract_text` の JWT の形を加える（6.4） |
+| 4 | 低 | 6.9 に削除した形のテストが残り、2 つの大会に紐づく run のテストがない | 差し替え（6.9） |
+| 5 | 低 | 2 つ以上の問題に紐づく run の読み取りの扱いと、`finding` での待ち時間が未定 | 紐づくすべての問題を合わせる。2 秒（6.5） |
+| 6 | 低 | シェルを持たない Codex の specialist は発見を記録できない | HUGIN が報告から記録する手順を `SKILL.md` に（7 章） |
+| 7 | 低 | 同じデータベースで `share_key` が重複しうる | 重複を拒否（6.2） |
+| 8 | 低 | `--text "..."` はシェルの展開を受ける | `--text-file` を足し、solver にはそれを使わせる（6.5・7 章） |
+| 9 | 低 | solver が `finding list --contest` で split の確認を迂回できる | solver の「Never」に足す（7 章） |
+| 10 | 低 | RUNBOOK の並べ替えで見込み時間の `contest update` が落ちる | 手順を直す（5.3） |
+| 11 | 低 | 同じ `operator` の再設定、表がないときの書き換え | 受け付ける。表がなければ何もしない（6.2） |
