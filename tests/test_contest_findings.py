@@ -800,3 +800,65 @@ def test_reserved_peer_name_is_refused(tmp_path, library):  # M-03
     database, contest_id, _ = operator(tmp_path, "UserA", tmp_path, configure=False)
     with pytest.raises(ValueError, match="local"):
         ContestBoard(database).configure(contest_id, {"operator": "UserA", "peers": ["local"]})
+
+
+# -- owner's re-review of f4749e7 -------------------------------------------------------------------
+
+def test_peer_re_redaction_replaces_the_text_we_hold(tmp_path, library):  # P1
+    share = tmp_path / "share"
+    share.mkdir()
+    a_db, a_id, a_run = operator(tmp_path, "UserA", share, peers=["UserB"])
+    b_db, b_id, b_run = operator(tmp_path, "UserB", share, peers=["UserA"])
+    ContestFindings(a_db).add(a_run, "decoy", "Observed decoy MOD" + "{" + "123456")
+    assert ContestFindings(b_db).import_peers(b_id)["peers"]["UserA"] == 1
+    assert "123456" in ContestFindings(b_db).rows(b_id)[0]["text"]  # B has no flag_format of its own
+    ContestBoard(a_db).configure(a_id, {"rules": {"flag_format": "MOD{"}})  # only the sender changes
+    assert ContestFindings(a_db).export(a_id) is None
+    result = ContestFindings(b_db).import_peers(b_id)
+    assert result["peers"]["UserA"] == 0 and result["updated"] == 1
+    with sqlite3.connect(b_db) as db:
+        assert db.execute("SELECT COUNT(*) FROM contest_findings WHERE origin='external'").fetchone()[0] == 1
+    assert "123456" not in ContestFindings(b_db).rows(b_id)[0]["text"]
+    brief = KnowledgeBase(b_db).brief_for_run(b_run)
+    assert all("123456" not in item["text"] for item in brief["findings"]) and "123456" not in brief["text"]
+
+
+def test_source_id_is_a_single_row_shared_by_every_instance(tmp_path, library):  # P2
+    import uuid
+
+    database, _, _ = operator(tmp_path, "UserA", tmp_path, configure=False)
+    first = ContestFindings(database).source
+    with sqlite3.connect(database) as db:  # a second initialiser that lost the race
+        db.execute("INSERT OR IGNORE INTO contest_findings_origin(singleton, source) VALUES (1, ?)",
+                   (uuid.uuid4().hex,))
+        assert db.execute("SELECT COUNT(*) FROM contest_findings_origin").fetchone()[0] == 1
+        with pytest.raises(sqlite3.IntegrityError):  # no second row can exist at all
+            db.execute("INSERT INTO contest_findings_origin(singleton, source) VALUES (2, 'x')")
+    assert {ContestFindings(database).source for _ in range(3)} == {first}
+
+
+def test_export_reads_the_settings_after_taking_its_lock(tmp_path, library, monkeypatch):  # P2
+    import contextlib
+
+    import metis.core.contest_findings as findings_module
+
+    old_share = tmp_path / "old-share"
+    new_share = tmp_path / "new-share"
+    old_share.mkdir()
+    new_share.mkdir()
+    database, contest_id, run_id = operator(tmp_path, "UserA", old_share)
+    ContestFindings(database).add(run_id, "structure", STRUCTURE)
+    real_lock = findings_module._export_lock
+
+    @contextlib.contextmanager
+    def configure_while_waiting(db_path, contest):
+        # Deterministic stand-in for "another export held the lock while the operator moved the folder".
+        ContestBoard(database).configure(contest_id, {"share_dir": str(new_share)})
+        with real_lock(db_path, contest):
+            yield
+
+    (old_share / "mod-u25-2026" / "UserA.json").unlink()
+    monkeypatch.setattr(findings_module, "_export_lock", configure_while_waiting)
+    assert ContestFindings(database).export(contest_id) is None
+    assert (new_share / "mod-u25-2026" / "UserA.json").is_file()
+    assert not (old_share / "mod-u25-2026" / "UserA.json").exists()

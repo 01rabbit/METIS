@@ -19,6 +19,11 @@ Trust model (what this module does and does not guarantee):
   anyone who can write the shared folder can write a peer file. Peers are trusted only as far as
   "a colleague's notes"; a malformed peer file is contained to that peer and never stops a brief,
   a search or a solver.
+- A peer's file is the current version of that peer's own findings. Re-importing it updates the text
+  of rows the same peer (same operator name and same source database) wrote, for example after the
+  peer set ``flag_format`` and re-redacted them; it never touches other rows and never deletes. A
+  finding missing from a later file is not a retraction (files keep only the newest 50 per
+  challenge), so imported findings stay until the contest's data is removed.
 - The fixed notice line and the quote framing reduce, but do not prevent, indirect prompt
   injection. A peer can steer at most one of the three structure texts used in the card search.
 - Redaction is best effort (flag forms, credentials, JWTs, long encodings, hex longer than 128 bits).
@@ -370,10 +375,14 @@ class ContestFindings:
                 # the contest_findings table (findings are per-contest working notes) and record again.
                 raise ValueError("contest_findings was created by a pre-release revision of this feature; "
                                  "drop that table to use contest findings")
-            db.execute("CREATE TABLE IF NOT EXISTS contest_findings_source (id TEXT PRIMARY KEY)")
-            if db.execute("SELECT 1 FROM contest_findings_source").fetchone() is None:
-                db.execute("INSERT INTO contest_findings_source VALUES (?)", (uuid.uuid4().hex,))
-            self.source = str(db.execute("SELECT id FROM contest_findings_source").fetchone()[0])
+            # One random id per database, used to tell this database's exports apart from a recreated one.
+            # The fixed primary key makes the first insert win atomically under concurrent start-up.
+            db.execute("CREATE TABLE IF NOT EXISTS contest_findings_origin ("
+                       "singleton INTEGER PRIMARY KEY CHECK (singleton = 1), source TEXT NOT NULL)")
+            db.execute("INSERT OR IGNORE INTO contest_findings_origin(singleton, source) VALUES (1, ?)",
+                       (uuid.uuid4().hex,))
+            self.source = str(db.execute("SELECT source FROM contest_findings_origin WHERE singleton = 1")
+                              .fetchone()[0])
 
     # links ------------------------------------------------------------------------------------
     def links(self, run_id: str) -> list[tuple[str, str]]:
@@ -602,14 +611,21 @@ class ContestFindings:
         return findings
 
     def export(self, contest_id: str) -> str | None:
-        settings = read_share_settings(self.database, contest_id)
-        if not sharing_enabled(settings):
-            return "sharing is not configured (operator, share_dir and share_key are required)"
-        conflict = share_key_conflict(self.database, contest_id, settings.get("share_key"))
-        if conflict:
-            return conflict
+        """Write this operator's findings to the share file.
+
+        The settings (share folder, key, operator, flag_format) and the findings are read *after* the
+        export lock is taken, so an export that waited for another one writes what is configured now.
+        A `contest configure` committed after that read is picked up by the next export (`finding add`,
+        `finding list`, `contest board`). No database write lock is held during the share-folder I/O.
+        """
         try:
             with _export_lock(self.database, contest_id):
+                settings = read_share_settings(self.database, contest_id)
+                if not sharing_enabled(settings):
+                    return "sharing is not configured (operator, share_dir and share_key are required)"
+                conflict = share_key_conflict(self.database, contest_id, settings.get("share_key"))
+                if conflict:
+                    return conflict
                 findings = self._export_payload(contest_id, settings)
                 directory = _open_share_dir(settings, create=True)
                 try:
@@ -695,10 +711,25 @@ class ContestFindings:
                                       (contest_id, challenge)).fetchone() is None):
                     result["skipped"] += 1
                     continue
-                cursor = db.execute(
-                    "INSERT OR IGNORE INTO contest_findings(contest_id,challenge_id,run_id,operator,origin,peer_id,"
-                    "identity,kind,text,created) VALUES (?,?,NULL,?,'external',?,?,?,?,?)",
-                    (contest_id, challenge, peer, peer_id, peer_identity(source, peer_id), kind,
-                     redact(normalized, settings.get("flag_format")), now))
-                imported += cursor.rowcount
+                identity = peer_identity(source, peer_id)
+                text_here = redact(normalized, settings.get("flag_format"))
+                existing = db.execute(
+                    "SELECT kind, text FROM contest_findings WHERE contest_id=? AND challenge_id=? "
+                    "AND origin='external' AND operator=? AND identity=?",
+                    (contest_id, challenge, peer, identity)).fetchone()
+                if existing is None:
+                    db.execute(
+                        "INSERT INTO contest_findings(contest_id,challenge_id,run_id,operator,origin,peer_id,"
+                        "identity,kind,text,created) VALUES (?,?,NULL,?,'external',?,?,?,?,?)",
+                        (contest_id, challenge, peer, peer_id, identity, kind, text_here, now))
+                    imported += 1
+                elif tuple(existing) != (kind, text_here):
+                    # The peer's file is the current version of the peer's own findings: a re-redacted or
+                    # corrected text replaces what we hold. Only rows this peer authored (same operator,
+                    # same source database) can change this way; nothing is ever deleted by an import.
+                    db.execute(
+                        "UPDATE contest_findings SET kind=?, text=? WHERE contest_id=? AND challenge_id=? "
+                        "AND origin='external' AND operator=? AND identity=?",
+                        (kind, text_here, contest_id, challenge, peer, identity))
+                    result["updated"] = result.get("updated", 0) + 1
         return imported
