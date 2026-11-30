@@ -331,7 +331,7 @@ ADR C4 と同じ範囲。`PREFIX{…}`（波括弧の中は 64 文字まで、�
 
 - 記録と一覧: 種類の検査、長さの上下限、紐づかない run の拒否と `--contest/--challenge` での受け付け、
   2 つの問題に紐づく run の拒否。
-- 伏せ字: `FLAG{abc}`、閉じ括弧なしの形、`rules.flag_format` の接頭辞が伏せられ、`0xf5690f44` や `word{` が残る。
+- 伏せ字: `FLAG{xxx}`、閉じ括弧なしの形、`rules.flag_format` の接頭辞が伏せられ、`0xf5690f44` や `word{` が残る。
   base64 で包んだ flag が伏せられる。`validate_rules` が不正な `flag_format` を拒否する。
 - 設定: `operator` の設定で `local` の発見が書き換わる。`peers` に自分の名前を入れると拒否。`share_dir` が
   存在しない・相対パスなら拒否。
