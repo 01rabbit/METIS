@@ -476,7 +476,8 @@ def render_prompt(brief: dict[str, Any], transcript: list[dict[str, Any]], note:
     public_brief = {key: brief[key] for key in ("run_id", "assignment_id", "role", "objective", "deliverable",
                                                  "evidence_required", "artifacts", "evidence_refs", "hypotheses",
                                                  "rejected_actions", "prior_reports", "prior_knowledge", "reference_knowledge",
-                                                 "findings_notice", "findings", "tools", "max_turns", "forbidden")
+                                                 "method_notes", "findings_notice", "findings", "tools", "max_turns",
+                                                 "forbidden")
                     if key in brief}
     steps = json.dumps(transcript, ensure_ascii=False)
     focus = ""
