@@ -222,3 +222,34 @@ def test_bundled_cases_are_valid():
     loaded = load_cases(bundled_cases())
     assert {case.id for case in loaded.cases} >= {"u25-25-stuck", "u25-25-start", "u25-25-brief"}
     assert all(case.kind == "negative" for case in loaded.cases if case.id.startswith("neg-"))
+
+
+def test_bundled_cases_gate_passes_on_the_bundled_library():
+    """The shipped cases pass on the shipped cards: real positives on existing cards, clean negatives."""
+    from metis.core.reference_eval import evaluate_bundled
+
+    result = evaluate_bundled()
+    assert result["gating_passed"] is True, result["gating_summary"]
+    gating_positives = [row for row in result["cases"] if row["gating"] and row["kind"] == "positive"]
+    assert len(gating_positives) >= 2 and all(row["passed"] for row in gating_positives)
+    assert result["regressions"] == "not applicable: no method cards in the library"
+
+
+def test_bundled_gate_fails_when_retrieval_is_broken(tmp_path):
+    """Control: an empty library, or one without the expected cards, must fail the same gate."""
+    from metis.core.reference_eval import evaluate_bundled
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    broken = evaluate_bundled(library_dir=empty)
+    assert broken["gating_passed"] is False
+    assert all(not row["passed"] for row in broken["cases"] if row["gating"])  # negatives fail on empty tops too
+    unrelated = tmp_path / "unrelated"
+    unrelated.mkdir()
+    (unrelated / "cards.md").write_text(CARDS, encoding="utf-8")
+    assert evaluate_bundled(library_dir=unrelated)["gating_passed"] is False
+
+
+def test_negative_with_an_empty_result_does_not_pass():
+    result = run_case([], case_file(negative()).cases[0])
+    assert result["passed"] is False

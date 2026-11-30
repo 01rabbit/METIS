@@ -87,3 +87,19 @@
   雑音を避けるため。`memory search --run` は run の split が practice か competition のときだけ出す。
 - 検索で選ばれる必要がないので、この評価の合格基準は適用しない。効果（2 行が出た run の解き方が変わるか）は
   測っていない。次の練習大会か模擬大会で、出た run と出なかった run を比べて確かめる。
+
+### 事例ファイルの更新（2026-11-30）
+
+方法論を参照カードとして出荷しなかったため、`u25-25-stuck` を合否に使う事例から外し、記録だけの事例（`gating: false`）にした。`memory reference cases` の `gating_passed` は、無関係な問題 3 件に方法論カードが割り込まないこと（今はカード自体がないので自明）だけで決まる。同梱の事例とカードで合否が `true` になることを、恒常テスト（`tests/test_reference_eval.py::test_bundled_cases_gate_passes_on_the_bundled_library`）で確かめる。
+
+### 合否の基準の見直し（2026-11-30、PR #234 のレビューによる）
+
+上の更新だけでは、合否を決める事例が「存在しない方法論カードが出ないこと」だけになり、検索の結果が空でも合格した。そこで次のように直した。
+
+- 既存のカードを期待する事例を 3 件足した。どれも negative と同じ問題で、期待するカードは write-up の解法に当たるものを、測る前に選んだ。
+  - `pos-basic-auth-pcap`（期待:「平文の認証情報（HTTP Basic…）」）: 合格（1 位）。合否に使う。
+  - `pos-tls-shared-prime`（期待:「TLS 通信の復号（鍵ログ・弱い RSA 鍵）」）: 合格（2 位）。合否に使う。
+  - `pos-small-e`（期待:「RSA の e が小さく m^e が n を超えない（整数の e 乗根）」）: **不合格**（上位 3 枚は PEM/DER と RsaCtfTool、RSA の基本計算、例題または Wiener）。検索の取りこぼしとして記録し、期待値は変えず、合否には使わない。
+- negative は、検索結果が 1 件以上あるときだけ合格にした。空の結果では割り込みの有無が分からないため。
+- 方法論カードがないときの退行の比較は、空の一覧（合格に見える）ではなく「not applicable」と出す。
+- 対照のテストとして、空のライブラリと無関係なカードだけのライブラリでは、同じ合否が不合格になることを確かめる（`tests/test_reference_eval.py::test_bundled_gate_fails_when_retrieval_is_broken`）。
