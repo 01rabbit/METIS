@@ -1,6 +1,6 @@
 # MOD U-25 2026 の対策: 作業計画と実装計画
 
-- 作成: 2026-11-29（HUGIN、マスターの指示による）。第 4 版（レビュー R1〜R3 の指摘を反映）
+- 作成: 2026-11-29（HUGIN、マスターの指示による）。第 5 版（レビュー R1〜R4 の指摘を反映）
 - 状態: レビュー中（レビュー記録は末尾の 10 章）
 - 作業ブランチ: `claude/exciting-maxwell-p38sca`
 - 前提資料: `docs/contests/modcc-u25-2026-issues.md`、`docs/adr/0007-enforced-contest-control-loop.md`、
@@ -52,6 +52,9 @@ U-25 2026 では、ナレッジが solver に届かず、途中の発見が共�
 | 8 | 全体の検証 | `pytest`、`ruff check src tests scripts`、`mypy src/metis` が通る |
 
 順 1 の事例ファイル（ラベルと一般語の許可リストを含む）は、順 3 のカードを書く前にコミットする。
+許可リストは、順 1 の時点で 4.2 の文案と事例の文に `copied_terms` をかけ、出た語ごとに「一般語なので許可する」か
+「4.2 の文案のほうを言い換える」かを決めてから確定する（どちらにしたかと理由をレポートに書く）。4.2 の文案は
+計画の時点で公開されているので、この事前の確認はラベルの事後調整にはあたらない。確定した後は 4.3 のとおり変えない。
 
 ## 3. 段 A: 検索の事例評価
 
@@ -133,7 +136,7 @@ U-25 2026 では、ナレッジが solver に届かず、途中の発見が共�
   - Pydantic モデル（`extra="forbid"`）:
     - `RetrievalExpectation`: `source`、`title_contains`（1〜80 文字）。
     - `RetrievalCase`: 3.2 の各項目。`id` は `^[a-z0-9-]{3,64}$`、`title` 300 文字以下、`text` 2000 文字以下、
-      `findings` は 0〜3 件で各 300 文字以下（`brief` 段階だけ）、`contests` は `reference_kb.PROFILES` のキーか
+      `findings` は 0〜3 件で各 300 文字以下（`brief` と `stuck` の段階だけ）、`contests` は `reference_kb.PROFILES` のキーか
       `null` の 1〜5 件。`positive` は `expect` が 1 件以上、`negative` は `forbid_sources` が 1 件以上。
     - `RetrievalCaseFile`: `version == 1`、`generic_terms` 0〜100 語、事例 1〜200 件、`id` の重複を拒否。
   - `load_cases(path)`: 256 KB を超えるファイル、通常ファイルでないもの（シンボリックリンクを含む）を拒否。
@@ -248,8 +251,11 @@ U-25 2026 では、ナレッジが solver に届かず、途中の発見が共�
 列には入らない（`ctf_platforms.py:42`）。そこで ADR 0007（`:152-153`）のとおり、次を足す。
 
 - `contest new URL --ends ISO8601`（タイムゾーン付きの ISO 8601 を UNIX 秒に直して `ctf_contests.ends` に入れる。
-  開始時刻より前なら拒否）。
-- `contest configure` の許可キー `ends`（同じ形式。`null` で消す）。`rules.ends_at` はそのまま自由記述として残す。
+  過去の時刻は拒否する。`new` は開始時刻を設定しないので、開始時刻との比較はしない）。
+- `contest configure` の許可キー `ends`（同じ形式。`null` で消す。開始時刻があればそれより後であること）。
+  `rules.ends_at` はそのまま自由記述として残す。
+- `contest update` で run を紐づけたとき、その大会に終了時刻がなければ、結果に
+  `warnings: ["contest has no end time; the linked run stays unlisted"]` を入れる。
 
 - 大会の後の `contest sync` や、過去の大会のボードへの紐づけでは変えないので、`unlisted_audit` と
   `contest audit-unlisted --relabel`（`evaluation/personal_results.py:168-190`。解答済みの run を `practice` に
@@ -268,15 +274,23 @@ U-25 2026 では、ナレッジが solver に届かず、途中の発見が共�
    - 開催中の大会があり、run が `unlisted` なら `CodexSession.set_split(run_id, "competition")` を呼ぶ。
      `set_split` は `practice` と `heldout` の run を拒否する（`codex_session.py:251-266`）ので、呼ぶ前に
      `unlisted` を確かめる。
-   - `set_split` は run のロックを最大 60 秒待つ（`run_lock.py`）。ロックの時間切れと `sqlite3.Error` は捕まえて、
-     理由の文字列を返す（成功・対象外は `None`）。例外を外に出さない。
+   - 引数 `lock_timeout`（既定 2 秒）。`run_lock(database, run_id, timeout=lock_timeout)` を先に取ってから
+     `set_split` を呼ぶ（`run_lock` は同じスレッドでは入れ子にできるので、`set_split` の `@locked` は待たない）。
+     読み取りの経路（検索とブリーフ）で 60 秒（`run_lock.py:24` の既定）待つことを避けるため。`update` からは
+     既定の 60 秒で呼ぶ。
+   - ロックの時間切れ（`TimeoutError`。`OSError` として捕まえる）、`sqlite3.Error`、`ValueError`（確認と呼び出しの
+     間に split が変わった場合、`codex_session.py:258-264`）は捕まえて、理由の文字列を返す（成功・対象外は `None`）。
+     例外を外に出さない。
 2. 呼ぶ場所:
    - `ContestBoard.update`（`ctf_contest.py:244`）の、表の UPDATE がコミットされた**後**（`run_id` が変わった
      とき）。失敗しても紐づけは取り消さず、`update` の結果に `split_error` を入れる。
-   - `KnowledgeBase.reference_for_run` と `KnowledgeBase.search_for_run` の先頭（split の判定の前）。
-     `brief_for_run`、`AgentScheduler.brief`、`memory search --run` はすべてこの 2 つを通るので、導入前に
-     紐づいた run や、`sync` が `update` を呼ばない場合（`ctf_contest.py:353`）も、どの経路でも最初の呼び出しで
-     変わる。失敗しても検索は止めない。`brief_for_run` の結果には `split_error` を入れる。
+   - `KnowledgeBase.brief_for_run` と `AgentScheduler.brief` の先頭（`context` を読む前。結果の `split` が古く
+     ならないように）。結果に `split_error` を入れる。
+   - `KnowledgeBase.reference_for_run` と `KnowledgeBase.search_for_run` の先頭（split の判定の前）。ブリーフを
+     通らない `memory search --run` のため。ここでの失敗は検索を止めず、戻り値（カードの一覧）は変えない。
+   - `finding list --run` と `finding add` の先頭（split の判定の前）。
+   - 以上で、導入前に紐づいた run や、`sync` が `update` を呼ばない場合（`ctf_contest.py:353`）も、どの経路でも
+     最初の呼び出しで変わる。
    - `web open` と `codex intake` の時点ではまだ紐づいていないので変わらない。紐づけてからブリーフを作ることを
      文書に書く（7 章）。
 3. ボードの `run_id` を値で書く経路は `update` だけである（`sync` も `update` を呼ぶ）。実装時にもう一度検索し、
@@ -291,16 +305,20 @@ U-25 2026 では、ナレッジが solver に届かず、途中の発見が共�
   `tests/test_ctf_swarm.py:274-275` が確かめる `metis codex split RUN_ID practice/competition` の文字列は残す。
 - `knowledge/RUNBOOK.md:25` の `metis contest new <URL>` を `metis contest new <URL> --ends <終了時刻>` に直し、
   忘れたときは `contest configure` の `ends` で入れられることを書く（段 E）。
+- `knowledge/RUNBOOK.md:26-27` の順序（run を作る → 全問の `memory brief` → `contest update`）を、「run を作る →
+  `contest update` で紐づける → `memory brief`」に直す。
 
 ### 5.4 テスト
 
-- 当日手順と同じ `contest new URL --ends` で作ったボード（`detect` の通信はテストで差し替える）と、
+- 当日手順と同じ `contest new URL --ends` で作ったボードと、
   `contest new` の後に `configure` の `ends` を入れたボードの両方で、`unlisted` の run を紐づけると `competition`
   になり、`memory brief` に参照カードが出る。
-- `--ends` と `ends` の検査（不正な形式、タイムゾーンなし、開始より前を拒否。`null` で消える）。
+- `--ends` と `ends` の検査（不正な形式、タイムゾーンなし、過去の `--ends`、開始より前の `ends` を拒否。`null` で
+  消える）。終了時刻のない大会に紐づけると `warnings` が出る。
 - 終了時刻のない大会、終わった大会のボードでは変わらない（`tests/test_personal_results.py` がそのまま通る）。
 - run のロックを別のスレッドで持ったまま `update` で紐づけると、紐づけは保存され、`split_error` が返る
-  （ロックの待ち時間はテストで短くする）。表のないデータベースでも `reference_for_run` が失敗しない。
+  （ロックの待ち時間はテストで短くする）。同じ状態で `memory search --run` は約 2 秒で戻り、検索を続ける。
+  `set_split` が `ValueError` を出す状況（テストで差し替える）でも例外が外に出ない。表のないデータベースでも `reference_for_run` が失敗しない。
 - `memory search --reference --run` だけを呼んだ（ブリーフを作っていない）紐づいた run でも変わる。
 - `heldout` と `practice` の run は紐づけても変わらない。
 - 表に直接書いた紐づけ（導入前の状態を作るため、テストで SQL を使う）でも、`brief_for_run` の時点で変わる。
@@ -316,7 +334,7 @@ ADR 0007 の C4 と C7 のうち、#25 の失点に直接効く部分だけを�
 ADR に注記を足す。
 
 限界: 発見はブリーフを作る時点で読まれる。実行中の solver には届かない（ADR 0007 が `agent_host.py:70` で
-指摘している点で、この計画では直さない）。solver が自分で `finding list --run` を呼ぶか、HUGIN が次のブリーフを
+指摘している点で、この計画では直さない）。solver が自分で `finding list --run RUN` を呼ぶか、HUGIN が次のブリーフを
 作るまで待つ。段 E の文書で、詰まったら `finding list` を読むことを規則にする。
 
 ### 6.2 設定（ADR C7 の部分集合）
@@ -354,22 +372,33 @@ CREATE TABLE IF NOT EXISTS contest_findings (
   kind TEXT NOT NULL CHECK (kind IN ('structure','negative','decoy','environment')),
   text TEXT NOT NULL,                   -- 伏せ字の後、10〜300 文字
   created REAL NOT NULL,
-  UNIQUE (contest_id, origin, operator, digest)
+  UNIQUE (contest_id, challenge_id, origin, operator, digest)
 )
 ```
 
-ADR C4 は外部の行を `(operator, peer id)` で一意にする。この計画では、大会の中で `(origin, operator, digest)`
-（作者と内容）で一意にする。相手がデータベースを作り直して id が振り直されても新しい発見を落とさず、相手が同じ
+ADR C4 は外部の行を `(operator, peer id)` で一意にする。この計画では、問題ごとに `(origin, operator, digest)`
+（作者と内容）で一意にする。同じ文を別の問題に記録した場合（接続の切れ方のような環境の発見など）は別の行になる。相手がデータベースを作り直して id が振り直されても新しい発見を落とさず、相手が同じ
 発見を別の id で記録し直しても重複しないため。同じ操作者が同じ文を 2 回記録した場合も 1 件にする。
 
 ### 6.4 伏せ字（flag の流出防止）
 
-次の 2 つを `⟦redacted⟧` に置き換える。
+前処理として、Unicode の書式文字（一般カテゴリ Cf。双方向の制御文字やゼロ幅文字）と制御文字を除き、NFKC で
+正規化する。保存の前に行い、保存するのは正規化した後の文である（`x` とゼロ幅文字と `{…}` のように、文字を挟んで
+伏せ字の検査をすり抜けるのを防ぐ）。その後、次を `⟦redacted⟧` に置き換える。
 
 - 閉じた形: 接頭辞を問わず `[A-Za-z0-9_]{1,32}\{[^{}\r\n]{1,200}\}`（`scrub_query` と同じ範囲、
   `ctf_knowledge.py:523`）。`flag_format` が未設定でも、`MOD{…}` のような閉じた形は伏せる。
 - 閉じ括弧のない形: `PREFIX{` の後の 64 文字まで。`PREFIX` は `flag` と `ctf`（大文字と小文字を区別しない）と、
   ボードの `rules.flag_format` の接頭辞。開いたままの `word{` のような構造の記述は残る。
+- 波括弧のない形: `(?:FLAG|flag)_[^\s<>"']{4,200}`（`scrub_query` と `abstract_text`、`ctf_knowledge.py:23`・
+  `:523`。ksnctf などが使う形）。
+- 認証情報: `Bearer <値>` と `(password|token|cookie|api_key)\s*[:=]\s*<値>`（大文字と小文字を区別しない。
+  `scrub_query` と同じ）。認証情報を扱うのは HUGIN だけという AGENTS.md の規則を、共有ファイルとプロンプトでも守るため。
+- 48 文字以上の英数字と記号（`[A-Za-z0-9_+/=-]{48,}`）のうち、16 進の文字だけからなるもの以外（`scrub_query` は
+  16 進も消すが、ここでは mask や鍵を残すため除外する）。
+
+`scrub_query` から伏せ字の部分を関数として切り出し、検索の前処理とここで共有する。ただし 16 進を残す点だけは
+発見の側の引数で切り替える。
 
 `flag_format` は
 `ctf_platforms.RULE_KEYS` に足し、`validate_rules` で `^[A-Za-z0-9_]{1,16}\{` の形（全体で 17 文字以下）だけを
@@ -387,8 +416,10 @@ ADR C4 は外部の行を `(operator, peer id)` で一意にする。この計�
 
 | コマンド | 動作 |
 |---|---|
-| `finding add RUN --kind K --text T [--contest C --challenge X]` | RUN が紐づくボードの問題に記録する。紐づきは `ctf_contest_challenges.run_id`。紐づきがない、または 2 つ以上の問題に紐づく run は、`--contest` と `--challenge` を必須にし、その組が実在することを確かめる。RUN の split が `heldout` なら拒否する。共有が設定されていれば、記録の後に自動で書き出す |
-| `finding list --contest C [--challenge X] [--run RUN] [--limit N]` | 新しい順、`structure` を先に。6.8 の形で出す。共有が設定されていれば、読む前に自動で取り込む。solver は `--run` を付けて呼ぶ。`--run` の split が `heldout` か `unlisted` なら拒否し、`--run` が大会 C のボードに紐づいていなければ拒否する。`--run` なしは HUGIN 用 |
+| `finding add RUN --kind K --text T [--contest C --challenge X]` | RUN が紐づくボードの問題に記録する。紐づきは `ctf_contest_challenges.run_id`。紐づきがない、または 2 つ以上の問題に紐づく run は、`--contest` と `--challenge` を必須にし、その組が実在することを確かめる。RUN の split が `heldout` なら拒否する。共有が設定されていれば、記録の後に自動で書き出す。補助 run（紐づかない）で見つけた発見は、ブリーフの `run_id`（本体の run）で記録する |
+| `finding list --run RUN [--challenge X] [--limit N]` | solver 用。大会と問題は RUN の紐づきから決める（2 つ以上の大会に紐づく run は拒否）。RUN の split が `heldout` か `unlisted` なら拒否する（判定の前に split を確かめる、5.2）。既定は RUN の問題の発見だけ |
+| `finding list --contest C [--challenge X] [--limit N]` | HUGIN 用。大会全体の発見 |
+| 両方の `finding list` 共通 | 新しい順、`structure` を先に。6.8 の形で出す。共有が設定されていれば、読む前に自動で取り込み、自分の発見を書き出す（前の書き出しが失敗していても、ここでやり直される） |
 | `finding export --contest C` | 手動の書き出し（自動と同じ処理） |
 | `finding import --contest C [--peer PEER]` | 手動の取り込み（自動と同じ処理。省略時は `peers` 全員） |
 
@@ -411,13 +442,14 @@ ADR C4 は外部の行を `(operator, peer id)` で一意にする。この計�
   で直列にする（run のロックの `locks/` とは別のディレクトリ）。このロックは発見を DB にコミットした後、run の
   ロックを持たない状態で取る（ロックの順序を一方向にする）。
 - 失敗（フォルダがない、書けない、サンドボックスでの拒否など）しても、`finding add` は発見の記録を取り消さず、
-  出力に `findings_export_error` を入れて正常終了する。
+  出力に `findings_export_error` を入れて正常終了する。書き出しは `finding list` とブリーフでも行うので、solver の
+  環境で書けなくても、HUGIN の次の呼び出しで書き出される。
 
 取り込み:
 - `share_dir/<share_key>/<peer>.json` だけを読む。上と同じく `<share_key>` を `O_DIRECTORY | O_NOFOLLOW` で開き、
-  その記述子を基準に `os.open(..., O_RDONLY | O_NOFOLLOW, dir_fd=)` で開き、開いた記述子の
-  `fstat` で通常ファイルであることと 256 KB 以下であることを確かめてから読む（確かめてから開くまでの間の
-  すり替えを防ぐ）。
+  その記述子を基準に `os.open(..., O_RDONLY | O_NOFOLLOW | O_NONBLOCK, dir_fd=)` で開き（FIFO で止まらないように）、
+  開いた記述子の `fstat` で通常ファイルであることと 256 KB 以下であることを確かめてから、最大 256 KB + 1 バイト
+  だけ読む（読んだ量が上限を超えたら拒否。確かめた後でファイルが伸びた場合に備える）。
 - 拒否するもの（ファイル全体）: 名前が規則に合わない、`peer` が自分の名前と同じ、シンボリックリンクや通常
   ファイルでない、256 KB を超える、JSON として壊れている、中の `operator` が `peer` と違う、`share_key` が違う。
 - 発見ごとに、`challenge_id` が自分のボードにない、種類が不正、伏せ字の後の長さが範囲外なら、その発見だけを
@@ -433,7 +465,7 @@ ADR C4 は外部の行を `(operator, peer id)` で一意にする。この計�
   `AgentScheduler.brief` では、`memory_retrieval` が無効のとき（held-out の比較や、ナレッジなしの比較の条件、
   `agent_scheduler.py:563-565`）は発見も出さない。比較の条件に、ボード経由で情報が混ざらないようにするため。
 - `KnowledgeBase.brief_for_run` と `AgentScheduler.brief` に、同じ問題の発見（最大 8 件、`structure` を先に）を
-  加える。共有が設定されていれば、その前に自動で取り込む。
+  加える。共有が設定されていれば、その前に自動で取り込み、自分の発見を書き出す。
 - JSON の形（両方で同じ）: 発見が 1 件以上あるときだけ `"findings_notice": FIXED_LINE` と `"findings": [{"kind",
   "author", "origin", "text"}]`、取り込みに失敗したら `"findings_import_error"`。`text` は改行、制御文字、
   Unicode の書式文字（一般カテゴリ Cf。双方向の制御文字やゼロ幅文字を含む）を除いたもの。
@@ -442,14 +474,15 @@ ADR C4 は外部の行を `(operator, peer id)` で一意にする。この計�
 - `render_brief` は `FIXED_LINE` の後に、発見を `> ` で始まる引用の行として出す。
 - Codex の solver への受け渡し: `codex_specialist.render_prompt`（`codex_specialist.py:476-479`）が写す項目に
   `findings_notice` と `findings` を足す。`fresh_context` のときに空にする項目（`codex_specialist.py:693-696`）に
-  `findings` を足す（「履歴なし」の条件では発見も渡さない）。
+  `findings` と `findings_notice` を足す（「履歴なし」の条件では発見も渡さず、固定文も出さない）。
 
 ### 6.7 参照カードの検索への反映
 
 同じ問題の `structure` の発見（最大 3 件）を、検索の `text` の**先頭**に置く。発見の分は合わせて 900 文字まで、
 残りを問題文に割り当てる（全体は 2000 文字の切り詰めの中）。
 
-- 発見を読み込むのは `KnowledgeBase.reference_for_run` の中（split の確認の後）で、配置は 3.4 の
+- 発見を読み込むのは `KnowledgeBase.reference_for_run` の中（split の確認の後。共有が設定されていれば、読む前に
+  自動で取り込む）で、配置は 3.4 の
   `reference_query` が行う。`brief_for_run`、`AgentScheduler.brief`、`memory search --reference --run` のすべてが
   この経路を通るので、詰まったときの再検索にも発見が入る。
 - 評価器: `brief` と `stuck` の段階は事例の `findings` を同じ関数に渡す。`u25-25-stuck` は観測を `text` に書き、
@@ -464,24 +497,27 @@ ADR C4 は外部の行を `(operator, peer id)` で一意にする。この計�
 
 ### 6.9 テスト `tests/test_contest_findings.py`
 
-- 記録と一覧: 種類の検査、長さの上下限、紐づかない run の拒否と `--contest/--challenge` での受け付け、
+- 記録と一覧: 種類の検査、長さの上下限、同じ文を 2 つの問題に記録すると両方に出ること、
+  `finding list --run` が大会と問題を紐づきから決めること、紐づかない run の拒否と `--contest/--challenge` での受け付け、
   2 つの問題に紐づく run の拒否、`heldout` の run の拒否、`finding list --run` で `heldout`・`unlisted`・別の大会に
   紐づいた run を拒否。終了時刻のない大会で共有を設定すると `warnings` が出る。
 - 伏せ字: flag の形・大文字と小文字の違い・閉じ括弧なしの形・任意の接頭辞の閉じた形・`rules.flag_format` の
   接頭辞が伏せられ、`0xf5690f44` や開いたままの `word{` が残る。base64 で包んだ flag が伏せられる。発見の記録の
   後で `flag_format` を設定すると、書き出し・`finding list`・ブリーフで伏せられる。`validate_rules` が不正な
-  `flag_format` を拒否する。Cf の文字が除かれる。
+  `flag_format` を拒否する。Cf の文字が除かれ、ゼロ幅文字を挟んだ flag の形も伏せられる。`FLAG_` の形、
+  `Bearer`・`token=` などの認証情報、16 進でない長い符号化の文字列が伏せられ、64 文字の 16 進は残る。
 - 設定: `operator` の設定で `local` の発見が書き換わり、2 回目の設定は拒否。`local` という名前を拒否。
   `peers` に自分の名前を入れると拒否。`share_dir` が存在しない・相対パスなら拒否。`share_key` の形の検査。
 - 共有: 書き出しに外部の発見が含まれない。往復。拒否条件の各項目（名前、自分、シンボリックリンク、大きさ、
   `operator` の不一致、`share_key` の不一致）。不明な `challenge_id` を飛ばして件数を返す。2 回取り込んでも 1 件。
   相手が id を振り直しても新しい発見が入り、同じ発見を別の id で入れ直しても重複しない。`<share_key>` が
   共有フォルダの外を指すシンボリックリンクなら、書き出しも取り込みも拒否する。取り込み時の伏せ字のかけ直し。書き出しの上限（件数と大きさ）。
-  書き出しに失敗しても `finding add` が記録を残し `export_error` を返す。取り込みに失敗しても `finding list` と
-  ブリーフが `import_error` を返して続く。
+  書き出しに失敗しても `finding add` が記録を残し `findings_export_error` を返し、次の `finding list` で書き出される。
+  取り込みに失敗しても `finding list` とブリーフが `findings_import_error` を返して続く。相手のファイルが FIFO でも
+  止まらない。
 - **2 つのデータベースでの再現（#25 の時系列）**: A と B は別々のデータベースで、それぞれ公開の API
-  （`contest create`・`add`・`configure`）でボードを作る。`contest_id` は別々で、`share_key` と `challenge_id` を
-  揃える。両方とも開催中（`contest new --ends` で未来の終了時刻を入れる。`detect` の通信はテストで差し替える）。A が `structure` の発見を記録する（自動で書き出される）。B は何も
+  （`contest new --ends`・`add`・`configure`）でボードを作る。`contest_id` は別々で、`share_key` と `challenge_id` を
+  揃える。両方とも開催中（`--ends` に未来の時刻を入れる）。A が `structure` の発見を記録する（自動で書き出される）。B は何も
   手で打たずに、次のすべてに枠付きでその発見が出る: `brief_for_run` の JSON と `text`、`AgentScheduler.brief` の
   JSON、`codex_specialist.render_prompt` の出力の文字列。B の run は `unlisted` で開き、ボードに紐づけた時点で
   `competition` になっている。
@@ -500,9 +536,12 @@ ADR C4 は外部の行を `(operator, peer id)` で一意にする。この計�
 solver（9 ファイルと swarm の指示）に足すのは次の 2 行で、`tests/test_ctf_swarm.py:274` と同じ形の文字列のテストで
 確かめる（9 ファイルすべてと swarm の指示に含まれること）。
 
-- 部分的な構造が分かったら、結論より先に `metis finding add RUN --kind structure --text "..."` で記録する。
-  候補の flag は書かない。
-- 仮説が 2 つ外れたら、`metis finding list --contest C --run RUN` で他の solver と相手の操作者の発見を読む。
+- 部分的な構造が分かったら、結論より先に `.venv/bin/metis finding add RUN --kind structure --text "..."` で記録する
+  （RUN はブリーフの `run_id`。補助 run で見つけたときも同じ）。候補の flag と認証情報は書かない。
+- 仮説が 2 つ外れたら、`.venv/bin/metis finding list --run RUN` で他の solver と相手の操作者の発見を読む。
+
+（swarm の worker は `Bash(.venv/bin/metis:*)` だけを許可されている、`ctf_swarm.py:34`。文字列のテストは
+`metis finding add` と `metis finding list --run` の部分文字列で確かめる。）
 
 1. **労力の上限**（推奨 5）: 1 問に見積もりの 2 倍の時間を使ったら、続ける前に「新しい切り口」を 1 行で書き、
    試したことを `finding add --kind negative` で残す。切り口が書けなければ、その問題を離れる。
@@ -515,7 +554,7 @@ solver（9 ファイルと swarm の指示）に足すのは次の 2 行で、`t
    `rules.flag_format` を設定すること、手で作ったボードなら `challenge_id` を相手と揃えること、
    `finding add` と相手側の `finding list` で共有を確かめること。
 4. **紐づけてからブリーフを作る**: run を開いたら、最初のブリーフを作る前にボードに紐づける。
-5. **詰まったとき**: 仮説が 2 つ外れたら、`finding list --run` で相手の発見を読み、観測した構造を
+5. **詰まったとき**: 仮説が 2 つ外れたら、`finding list --run RUN` で相手の発見を読み、観測した構造を
    `memory search --reference` に入れて引き直す。
 6. **候補の flag は発見に書かない**（答えの保管庫に入れる）。16 進などに符号化した形も伏せ字にかからないので、
    書かない。
@@ -533,7 +572,7 @@ solver（9 ファイルと swarm の指示）に足すのは次の 2 行で、`t
 | 共有フォルダが使えない | 書き出し・取り込みの失敗で記録やブリーフを止めない（6.5） |
 | ADR 0007 と二重実装になる | 名前と列を ADR に合わせ、違う点は ADR に注記する |
 | split の自動化で、評価用の run や大会後の整理が壊れる | 開催中の大会に限る（5.1）。`heldout` と `practice` は変えない。既存のテストで確かめる |
-| 終了時刻を入れ忘れて split が変わらない | `contest new --ends` を当日手順に書く。共有の設定時に警告を出す（6.2） |
+| 終了時刻を入れ忘れて split が変わらない | `contest new --ends` を当日手順に書く。終了時刻のない大会に紐づけたとき（5.1）と、共有が設定された `finding` の各コマンド（6.2）で警告を出す |
 | split の変更の失敗で紐づけやブリーフが止まる | 例外を外に出さず `split_error` で返す（5.2） |
 
 ## 9. 検証
@@ -603,3 +642,27 @@ solver（9 ファイルと swarm の指示）に足すのは次の 2 行で、`t
 | 11 | 低 | `finding list --run` が別の大会の発見を読める | 紐づきを確かめる（6.5） |
 | 12 | 低 | 16 進の flag は伏せられない | 限界として明記し、規則に書く（6.4・7 章） |
 | 13 | 低 | 発見のロックと run のロックの場所が衝突しうる | 別のディレクトリ `locks-findings/`（6.5） |
+
+### R4（第 4 版に対して、別の独立したレビュー用エージェント）: 高 0・中 3・低 16
+
+| # | 重大度 | 指摘 | 対応（第 5 版） |
+|---|---|---|---|
+| 1 | 中 | 伏せ字が `FLAG_` の形と認証情報を逃す（リポジトリの他の箇所は扱っている） | `FLAG_` の形、認証情報、16 進以外の長い符号化を伏せる。`scrub_query` の伏せ字を共有（6.4） |
+| 2 | 中 | 一意制約に `challenge_id` がなく、同じ文を別の問題に記録すると落ちる | `challenge_id` を加える（6.3） |
+| 3 | 中 | solver は `--contest` の値を知らない（ブリーフにない。`memory` の `--contest` は profile の名前） | `finding list --run RUN` で大会と問題を紐づきから決める。補助 run の発見は本体の run で記録（6.5・7 章） |
+| 4 | 低 | `split_error` を返す道がなく、ブリーフの `split` が古くなる | ブリーフの先頭で先に呼ぶ（5.2） |
+| 5 | 低 | 読み取りの経路でロックを 60 秒待つ | 既定 2 秒（5.2） |
+| 6 | 低 | `ValueError` を捕まえない | 捕まえる（5.2） |
+| 7 | 低 | `finding list --run` が split を確かめる前に拒否する | 先に split を確かめる（5.2・6.5） |
+| 8 | 低 | 詰まったときの再検索が新しい相手の発見を取り込まない | `reference_for_run` でも取り込む（6.7） |
+| 9 | 低 | 相手のファイルが FIFO だと止まる | `O_NONBLOCK`、読む量の上限（6.5） |
+| 10 | 低 | 失敗した書き出しがやり直されない | `finding list` とブリーフでも書き出す（6.5・6.6） |
+| 11 | 低 | Cf の文字の除去が伏せ字の後 | 先に除き、NFKC で正規化してから保存（6.4） |
+| 12 | 低 | `fresh_context` で固定文が残る | 両方を空に（6.6） |
+| 13 | 低 | 6.9 に古い名前と矛盾が残る、`detect` は通信しない、8 章の警告の記述 | 修正 |
+| 14 | 低 | `findings` を持てる段階が 3.4 と 6.7 で違う | `brief` と `stuck` に統一（3.4） |
+| 15 | 低 | 4.2 の文案が既に `copied_terms` にかかる | 順 1 で事前に確認し、許可するか文案を変えるかを決めてから確定（2 章） |
+| 16 | 低 | 素の `metis` は swarm の許可にかからない | `.venv/bin/metis` に（7 章） |
+| 17 | 低 | RUNBOOK がブリーフの後に紐づける順序のまま | 順序を直す（5.3） |
+| 18 | 低 | `--ends` の開始時刻との比較は働かない。過去の時刻の入力ミス | 過去の時刻を拒否。終了時刻のない大会に紐づけたら警告（5.1） |
+| 19 | 低 | 補助 run は発見を記録できない | 本体の run で記録（6.5・7 章） |
