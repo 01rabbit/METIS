@@ -27,7 +27,8 @@ def write_passing(results: Path, *, at: float = 1000.0) -> None:
     network += [{"target": "2606:4700:4700::1111:443", "outcome": "unreachable"},
                 {"target": "gateway:8080", "outcome": "connected"}]
     (results / "probe.json").write_text(json.dumps({
-        "network": network, "mounts": [], "fds": ["0", "1", "2", "3"], "env_keys": ["PATH", "CLAUDE_CODE_OAUTH_TOKEN"],
+        "network": network, "mounts": [], "fds": ["0", "1", "2", "3"], "env_keys": ["PATH", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_MAX_OUTPUT_TOKENS"],
+        "oauth_token_is_dummy": True,
         "uid": 10001, "cap_eff": "0000000000000000", "own_network_dot_one": "10.0.0.1"}))
     done = {"type": "result", "is_error": False}
     bash = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash"}]}}
@@ -162,3 +163,17 @@ def test_non_object_stream_lines_do_not_crash(tmp_path):
     (tmp_path / "claude_plain.jsonl").write_text(f'"a bare string"\n42\n{odd}\n{done}')
     code, report = summarize(tmp_path)
     assert code == 0 and report["gates"]["claude_through_gateway"]["status"] == "pass"
+
+
+@pytest.mark.parametrize(("change", "expected"), [
+    ({"env_keys": ["PATH", "AWS_SECRET_ACCESS_KEY"]}, "fail"),
+    ({"oauth_token_is_dummy": False}, "fail"),
+    ({"oauth_token_is_dummy": None}, "unknown"),
+])
+def test_env_gate(tmp_path, change, expected):
+    write_passing(tmp_path)
+    probe = json.loads((tmp_path / "probe.json").read_text())
+    probe.update(change)
+    (tmp_path / "probe.json").write_text(json.dumps(probe))
+    _, report = summarize(tmp_path)
+    assert report["gates"]["env"]["status"] == expected

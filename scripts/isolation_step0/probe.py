@@ -69,4 +69,6 @@ with open("/proc/self/status", encoding="utf-8") as handle:
     cap_eff = next((line.split()[1] for line in handle if line.startswith("CapEff")), None)
 print(json.dumps({"network": results, "mounts": mounts, "fds": sorted(os.listdir("/proc/self/fd")),
                   "env_keys": sorted(os.environ.keys()), "uid": os.getuid(), "cap_eff": cap_eff,
+                  # whether the solver holds only the dummy token (the value itself is never printed)
+                  "oauth_token_is_dummy": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN") == "step0-dummy-token",
                   "own_network_dot_one": dot_one}, indent=1))
