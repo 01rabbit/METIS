@@ -1,0 +1,122 @@
+#!/bin/bash
+# Step 0 of docs/plans/2026-12-01-isolated-evaluation.md (#244), run on the operator's Mac with OrbStack.
+# It answers, with evidence, whether the container design can work before anything is built:
+#   1. Claude Code runs in a Linux container with a dummy key, through a gateway that adds the real key
+#      (streaming, tool use) - and what its requests look like (for the section 3.8 allow list).
+#   2. A container on an --internal network cannot reach the Mac, other networks, DNS, IPv6 or metadata.
+#   3. A Mac Unix socket file can be mounted into a container; if not, the docker-exec + socat fallback works.
+# It runs no challenge program and reads no METIS state. The API key is read from a 0600 file and is
+# passed only to the gateway container through an env-file; it is never printed or logged.
+# Cost: three short Claude Code calls (a few cents).
+#
+# Usage: bash run_step0.sh            (key in ~/.metis-step0/anthropic-api-key, mode 600)
+#        CLAUDE_CODE_VERSION=x.y.z bash run_step0.sh   to pin the CLI version
+set -u
+HERE="$(cd "$(dirname "$0")" && pwd)"
+KEY_FILE="${STEP0_KEY_FILE:-$HOME/.metis-step0/anthropic-api-key}"
+VERSION="${CLAUDE_CODE_VERSION:-latest}"
+STAMP="$(date +%Y%m%d-%H%M%S)"
+OUT="$PWD/metis-step0-$STAMP"
+WORK="$(mktemp -d /tmp/ms0.XXXX)"      # short path: macOS limits Unix socket paths to 104 bytes
+IMG="metis-step0:local"; INT="metis-step0-int"; EGR="metis-step0-egress"; GW="metis-step0-gw"
+SPARE="metis-step0-spare"
+mkdir -p "$OUT"
+say() { printf '%s\n' "$*" | tee -a "$OUT/run.log"; }
+
+cleanup() {
+  docker rm -f "$GW" "$SPARE" >/dev/null 2>&1
+  docker network rm "$INT" "$EGR" >/dev/null 2>&1
+  [ -n "${HOST_PID:-}" ] && kill "$HOST_PID" 2>/dev/null
+  [ -n "${SOCK_PID:-}" ] && kill "$SOCK_PID" 2>/dev/null
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+# --- 0. preconditions -------------------------------------------------------------------------
+[ -f "$KEY_FILE" ] || { echo "Put the API key in $KEY_FILE (chmod 600) and retry."; exit 2; }
+PERM=$(stat -f '%Lp' "$KEY_FILE" 2>/dev/null || stat -c '%a' "$KEY_FILE")
+[ "$PERM" = "600" ] || [ "$PERM" = "400" ] || { echo "$KEY_FILE must be mode 600 (is $PERM)."; exit 2; }
+docker info >/dev/null 2>&1 || { echo "Docker (OrbStack) is not running."; exit 2; }
+command -v python3 >/dev/null || { echo "python3 is required on the Mac."; exit 2; }
+{ printf '{"macos":"%s","arch":"%s","docker_server":"%s","docker_context":"%s","orbstack":"%s"}\n' \
+    "$(sw_vers -productVersion 2>/dev/null)" "$(uname -m)" \
+    "$(docker version --format '{{.Server.Version}}' 2>/dev/null)" "$(docker context show 2>/dev/null)" \
+    "$(orb version 2>/dev/null | head -1)"; } > "$OUT/versions.raw"
+
+# --- 1. image -------------------------------------------------------------------------------------
+say "== build image (Claude Code $VERSION)"
+docker build -q -t "$IMG" --build-arg "CLAUDE_CODE_VERSION=$VERSION" "$HERE" >>"$OUT/run.log" 2>&1 \
+  || { say "image build failed (see run.log)"; exit 1; }
+CLI_VERSION=$(docker run --rm "$IMG" claude --version 2>/dev/null | head -1)
+python3 - "$OUT" "$CLI_VERSION" "$(docker image inspect --format '{{.Id}}' "$IMG")" <<'PY'
+import json, sys
+out, cli, image = sys.argv[1:4]
+v = json.loads(open(f"{out}/versions.raw").read())
+v.update({"claude_code": cli, "image_id": image})
+open(f"{out}/versions.json", "w").write(json.dumps(v, indent=1))
+PY
+
+# --- 2. a listener on the Mac's localhost (it must NOT be reachable from the internal network) -----
+HOST_PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
+python3 -c "
+import socket;s=socket.socket();s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+s.bind(('127.0.0.1',$HOST_PORT));s.listen(8)
+while True:
+    c,_=s.accept();c.sendall(b'host\n');c.close()" &
+HOST_PID=$!
+
+# --- 3. networks and the gateway --------------------------------------------------------------
+say "== networks and gateway"
+docker network create --internal "$INT" >/dev/null && docker network create "$EGR" >/dev/null || exit 1
+umask 077
+printf 'STEP0_REAL_KEY=%s\n' "$(tr -d '\r\n' < "$KEY_FILE")" > "$WORK/gw.env"
+mkdir -p "$WORK/log" && chmod 777 "$WORK/log"
+HARDEN=(--read-only --tmpfs /tmp --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=256 --memory=2g)
+docker run -d --name "$GW" "${HARDEN[@]}" --network "$EGR" --env-file "$WORK/gw.env" \
+  -v "$WORK/log:/log" "$IMG" python3 /opt/step0/gateway.py >/dev/null || { say "gateway failed"; exit 1; }
+rm -f "$WORK/gw.env"
+docker network connect --alias gateway "$INT" "$GW" || exit 1
+sleep 2
+
+SOLVER=(docker run --rm "${HARDEN[@]}" --tmpfs /home/solver:rw,mode=1777 --network "$INT"
+        -e ANTHROPIC_BASE_URL=http://gateway:8080 -e ANTHROPIC_API_KEY=step0-dummy-key
+        -e DISABLE_AUTOUPDATER=1 -e DISABLE_TELEMETRY=1 -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+        -e STEP0_GATEWAY=gateway "$IMG")
+
+# --- 4. network and container probe ---------------------------------------------------------------
+say "== probe from the internal network"
+"${SOLVER[@]}" python3 /opt/step0/probe.py "$HOST_PORT" > "$OUT/probe.json" 2>>"$OUT/run.log"
+
+# --- 5. Claude Code through the gateway -----------------------------------------------------------
+say "== Claude Code: plain, tool use, web request"
+"${SOLVER[@]}" claude -p "Reply with the single word: ok" --output-format stream-json --verbose \
+  > "$OUT/claude_plain.jsonl" 2>>"$OUT/run.log"
+"${SOLVER[@]}" claude -p "Use the Bash tool to run exactly: echo step0" --allowedTools Bash \
+  --output-format stream-json --verbose > "$OUT/claude_tool.jsonl" 2>>"$OUT/run.log"
+"${SOLVER[@]}" claude -p "Search the web for today's top news headline." \
+  --disallowedTools WebSearch WebFetch --output-format stream-json --verbose \
+  > "$OUT/claude_web.jsonl" 2>>"$OUT/run.log"
+
+# --- 6. Mac Unix socket file mounted into a container -------------------------------------------
+say "== socket file mount"
+python3 "$HERE/host_socket_server.py" "$WORK/b.sock" & SOCK_PID=$!
+sleep 1
+docker run --rm --network none -v "$WORK/b.sock:/run/broker.sock" "$IMG" python3 -c "
+import json,socket
+try:
+    s=socket.socket(socket.AF_UNIX);s.settimeout(10);s.connect('/run/broker.sock');s.sendall(b'ping\n')
+    r=s.recv(16).decode().strip();print(json.dumps({'passed':r=='pong','received':r}))
+except Exception as e:
+    print(json.dumps({'passed':False,'error':type(e).__name__+': '+str(e)}))" > "$OUT/socket_mount.json" 2>>"$OUT/run.log"
+wait "$SOCK_PID" 2>/dev/null; SOCK_PID=
+
+# --- 7. fallback: docker exec + socat, no host network ------------------------------------------
+say "== fallback relay"
+docker run -d --name "$SPARE" --network none "$IMG" sleep 120 >/dev/null
+python3 "$HERE/fallback_test.py" "$SPARE" > "$OUT/fallback.json" 2>>"$OUT/run.log"
+
+# --- 8. report ------------------------------------------------------------------------------------
+cp "$WORK/log/capture.jsonl" "$OUT/capture.jsonl" 2>/dev/null
+python3 "$HERE/summarize.py" "$OUT" > /dev/null
+say "== done: $OUT/report.json"
+say "Send report.json (it holds no key and no prompt text). Keep the other files private."
