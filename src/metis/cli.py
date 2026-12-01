@@ -400,6 +400,60 @@ def build_parser() -> argparse.ArgumentParser:
     bench_serve.add_argument("--run", required=True, help="the run created by `benchmark intake --allow-service`")
     bench_serve.add_argument("--engine", choices=("docker", "podman"), default="docker")
     bench_serve.add_argument("--database", type=Path, default=Path(".metis-state/metis.sqlite"))
+    bench_blitz = bench_commands.add_parser(
+        "blitz", help="timed parallel solve of a frozen suite with Seatbelt-isolated solvers and hash-only oracle")
+    bench_blitz.add_argument("suite", type=Path, help="directory of <task>/statement.md and <task>/files/")
+    bench_blitz.add_argument("--oracle", type=Path,
+                             help="private {accepted_sha256: {task: [...]}} file; without it candidates are only "
+                                  "written to RUN_DIR/candidates.json for the operator (contest use)")
+    bench_blitz.add_argument("--run-dir", type=Path, required=True, help="new private directory for this run")
+    bench_blitz.add_argument("--model", default="sonnet")
+    bench_blitz.add_argument("--seconds", type=int, default=60, help="hard wall-clock limit for every solver")
+    bench_blitz.add_argument("--max-turns", type=int, default=40)
+    bench_blitz.add_argument("--replicas", type=int, default=1, help="independent solver sessions per task")
+    bench_blitz.add_argument("--resume", type=int, default=0,
+                             help="resume a solver session up to N times when it stops unsolved before the deadline")
+    bench_blitz.add_argument("--stage2-seconds", type=int, default=0,
+                             help="two-stage run: tasks the scoreboard has not confirmed at --seconds keep "
+                                  "running until this many seconds from the start (needs --scoreboard)")
+    bench_blitz.add_argument("--stage2-fresh", type=int, default=0,
+                             help="new solver sessions per unsolved task at the start of stage 2")
+    bench_blitz.add_argument("--stage2-resume", type=int, default=5,
+                             help="extra resumes per session allowed in stage 2")
+    bench_blitz.add_argument("--triage", action=argparse.BooleanOptionalAction, default=True,
+                             help="before each solver, extract archives and summarise files, the web page and "
+                                  "the nc banner into its prompt (default on)")
+    bench_blitz.add_argument("--library", type=Path, default=Path.home() / ".local/share/metis/blitz/library",
+                             help="directory of confirmed past solves: offer similar ones (never the same task) "
+                                  "and, with --scoreboard, add this run's confirmed sessions")
+    bench_blitz.add_argument("--no-library", action="store_true", help="neither read nor add to the library")
+    bench_blitz.add_argument("--embed-model", default="embeddinggemma",
+                             help="local Ollama embedding model ranking the library ('' for word overlap only)")
+    bench_blitz.add_argument("--card-model", default="gemma4:12b",
+                             help="local Ollama model writing cards for newly added entries ('' to skip)")
+    bench_blitz.add_argument("--stage2-task-budget", type=float, default=0.0,
+                             help="stage 2: stop an unsolved task once its estimated cost exceeds this many USD")
+    bench_blitz.add_argument("--library-k", type=int, default=3, help="library entries offered per task")
+    bench_blitz.add_argument("--backend", choices=("anthropic", "ollama"), default="anthropic",
+                             help="ollama: the Claude CLI talks to a local Ollama model (--model is its name)")
+    bench_blitz.add_argument("--no-harvest", action="store_true", help="read the library but do not add to it")
+    bench_blitz.add_argument("--scoreboard", action="store_true",
+                             help="give solvers ./check, answering correct/incorrect from the oracle like a "
+                                  "contest scoreboard (at most 5 checks per task)")
+    bench_blitz.add_argument("--web-allow", action="append", default=[],
+                             help="extra web host solvers may reach through the proxy (e.g. a primary source)")
+    bench_blitz.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max"),
+                             help="solver reasoning effort (default: the CLI's)")
+    bench_blitz.add_argument("--window", type=float, default=62.0, help="report counts within this many seconds")
+    bench_blitz.add_argument("--no-scan", action="store_true", help="skip the deterministic flag-string pre-pass")
+    bench_blitz.add_argument("--scan-only", action="store_true", help="no solver processes")
+    bench_blitz.add_argument("--only", action="append", help="task id (repeatable)")
+    bench_blitz.add_argument("--deny-read", type=Path, action="append", default=[],
+                             help="extra path solvers may not read (the home directory is always denied)")
+    bench_blitz.add_argument("--tools", type=Path, action="append", default=[],
+                             help="bin directory put first on solvers' PATH and made readable (e.g. a venv's bin)")
+    bench_blitz.add_argument("--protect", type=Path, action="append", default=[],
+                             help="path the pre-run access test must find unreadable (oracle and cwd always)")
     bench_batch = bench_commands.add_parser(
         "batch", help="operator only: checkpointed held-out batch (queue, retries, cancel, outcome report)")
     batch_commands = bench_batch.add_subparsers(dest="batch_command", required=True)
@@ -1197,6 +1251,41 @@ def main() -> int:
         except (OSError, ValueError, TypeError, KeyError) as exc:
             parser.exit(2, f"Benchmark intake rejected: {str(exc)[:300]}\n")
         print(json.dumps({"runs": runs}))
+        return 0
+    if args.command == "benchmark" and args.benchmark_command == "blitz":
+        from metis.evaluation.blitz import load_oracle, run_blitz
+        from metis.evaluation.blitz import verify as verify_blitz
+        try:
+            blitz_oracle = load_oracle(args.oracle) if args.oracle else None
+            private = run_blitz(args.suite, args.run_dir, model=args.model, seconds=args.seconds,
+                                max_turns=args.max_turns, use_scan=not args.no_scan,
+                                use_solver=not args.scan_only, only=args.only, deny_extra=args.deny_read,
+                                protected=[*([args.oracle] if args.oracle else []), Path.cwd(), *args.protect,
+                                           *args.deny_read],
+                                tools=args.tools, effort=args.effort, replicas=args.replicas,
+                                web_allow=args.web_allow,
+                                check_oracle=blitz_oracle if args.scoreboard else None, resume=args.resume,
+                                stage2_seconds=args.stage2_seconds, stage2_fresh=args.stage2_fresh,
+                                stage2_resume=args.stage2_resume, triage=args.triage, library=None if args.no_library else args.library,
+                                library_k=args.library_k, harvest=not args.no_harvest,
+                                backend=args.backend, stage2_task_budget=args.stage2_task_budget,
+                                embed_model=args.embed_model or None, card_model=args.card_model or None)
+        except (OSError, ValueError, KeyError, RuntimeError) as exc:
+            parser.exit(2, f"Benchmark blitz rejected: {str(exc)[:300]}\n")
+        if blitz_oracle is None:
+            latest: dict[str, list[str]] = {}
+            for attempt in private["attempts"]:
+                solver = [c for _, c in attempt["candidates"] if not c.startswith("scan:")]
+                if solver:
+                    latest.setdefault(attempt["task"].split("~", 1)[0], []).append(solver[-1])
+            (args.run_dir / "candidates.json").write_text(json.dumps(latest, ensure_ascii=False, indent=1))
+            (args.run_dir / "candidates.json").chmod(0o600)
+            print(json.dumps({"run_dir": str(args.run_dir), "tasks_with_candidates": len(latest),
+                              "tasks": private["timeline"]["tasks"]}))
+            return 0
+        blitz_report = verify_blitz(private, blitz_oracle, window=args.window)
+        (args.run_dir / "report.json").write_text(json.dumps(blitz_report, ensure_ascii=False, indent=1))
+        print(json.dumps({"config": blitz_report["config"], "summary": blitz_report["summary"]}, ensure_ascii=False))
         return 0
     if args.command == "benchmark" and args.benchmark_command == "batch":
         from metis.benchmark_batch import BatchRunner
