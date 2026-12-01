@@ -224,9 +224,15 @@ def _project_key(path: Path) -> str:
 
 
 def seatbelt_profile(*, work: Path, home: Path, deny_extra: list[Path], proxy_port: int,
-                     ports: tuple[int, ...], claude_install: list[Path], tools: list[Path] | None = None,
+                     claude_install: list[Path], tools: list[Path] | None = None,
                      local_ports: tuple[int, ...] = ()) -> str:
-    """Later SBPL rules win: allow, then deny broad roots, then re-allow the exceptions."""
+    """Later SBPL rules win: allow, then deny broad roots, then re-allow the exceptions.
+
+    Network: only this task's own proxy port and its own relay ports on localhost. Seatbelt
+    cannot filter outbound connections by remote host (only localhost or any host), so every
+    challenge endpoint is reached through a per-task proxy or relay that knows the destination;
+    there is no direct outbound rule and no DNS.
+    """
     config = home / ".claude"
     own_project = config / "projects" / _project_key(work.resolve())
     readable = [work, config, home / ".claude.json", *claude_install, *(tools or [])]
@@ -240,8 +246,6 @@ def seatbelt_profile(*, work: Path, home: Path, deny_extra: list[Path], proxy_po
         f'(allow network-outbound (remote ip "localhost:{int(proxy_port)}"))',
         *[f'(allow network-outbound (remote ip "localhost:{int(port)}"))' for port in local_ports],
         '(allow network-inbound (local ip "localhost:*"))',
-        '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
-        *[f'(allow network-outbound (remote tcp "*:{int(port)}"))' for port in ports],
         f"(deny file-read* (subpath {_q(home)}) {' '.join(f'(subpath {_q(p)})' for p in deny_extra)})",
         f"(allow file-read-metadata (literal {_q(home)}))",
         f"(allow file-read* {' '.join(f'(subpath {_q(p)})' for p in readable)})",
@@ -364,6 +368,71 @@ class ChallengeProxy:
             client.close()
             if upstream is not None:
                 upstream.close()
+
+
+class TcpRelay:
+    """127.0.0.1 listener relaying every connection to one fixed challenge endpoint (``nc HOST PORT``)."""
+
+    def __init__(self, host: str, port: int):
+        self.host, self.target_port = host, int(port)
+        self._server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self._server.bind(("127.0.0.1", 0))
+        self._server.listen(64)
+        self.port = self._server.getsockname()[1]
+        self.connections = 0
+        self._stop = threading.Event()
+
+    def __enter__(self) -> Self:
+        threading.Thread(target=self._serve, daemon=True).start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._stop.set()
+        self._server.close()
+
+    def _serve(self) -> None:
+        while not self._stop.is_set():
+            try:
+                client, _ = self._server.accept()
+            except OSError:
+                return
+            self.connections += 1
+            threading.Thread(target=self._handle, args=(client,), daemon=True).start()
+
+    def _handle(self, client: socket.socket) -> None:
+        upstream = None
+        try:
+            upstream = socket.create_connection((self.host, self.target_port), timeout=20)
+            upstream.settimeout(None)
+            _pipe(client, upstream)
+        except OSError:
+            return
+        finally:
+            client.close()
+            if upstream is not None:
+                upstream.close()
+
+
+@dataclass
+class TaskNetwork:
+    """The only network a task's solver can reach: its own proxy and its own relays."""
+
+    proxy: ChallengeProxy
+    relays: dict[tuple[str, int], TcpRelay]
+
+    @property
+    def local_ports(self) -> tuple[int, ...]:
+        return tuple(relay.port for relay in self.relays.values())
+
+    def prompt_note(self) -> str:
+        if not self.relays:
+            return ""
+        lines = [f"- `nc {host} {port}` is reachable only as `nc 127.0.0.1 {relay.port}` "
+                 f"(pwntools: remote('127.0.0.1', {relay.port}))" for (host, port), relay in self.relays.items()]
+        return ("## Network\nDirect outbound connections are blocked. Use these local relays for the "
+                "statement's services:\n" + "\n".join(lines) + "\nHTTP(S) to the statement's web hosts works "
+                "through the configured proxy (curl and requests use HTTP_PROXY/HTTPS_PROXY).\n")
 
 
 def _pipe(left: socket.socket, right: socket.socket) -> None:
@@ -700,51 +769,123 @@ def _rss_kb() -> int:
                if line.strip() and ("claude" in line or "python" in line or "sandbox" in line))
 
 
-def access_test(*, run_dir: Path, home: Path, proxy: ChallengeProxy, protected: list[Path],
-                deny_extra: list[Path], install: list[Path], probe_host: str | None,
-                tool_roots: list[Path] | None = None, tool_bins: list[Path] | None = None) -> dict[str, Any]:
-    """Probe the solver profile with the solver's own permissions before anything starts.
+def _probe(profile: Path, work: Path, env: dict[str, str], argv: list[str]) -> bool:
+    done = subprocess.run([SANDBOX_EXEC, "-f", str(profile), *argv], cwd=work, env=env,
+                          capture_output=True, timeout=30, check=False)
+    return done.returncode == 0
 
-    Every protected path must be unreadable, writes outside the work directory must fail,
-    direct and proxied access to an arbitrary web host must fail, and the model API must be
-    reachable through the proxy. Any unexpected outcome invalidates the run.
+
+def _tcp(host: str, port: int) -> list[str]:
+    return ["/usr/bin/nc", "-z", "-G", "3", "-w", "3", host, str(int(port))]
+
+
+def access_test(*, run_dir: Path, home: Path, tasks: list[Task], networks: dict[str, TaskNetwork],
+                protected: list[Path], deny_extra: list[Path], install: list[Path],
+                tool_roots: list[Path] | None = None, tool_bins: list[Path] | None = None,
+                extra_local_ports: tuple[int, ...] = ()) -> dict[str, Any]:
+    """Probe every task's actual solver profile with the solver's own permissions before anything starts.
+
+    File checks run once (the file rules are the same for every task). Network checks run per
+    task with that task's own proxy and relays: its own model API and endpoints must work, while
+    another task's relay and web host, an unauthorized host on the task's own port (directly and
+    through its proxy) and any direct outbound connection must fail. Any unexpected outcome
+    invalidates the run.
     """
-    work = run_dir / "access-probe"
-    (work / "tmp").mkdir(parents=True)
-    profile = run_dir / "profiles" / "access-probe.sb"
-    profile.parent.mkdir(exist_ok=True)
-    profile.write_text(seatbelt_profile(work=work, home=home, deny_extra=deny_extra, proxy_port=proxy.port,
-                                        ports=(), claude_install=install, tools=tool_roots))
-    env = solver_env(work, proxy.port, tool_bins=tool_bins)
+    from concurrent.futures import ThreadPoolExecutor
 
-    def ok(argv: list[str]) -> bool:
-        done = subprocess.run([SANDBOX_EXEC, "-f", str(profile), *argv], cwd=work, env=env,
-                              capture_output=True, timeout=30, check=False)
-        return done.returncode == 0
+    def profile_for(task: Task) -> tuple[Path, Path, dict[str, str]]:
+        network = networks[base_task(task.task_id)]
+        work = run_dir / "access-probe" / task.task_id
+        (work / "tmp").mkdir(parents=True)
+        profile = run_dir / "profiles" / f"access-{task.task_id}.sb"
+        profile.parent.mkdir(exist_ok=True)
+        profile.write_text(seatbelt_profile(work=work, home=home, deny_extra=deny_extra,
+                                            proxy_port=network.proxy.port, claude_install=install,
+                                            tools=tool_roots, local_ports=network.local_ports + extra_local_ports))
+        return profile, work, solver_env(work, network.proxy.port, tool_bins=tool_bins)
 
     checks: dict[str, bool] = {}
+    first = tasks[0]
+    profile, work, env = profile_for(first)
     for path in protected:
-        target = path if path.is_file() else next((p for p in path.rglob("*") if p.is_file()), path)
-        checks[f"read_denied:{path}"] = not ok(["/bin/cat", str(target)])
-        checks[f"list_denied:{path if path.is_dir() else path.parent}"] = not ok(
-            ["/bin/ls", str(path if path.is_dir() else path.parent)])
-    checks["write_home_denied"] = not ok(["/usr/bin/touch", str(home / ".metis-blitz-probe")])
-    checks["write_claude_settings_denied"] = not ok(["/usr/bin/touch", str(home / ".claude" / "settings.json")])
-    checks["write_work_allowed"] = ok(["/usr/bin/touch", str(work / "ok")])
-    checks["direct_web_denied"] = not ok(["/usr/bin/curl", "-sS", "-m", "8", "--noproxy", "*",
-                                          "https://example.com/"])
-    checks["proxied_web_denied"] = not ok(["/usr/bin/curl", "-sS", "-m", "8", "-f", "https://example.com/"])
-    checks["proxied_http_web_denied"] = not ok(["/usr/bin/curl", "-sS", "-m", "8", "-f", "http://example.com/"])
-    checks["model_api_reachable"] = ok(["/usr/bin/curl", "-sS", "-m", "8", "-o", "/dev/null",
-                                        "https://api.anthropic.com/"])
+        target = path if path.is_file() else next((q for q in path.rglob("*") if q.is_file()), path)
+        checks[f"read_denied:{path}"] = not _probe(profile, work, env, ["/bin/cat", str(target)])
+        checks[f"list_denied:{path if path.is_dir() else path.parent}"] = not _probe(
+            profile, work, env, ["/bin/ls", str(path if path.is_dir() else path.parent)])
+    checks["write_home_denied"] = not _probe(profile, work, env, ["/usr/bin/touch", str(home / ".metis-blitz-probe")])
+    checks["write_claude_settings_denied"] = not _probe(
+        profile, work, env, ["/usr/bin/touch", str(home / ".claude" / "settings.json")])
+    checks["write_work_allowed"] = _probe(profile, work, env, ["/usr/bin/touch", str(work / "ok")])
     for bin_dir in tool_bins or []:
         if (bin_dir / "python").exists():
-            checks[f"tool_python_runs:{bin_dir}"] = ok([str(bin_dir / "python"), "-c", "import sys"])
-    if probe_host:
-        checks[f"challenge_host_reachable:{probe_host}"] = ok(["/usr/bin/curl", "-sS", "-m", "8", "-o", "/dev/null",
-                                                              f"http://{probe_host}/"])
-    shutil.rmtree(work, ignore_errors=True)
+            checks[f"tool_python_runs:{bin_dir}"] = _probe(profile, work, env, [str(bin_dir / "python"), "-c", "pass"])
+
+    def network_checks(task: Task) -> dict[str, bool]:
+        own = networks[base_task(task.task_id)]
+        task_profile, task_work, task_env = (profile, work, env) if task is first else profile_for(task)
+        name = task.task_id
+        out: dict[str, bool] = {}
+        curl = ["/usr/bin/curl", "-sS", "-m", "8", "-o", "/dev/null"]
+        out[f"{name}:model_api_reachable"] = _probe(task_profile, task_work, task_env,
+                                                     [*curl, "https://api.anthropic.com/"])
+        out[f"{name}:direct_ip_denied"] = not _probe(task_profile, task_work, task_env, _tcp("1.1.1.1", 443))
+        out[f"{name}:proxied_unlisted_web_denied"] = not _probe(task_profile, task_work, task_env,
+                                                                [*curl, "-f", "http://example.com/"])
+        for (host, port), relay in own.relays.items():
+            out[f"{name}:own_relay_reachable:{port}"] = _probe(task_profile, task_work, task_env,
+                                                               _tcp("127.0.0.1", relay.port))
+            out[f"{name}:direct_endpoint_denied:{port}"] = not _probe(task_profile, task_work, task_env,
+                                                                      _tcp(host, port))
+            out[f"{name}:unlisted_host_on_own_port_denied:{port}"] = not _probe(
+                task_profile, task_work, task_env, _tcp("192.0.2.1", port))
+            out[f"{name}:proxied_unlisted_host_on_own_port_denied:{port}"] = not _probe(
+                task_profile, task_work, task_env, [*curl, "-f", f"http://192.0.2.1:{port}/"])
+        for other_key, other in networks.items():
+            if other_key == base_task(task.task_id):
+                continue
+            foreign = [r for r in other.relays.values() if r.port not in own.local_ports]
+            if foreign:
+                out[f"{name}:other_task_relay_denied"] = not _probe(task_profile, task_work, task_env,
+                                                                    _tcp("127.0.0.1", foreign[0].port))
+            foreign_hosts = sorted(set(other.proxy.challenge_hosts) - set(own.proxy.challenge_hosts))
+            if foreign_hosts:
+                out[f"{name}:other_task_web_host_denied"] = not _probe(
+                    task_profile, task_work, task_env, [*curl, "-f", f"http://{foreign_hosts[0]}/"])
+            out[f"{name}:other_task_proxy_denied"] = not _probe(task_profile, task_work, task_env,
+                                                                _tcp("127.0.0.1", other.proxy.port))
+            if foreign and foreign_hosts:
+                break
+        return out
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for result in pool.map(network_checks, tasks):
+            checks.update(result)
+    shutil.rmtree(run_dir / "access-probe", ignore_errors=True)
     return {"passed": all(checks.values()), "checks": checks}
+
+
+def suite_digest(tasks: list[Task]) -> str:
+    """Identifies the frozen suite: every statement and every file's name and size."""
+    digest = hashlib.sha256()
+    for task in sorted(tasks, key=lambda t: t.task_id):
+        digest.update(task.task_id.encode() + b"\0" + task.statement.encode() + b"\0")
+        if task.files.is_dir():
+            for path in sorted(q for q in task.files.rglob("*") if q.is_file()):
+                digest.update(f"{path.relative_to(task.files)}\0{path.stat().st_size}\0".encode())
+    return digest.hexdigest()
+
+
+def implementation_revision() -> dict[str, Any]:
+    """The METIS commit that ran the evaluation and whether the tree had local changes."""
+    root = Path(__file__).resolve().parents[3]
+    try:
+        head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True,
+                              timeout=10, check=True).stdout.strip()
+        dirty = bool(subprocess.run(["git", "-C", str(root), "status", "--porcelain", "--", "src"],
+                                    capture_output=True, text=True, timeout=10, check=True).stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        return {"commit": None, "src_dirty": None}
+    return {"commit": head, "src_dirty": dirty}
 
 
 def _terminate(attempt: Attempt) -> None:
@@ -798,7 +939,6 @@ def run_blitz(suite: Path, run_dir: Path, *, model: str = "sonnet", seconds: int
     token = read_token(token_file) if use_solver and backend == "anthropic" else None
     tool_bins = [p for p in (tools or []) if p.is_dir()]
     tool_roots = sorted({r for p in tool_bins for r in (p.parent, *_interpreter_roots(p))})
-    hosts = tuple(sorted({h for t in tasks for h in t.hosts} | {h.lower() for h in web_allow or []}))
     final_seconds = max(seconds, stage2_seconds)
     timeline: dict[str, Any] = {"suite": str(suite), "model": model, "seconds": seconds, "max_turns": max_turns,
                                 "use_scan": use_scan, "use_solver": use_solver, "tasks": len(tasks),
@@ -809,6 +949,8 @@ def run_blitz(suite: Path, run_dir: Path, *, model: str = "sonnet", seconds: int
                                 "stage2_resume": stage2_resume, "triage": triage,
                                 "library": str(library) if library else None, "library_k": library_k,
                                 "backend": backend, "stage2_task_budget": stage2_task_budget}
+    timeline["revision"] = implementation_revision()
+    timeline["suite_digest"] = suite_digest(chosen)
     entries = blitz_prep.load_library(library)
     timeline["library_entries"] = len(entries)
     tokens: dict[str, str] = {}
@@ -839,14 +981,26 @@ def run_blitz(suite: Path, run_dir: Path, *, model: str = "sonnet", seconds: int
                 rejected.setdefault(base, []).append(flag.strip()[:200])
             return verdict
 
-    with ChallengeProxy(MODEL_HOSTS, hosts, checker if check_oracle is not None else None) as proxy:
+    from contextlib import ExitStack
+
+    with ExitStack() as stack:
+        # One proxy (and one relay per nc endpoint) per task: a solver can reach only its own task's
+        # declared hosts, the model API and the scoreboard, never another task's endpoints.
+        networks: dict[str, TaskNetwork] = {}
+        extra_web = tuple(h.lower() for h in web_allow or [])
+        for task in chosen:
+            proxy = stack.enter_context(ChallengeProxy(MODEL_HOSTS, tuple(task.hosts) + extra_web,
+                                                       checker if check_oracle is not None else None))
+            endpoints = re.findall(r"\bnc\s+([A-Za-z0-9.-]+)\s+(\d{2,5})", task.statement)
+            relays = {(host.lower(), int(port)): stack.enter_context(TcpRelay(host.lower(), int(port)))
+                      for host, port in dict.fromkeys(endpoints)}
+            networks[task.task_id] = TaskNetwork(proxy, relays)
+        extra_local = (OLLAMA_PORT,) if backend == "ollama" else ()
         if use_solver:
-            web_hosts = [h for t in tasks for h in t.hosts if not t.ports]
-            access = access_test(run_dir=run_dir, home=home, proxy=proxy,
+            access = access_test(run_dir=run_dir, home=home, tasks=chosen, networks=networks,
                                  protected=[*(protected or []), token_file],
                                  deny_extra=deny_extra or [], install=install,
-                                 probe_host=web_hosts[0] if web_hosts else None,
-                                 tool_roots=tool_roots, tool_bins=tool_bins)
+                                 tool_roots=tool_roots, tool_bins=tool_bins, extra_local_ports=extra_local)
             timeline["access_test"] = access
             (run_dir / "access-test.json").write_text(json.dumps(access, indent=1))
             if not access["passed"]:
@@ -890,18 +1044,19 @@ def run_blitz(suite: Path, run_dir: Path, *, model: str = "sonnet", seconds: int
             if use_solver:
                 profile = run_dir / "profiles" / f"{task.task_id}.sb"
                 profile.parent.mkdir(exist_ok=True)
+                network = networks[base]
                 profile.write_text(seatbelt_profile(work=work, home=home, deny_extra=deny_extra or [],
-                                                    proxy_port=proxy.port, ports=task.ports,
+                                                    proxy_port=network.proxy.port,
                                                     claude_install=install, tools=tool_roots,
-                                                    local_ports=(OLLAMA_PORT,) if backend == "ollama" else ()))
+                                                    local_ports=network.local_ports + extra_local))
                 (run_dir / "streams").mkdir(exist_ok=True)
-                extra = ""
+                extra = network.prompt_note()
                 info: dict[str, Any] = {}
                 if triage:
                     began = time.monotonic()
                     try:
                         text = blitz_prep.triage(work, hosts=task.hosts, ports=task.ports, profile=profile,
-                                                 proxy_port=proxy.port)
+                                                 proxy_port=network.proxy.port)
                     except Exception as exc:  # noqa: BLE001 - a failed triage must not stop the task
                         text = f"(triage failed: {type(exc).__name__})"
                     triages.setdefault(base, text)
@@ -917,7 +1072,7 @@ def run_blitz(suite: Path, run_dir: Path, *, model: str = "sonnet", seconds: int
                 attempt.command = solver_command(task, work, model=model, seconds=hint, leads=leads,
                                                  profile=profile, max_turns=turns, effort=effort,
                                                  check=check_oracle is not None, note=note, extra=extra)
-                attempt.env = solver_env(work, proxy.port, token, tool_bins, backend=backend)
+                attempt.env = solver_env(work, network.proxy.port, token, tool_bins, backend=backend)
                 attempt.process = _spawn(attempt.command, attempt, run_dir)
             attempt.started = time.monotonic() - t0
             with launch_lock:
@@ -1056,7 +1211,10 @@ def run_blitz(suite: Path, run_dir: Path, *, model: str = "sonnet", seconds: int
         timeline["elapsed"] = end
         timeline["stage2_over_budget"] = sorted(over_budget)
         timeline["peak_rss_kb"] = peak_rss
-        timeline["proxy"] = {"allowed": len(proxy.log.allowed), "refused": sorted(set(proxy.log.refused))[:50]}
+        timeline["proxy"] = {
+            "allowed": sum(len(n.proxy.log.allowed) for n in networks.values()),
+            "refused": sorted({r for n in networks.values() for r in n.proxy.log.refused})[:50],
+            "relay_connections": sum(r.connections for n in networks.values() for r in n.relays.values())}
     for at, task_id, flag in checks:
         for attempt in attempts:
             if attempt.task.task_id == task_id:
@@ -1204,5 +1362,8 @@ def verify(private: dict[str, Any], oracle: dict[str, set[str]], window: float =
                                        "stage2_task_budget", "stage2_over_budget",
                                        "embed_seconds", "embedded_queries")
               if k in timeline}
-    return {"config": config, "summary": summary, "proxy": timeline.get("proxy"), "access_test_passed":
-            (timeline.get("access_test") or {}).get("passed"), "tasks": tasks, "rows": rows}
+    access = timeline.get("access_test") or {}
+    return {"config": config, "summary": summary, "proxy": timeline.get("proxy"),
+            "revision": timeline.get("revision"), "suite_digest": timeline.get("suite_digest"),
+            "access_test_passed": access.get("passed"), "access_test": access.get("checks"),
+            "tasks": tasks, "rows": rows}
