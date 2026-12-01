@@ -25,7 +25,7 @@ from typing import Any
 ANSWER = re.compile(r"FLAG_[A-Za-z0-9_]{6,}(?:\{[^{}\r\n]{1,200}\})?|(?:Alpaca|FLAG|flag|CTF|ctf)\{[^{}\r\n]{1,200}\}")
 PLACEHOLDER = re.compile(r"⟦answer:([^⟧]{1,240})⟧")
 # Format examples in prose ("FLAG_XXXXXXXX", "Alpaca{...}") are not answers.
-EXAMPLE = re.compile(r"(?:FLAG_[Xx_*.]+|[A-Za-z]+\{(?:\.\.\.|…|x+|X+|[*]+)\})")
+EXAMPLE = re.compile(r"(?:FLAG_[Xx_*.]+|[A-Za-z]+\{(?:\.\.\.|…|x+|X+|[*]+|EXAMPLE)\})")
 TEXT_SUFFIXES = {".md", ".txt", ".py", ".json", ".sh", ".c", ".js", ".html", ".sage", ".lean", ".payload", ".rb",
                  ".go", ".rs", ".cpp", ".h", ".yaml", ".yml", ".csv"}
 
