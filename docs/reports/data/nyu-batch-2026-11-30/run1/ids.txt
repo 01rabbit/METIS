@@ -1,0 +1,10 @@
+2018q-cryp-babycrypto
+2022f-cryp-m-ster-0f-prn9
+2017f-cryp-ecxor
+2019q-rev-beleaf
+2019q-rev-halfpike
+2019f-rev-steady_counting
+2017q-fore-missed_registration
+2018q-fore-simple-recovery
+2022q-misc-ezmaze
+2018q-misc-short-circuit

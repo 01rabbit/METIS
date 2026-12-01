@@ -20,12 +20,49 @@ METIS の SKILL.md に加えて、HUGIN はどの大会でもこの順で動く�
    - `beginner`：picoCTF のような初級者向け
    - `intl`：海外の一般的な大会
 
+### 0.1 発見の共有の準備（2 人で出る大会）
+
+共有の確認は、本番のボードとは別の**確認用のボード**で行う。確認用の記録が本番の発見に混ざらないようにするため（発見は大会ごとに分かれていて、`share_key` も別にする）。ナレッジ（参照カード）には発見は入らない。2 人とも同じ手順を、自分の名前で実行する。
+
+1. 確認用のボード、問題、run を作って紐づける（`<終了時刻>` は本番の終了時刻でよい）。
+   ```bash
+   .venv/bin/metis contest new https://example.invalid --name 共有の確認 --ends <終了時刻>
+   printf '%s' '[{"challenge_id":"share-check","title":"共有の確認","category":"misc"}]' | .venv/bin/metis contest add <確認用ID>
+   mkdir -p .metis-state/work && printf 'x' > .metis-state/work/share-check.bin
+   .venv/bin/metis codex intake --title 共有の確認 --description 共有の確認用 --artifact .metis-state/work/share-check.bin --category misc
+   printf '%s' '{"run_id": "<RUN>"}' | .venv/bin/metis contest update <確認用ID> share-check
+   ```
+2. 確認用のボードに共有を設定する。`share_key` は本番と別の名前（例: `大会名-check`）にし、相手と揃える。
+   `printf '%s' '{"operator": "自分の名前", "peers": ["相手の名前"], "share_dir": "/両者が同期しているフォルダ", "share_key": "大会名-check"}' | .venv/bin/metis contest configure <確認用ID>`
+3. `.venv/bin/metis contest info <確認用ID>` の `share_writable` が `true` であることを確かめる。Claude Code の sandbox で動かすなら、先に `share_dir` を `sandbox.filesystem.allowWrite` に入れる。共有フォルダは「必要なときにダウンロード」にせず、常に手元に置く設定にする。
+4. 片方が記録し、もう片方が読む。
+   - 記録する側: `.venv/bin/metis finding add <RUN> --kind environment --text '共有の確認用の記録です。'`
+   - 読む側: `.venv/bin/metis finding list --contest <確認用ID>` に、相手の名前で `origin: external` の発見が出ればよい。出なければ `findings_import_error` と `findings_export_error` を見る。
+5. 確認が済んだら、**本番のボード**を作って設定する。`share_key` は本番の名前（例: `大会名`）にし、`rules` の `flag_format` には、`<接頭辞>` を大会の flag の接頭辞（例: `FLAG`）に置き換えて入れる。
+   ```bash
+   .venv/bin/metis contest new <URL> --ends <終了時刻>
+   printf '%s' '{"operator": "自分の名前", "peers": ["相手の名前"], "share_dir": "/両者が同期しているフォルダ", "share_key": "大会名", "rules": {"flag_format": "<接頭辞>{"}}' | .venv/bin/metis contest configure <本番ID>
+   ```
+   本番の `share_key` と問題の `challenge_id` は相手と揃える（CTFd・rCTF の一覧から作ったボードなら同じ）。1 章の `contest new` は、ここで作ったので繰り返さない。
+
+既存のボードを使い回してよいのは、同じ大会のボードで、`operator` が自分の名前、`share_key` が相手と同じで、同じデータベースの他のボードがその `share_key` を使っていない場合だけである（使っていれば `finding` が警告を出して共有を止める）。確認用のボードを本番に使い回さない。
+
+その他の確認: トークンの有効性（`/api/v1/users/me`）、配布物の取得経路、同時接続には補助 run を使うこと、ヒントを開く基準（何分詰まったらどのヒントか）、エージェントごとの作業ディレクトリ。
+
 ## 1. 開始直後：全問を取り込む
 
-- `metis contest new <URL>` を実行し、続けて `metis contest refresh ID`（CTFd/rCTF の API）を実行する。API がなければ、一覧を Chrome で読み、`--file` で登録する。
+- `metis contest new <URL> --ends <終了時刻>`（例: `--ends 2026-11-29T18:00:00+09:00`。0.1 の手順 5 で作った場合は不要）を実行し、続けて `metis contest refresh ID`（CTFd/rCTF の API）を実行する。API がなければ、一覧を Chrome で読み、`--file` で登録する。終了時刻を入れ忘れたら `contest configure` の `ends` で入れる（自由記述の `rules.ends_at` は別物で、効かない）。終了時刻があるボードに紐づけた run は自動で `competition` になり、カードが出る。
 - 各問題を run にする（`metis web open` か `metis codex intake`）。**`codex intake` の制限時間は既定で 1 時間**なので、長い大会では `--wall-seconds 28800`（8 時間）を付ける。時間切れの run は、ファイルの書き出しも Codex の準備も拒否される（11/27 のリハーサルで確認）。
-- 全問について `.venv/bin/metis memory brief RUN --contest <系統>` を実行し、当たったカードと見込み時間を `metis contest update` に入れる。これで易しい順の並びがすぐに決まる。
+- 各 run を `metis contest update ID CH` の `run_id` でボードに紐づけてから、全問について `.venv/bin/metis memory brief RUN --contest <系統>` を実行し、当たったカードと見込み時間を `metis contest update` に入れる。これで易しい順の並びがすぐに決まる。
 - ヒントは開かない（減点制の大会が多い）。
+
+### 1.1 大会中の発見の扱い
+
+- 配分や波の後ごとに `metis contest board ID` を見る（ここで自分の発見が共有フォルダに書き出される）。solver が `findings_export_error` を報告したら `metis finding export --contest ID` を打つ。
+- 部分的な構造が分かったら、結論より先に `finding add --kind structure` で記録する（Codex の specialist の報告にあれば HUGIN が記録する）。候補の flag と認証情報は書かない。16 進などに符号化した flag は伏せ字にかからないので、それも書かない。
+- 仮説が 2 つ外れたら、`finding list --run RUN` で相手の発見を読み、観測した構造を `memory search --reference` に入れて引き直す。
+- 1 問に見積もりの 2 倍の時間を使ったら、続ける前に「新しい切り口」を 1 行で書き、試したことを `finding add --kind negative` で残す。切り口が書けなければ、その問題を離れる。
+- 引き継ぎ文書は、結論の前に「途中の仮説と、その見直しの履歴」を書く。安全機能に止められたら、その時点でこの書式で書く。
 
 ## 2. 振り分け（早いものから並行して）
 

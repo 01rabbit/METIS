@@ -48,10 +48,16 @@ PROMPT = """あなたは METIS スウォームのワーカー {worker} です。
 1. 既存の run があればそれを使う（`.venv/bin/metis web context RUN_ID`）。無ければ問題を開き、
    `printf '%s' '{{"run_id": "RUN_ID"}}' | .venv/bin/metis contest update {contest_id} {challenge_id}` で紐付ける。
    同じ問題を開き直さないこと。期限切れの run は `metis codex extend` で再開する。
-   run の evaluation_split（`metis web context` / `metis codex context` に出る）が unlisted なら、解析を始める前に
+   開催中の大会のボードに紐づけた run は、通常は自動で evaluation_split が competition になる。
+   それでも run の evaluation_split（`metis web context` / `metis codex context` に出る）が unlisted なら、解析を始める前に
    `.venv/bin/metis codex split RUN_ID {split}` を実行する。unlisted のままだと技法カードを参照も記録もできない。
 2. 解析する。必要なら ctf-* サブエージェントに並列で分担させてよい。問題プログラムは
    `.venv/bin/metis sandbox ...` の中だけで動かす（パイプ・リダイレクト・cd を付けず単独で実行）。
+   部分的な構造が分かったら、結論より先に、文を Write ツールで `.metis-state/work/finding-RUN_ID.txt` に書き、
+   `.venv/bin/metis finding add RUN_ID --kind structure --text-file .metis-state/work/finding-RUN_ID.txt` で記録する
+   （候補の flag と認証情報は書かない）。仮説が 2 つ外れたら `.venv/bin/metis finding list --run RUN_ID` で
+   他の solver と相手の操作者の発見を読む。`finding list --contest`、`finding export|import`、`finding add --unlinked` は使わない（HUGIN 用）。
+   `finding add` の出力に `findings_export_error` があれば、最後の結果の行に書く。
 3. この問題に限り、根拠のある flag 候補を自分で公式に提出してよい。1候補1回。
    候補は Write ツールで `.metis-state/work/{challenge_id}.candidate` に書き、パイプを使わずに
    `.venv/bin/metis web submit RUN_ID --candidate-file .metis-state/work/{challenge_id}.candidate` で提出する。
@@ -191,10 +197,9 @@ class Swarm:
 
     def split_label(self) -> str:
         """Label for new unlisted runs: competition while the contest is still running, else practice."""
-        ends = self.contest.get("ends_at")
-        if ends is not None and time.time() < float(ends):
-            return "competition"
-        return "practice"
+        from metis.core.ctf_contest import contest_is_live
+
+        return "competition" if contest_is_live(self.contest) else "practice"
 
     def command(self, prompt: str) -> list[str]:
         assert self.executable is not None
