@@ -608,3 +608,29 @@ curation ride with C9.
   `retro_actions`, `attempt_offers`, `attempt_handoffs`, `attempt_callers`, `refused_angles`, `late_reports`, `run_links`, `gate_events`,
   `contest_findings`, `munin_attempt_verdicts`, `ctf_hypotheses.attempt_id`, `ctf_contest_meta.{operator,
   operators, share_dir, last_next_at, active}`, rule key `flag_format`.
+
+## Note (2026-11-30): minimal subset shipped ahead of this ADR
+
+`docs/plans/2026-11-29-u25-countermeasures.md` (reviewed until a round had no high or medium findings) shipped a
+small part of C2, C4 and C7 before the phases above. When this ADR is implemented, start from that code and
+reconcile these differences:
+
+- **Split (C2).** An `unlisted` run linked to a board becomes `competition` only while the contest is live (its end
+  time `ctf_contests.ends` is set and ahead); this ADR says "always". `contest new --ends` and the `configure` key
+  `ends` exist (as specified in C1 here).
+- **Uniqueness (C4).** See "Identity, as implemented" below (an earlier draft used a digest of unredacted text; that
+  was replaced after review).
+- **Share file (C7).** The file is `<share_dir>/<share_key>/<operator>.json`, because `contest_id` is random per
+  database; it carries `share_key` and the exporting database's `source` id, omits `findings[].quoted`, and `claims`
+  is an empty list.
+- **Identity, as implemented:** rows are unique on `(contest_id, challenge_id,
+  origin, operator, identity)`. A local identity is `local:` + SHA-256 of the stored, fully redacted text; an imported
+  identity is `peer:<source>:<peer id>`, where `source` is the exporting database's random id carried in the share file.
+  No hash of unredacted text is stored; a peer's later `flag_format` does not duplicate its findings. The normative
+  description is `docs/plans/2026-11-29-u25-countermeasures.md` §11.
+- **Trust model:** findings are unverified and grant no authority; `share_key` is a namespace, not authentication;
+  a broken peer file is contained to that peer; at most one peer text enters the card search; redaction is best
+  effort and keeps hex only up to 128 bits. An explicit `--contest/--challenge` must be one of the run's links;
+  unlinked runs need the HUGIN-only `--unlinked`.
+- **Not shipped:** attempts, quotes, the inbox and unread counts, the completion rule, claims, delivery to running
+  attempts, and enforcement.

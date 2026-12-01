@@ -246,3 +246,30 @@ def test_estimate_cost_keeps_recorded_and_prices_the_unreported_tail(tmp_path: P
     assert recorded == 0.5
     assert total == pytest.approx(0.5 + (10 * 4.0 + output * 20.0 + 1_000_000 * 0.2) / 1e6)
     assert estimate_cost(tmp_path / "missing.jsonl") == (None, 0.0)
+
+
+@pytest.mark.skipif(not Path("/usr/bin/sandbox-exec").exists(), reason="macOS Seatbelt only")
+def test_solver_profile_denies_protected_reads_and_writes_outside_work(tmp_path: Path) -> None:
+    """Negative access test with the solver's own profile: the OS refuses, not the prompt."""
+    home = tmp_path / "home"
+    work = home / "runs" / "task" / "work"
+    work.mkdir(parents=True)
+    (work / "files.txt").write_text("challenge file")
+    oracle = home / "oracle.json"
+    oracle.write_text('{"accepted_sha256": {}}')
+    extra = tmp_path / "checkout"
+    extra.mkdir()
+    (extra / "answers.json").write_text("{}")
+    profile = seatbelt_profile(work=work, home=home, deny_extra=[extra], proxy_port=9, ports=(), claude_install=[])
+
+    def run(*argv: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(["/usr/bin/sandbox-exec", "-p", profile, *argv], capture_output=True, text=True,
+                              timeout=30, check=False)
+
+    assert run("/bin/cat", str(work / "files.txt")).returncode == 0
+    assert run("/bin/cat", str(oracle)).returncode != 0
+    assert run("/bin/cat", str(extra / "answers.json")).returncode != 0
+    assert run("/bin/ls", str(home)).returncode != 0
+    assert run("/usr/bin/touch", str(work / "ok")).returncode == 0
+    assert run("/usr/bin/touch", str(home / "planted")).returncode != 0
+    assert not (home / "planted").exists()

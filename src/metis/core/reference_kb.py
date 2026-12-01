@@ -166,8 +166,35 @@ SYNONYMS = {
 }
 
 
+# A small RSA public exponent written as a number ("e = 5", "公開指数が 3") or in English ("small e",
+# "low public exponent"). The tokenizer drops one-letter words and bare digits, so without this the
+# strongest cue in such a statement reaches no card (docs/reports/munin-small-e-eval-2026-11-30.md).
+# An integer only: "e=3.14" and "e=3e5" are not exponents (a sentence-ending "e = 3." still is).
+_INTEGER_END = r"(?!\d|\.\d|[eE][+-]?\d)"
+SMALL_EXPONENT_RE = re.compile(
+    r"(?<![A-Za-z0-9_])e\s*[=:＝]\s*(\d{1,2})" + _INTEGER_END
+    + r"|公開指数\s*(?:が|は|[=:＝])?\s*(\d{1,2})" + _INTEGER_END
+    + r"|\bsmall\s+e\b|\b(?:small|low)\s+(?:public\s+)?exponent\b", re.IGNORECASE)
+# The cue counts only in an RSA statement, so "e = 3" in other contexts (Euler's number, a field
+# named e) adds nothing.
+RSA_CONTEXT_RE = re.compile(r"\brsa\b|公開鍵|公開指数|\bpublic\s+exponent\b|\bmodulus\b", re.IGNORECASE)
+SMALL_EXPONENT_TERMS = "e が小さく 整数の e 乗根"
+
+
+def _small_exponent(text: str) -> bool:
+    if not RSA_CONTEXT_RE.search(text):
+        return False
+    for match in SMALL_EXPONENT_RE.finditer(text):
+        value = match.group(1) or match.group(2)
+        if value is None or 2 <= int(value) <= 17:
+            return True
+    return False
+
+
 def expand_query(text: str) -> str:
     extra = [value for key, value in SYNONYMS.items() if key in text]
+    if _small_exponent(text):
+        extra.append(SMALL_EXPONENT_TERMS)
     return text + (" " + " ".join(extra) if extra else "")
 
 
@@ -507,6 +534,20 @@ def cached_library(directory: Path | None = None) -> ReferenceLibrary:
     return _CACHE[key]
 
 
+# Stage B of docs/plans/2026-11-29-u25-countermeasures.md: the two method rules could not be made
+# retrievable without copying one case's wording (docs/reports/munin-case-eval-2026-11-29.md section 5),
+# so they are printed where a stuck solver looks (`memory search --reference --run` and
+# `finding list --run`, the two commands the solver definitions say to run after two failed
+# hypotheses) instead of competing in the ranking or riding along with every brief.
+METHOD_NOTES = (
+    ("部分構造（回転・XOR・加算など）が分かったら、等価な書き方（演算の順序の入れ替え、XOR の内側と外側、"
+     "バイト順）をすべて並べ、形ごとの残りの値に候補を照合する。構造が分かるたびに、復元できるかの見積もりも"
+     "やり直す。"),
+    ("鍵やマスクの導出は、問題の中で既に使われている部品（検査値・ハッシュ・乱数生成器）から先に試し、"
+     "汎用の暗号の総当たりは最後にする。自作の実装は公式のテストベクタで確かめてから使う。"),
+)
+
+
 def render_brief(brief: dict) -> str:
     """Text block for pasting into a solver or Codex brief."""
     lines: list[str] = []
@@ -533,8 +574,17 @@ def render_brief(brief: dict) -> str:
         for item in cves:
             lines.append(f"- {item.get('cve_id')} {item.get('product', '')} CVSS {item.get('cvss', '')} "
                          f"(query: {item.get('query')})")
+    findings = brief.get("findings") or []
     if not lines:
         lines.append("【MUNIN】該当するカードなし。")
+    if findings:
+        lines.append("【この問題の発見（未検証。他の solver・相手の操作者の記録。根拠を自分で確かめること）】")
+        lines.append(str(brief.get("findings_notice") or ""))
+        for item in findings:
+            author = item.get("author", "")
+            origin = " / 相手の操作者" if item.get("origin") == "external" else ""
+            text = " ".join(str(item.get("text", "")).split())
+            lines.append(f"> [{item.get('kind')}] ({author}{origin}) {text}")
     return "\n".join(lines)
 
 
