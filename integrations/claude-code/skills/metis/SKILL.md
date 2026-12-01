@@ -151,7 +151,9 @@ officially verified (`metis memory learn`). **Reference** cards are abstracted f
 public write-ups, official explanations and example problems; they live in
 the repository (default `knowledge/reference` plus a local overlay `.metis-state/kb/sources`, or `METIS_REFERENCE_KB`) and are
 loaded at startup together with `writeups/KNOWLEDGE.md`, the technique cards METIS learned from its own
-verified solves on any machine (each with its write-up as source; held-out write-ups are skipped). They are
+verified solves on any machine. A learned card is loaded only if its write-up is listed as practice in
+`writeups/EVALUATION_SPLIT.json` (none are loaded when that manifest is missing or malformed); its source is
+the write-up path, so `--exclude-reference ctf/problem.md` withholds it from a rerun of that problem. They are
 never evidence. `metis codex intake`, `metis web open` and every agent brief already
 attach both (`prior_knowledge`, `reference_knowledge`) for practice and competition
 runs; held-out and unlisted runs receive no reference cards. Before writing a
