@@ -759,14 +759,21 @@ def estimate_cost(stream: Path) -> tuple[float | None, float]:
     return recorded, (recorded or 0.0) + extra
 
 
-def _rss_kb() -> int:
+def _rss_kb(groups: set[int]) -> int:
+    """RSS of the solver process groups only (each solver runs in its own session/group)."""
+    if not groups:
+        return 0
     try:
-        out = subprocess.run(["ps", "-A", "-o", "rss=,comm="], capture_output=True, text=True, timeout=5,
+        out = subprocess.run(["ps", "-A", "-o", "rss=,pgid="], capture_output=True, text=True, timeout=5,
                              check=False).stdout
     except (OSError, subprocess.SubprocessError):
         return 0
-    return sum(int(line.split()[0]) for line in out.splitlines()
-               if line.strip() and ("claude" in line or "python" in line or "sandbox" in line))
+    total = 0
+    for line in out.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and fields[1].isdigit() and int(fields[1]) in groups:
+            total += int(fields[0])
+    return total
 
 
 def _probe(profile: Path, work: Path, env: dict[str, str], argv: list[str]) -> bool:
@@ -1179,7 +1186,8 @@ def run_blitz(suite: Path, run_dir: Path, *, model: str = "sonnet", seconds: int
                                 if base_task(attempt.task.task_id) == base:
                                     _terminate(attempt)
             if now - last_sample > 2:
-                peak_rss, last_sample = max(peak_rss, _rss_kb()), now
+                groups = {a.process.pid for a in attempts if a.process is not None and a.exit_code is None}
+                peak_rss, last_sample = max(peak_rss, _rss_kb(groups)), now
             live = [a for a in attempts if a.process is not None and a.exit_code is None and not a.killed]
             unsolved = {base_task(a.task.task_id) for a in attempts} - solved
             if now > (final if stage2_seconds else deadline):

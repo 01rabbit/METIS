@@ -321,3 +321,12 @@ def test_task_profiles_reach_only_their_own_relay_and_proxy(tmp_path: Path) -> N
         assert "nc 127.0.0.1" in net_a.prompt_note() and str(relay_a.port) in net_a.prompt_note()
         assert not net_a.proxy.allows("GET", "b.example", 80)
     server.close()
+
+
+def test_rss_counts_only_the_given_process_groups() -> None:
+    import os
+
+    from metis.evaluation.blitz import _rss_kb
+
+    assert _rss_kb(set()) == 0
+    assert _rss_kb({os.getpgid(0)}) > 0
