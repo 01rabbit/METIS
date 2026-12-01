@@ -1,4 +1,4 @@
-# 隔離した評価環境の計画（#244、2026-12-01、案 4）
+# 隔離した評価環境の計画（#244、2026-12-01、案 5）
 
 ## 版の履歴
 
@@ -9,9 +9,11 @@
 
 | 案 3 | 独立レビュー R3（high 1、medium 3、low 4） | モデルの API の認証情報を solver に渡さず、gateway が付ける形にした。仲介と gateway を run ごとに 1 対 1 で結んだ。試験を本物のコンテナの中で行い、比べる相手の run（おとり）を置いた（13 節） |
 
-| 案 4 | — | gateway の検査を許可リスト型にした。モデルと費用の上限を足した。認証は API キーを主にした。socket の受け渡しの代わりの方式を決めた（14 節） |
+| 案 4 | 独立レビュー R4（medium 1、low 2） | gateway の検査を許可リスト型にした。モデルと費用の上限を足した。認証は API キーを主にした。socket の受け渡しの代わりの方式を決めた（14 節） |
 
-指摘ごとの対応は、12 節（R1 とオーナー）、13 節（R2）、14 節（R3）にまとめています。
+| 案 5 | — | ブロックごとの項目の許可リストを足し、入れ子にも当てはめる。費用の上限は `budget` で止める。socat の代わりの方式を決めた（15 節） |
+
+指摘ごとの対応は、12 節（R1 とオーナー）、13 節（R2）、14 節（R3）、15 節（R4）にまとめています。
 
 ## 0. 目的と範囲
 
@@ -112,7 +114,7 @@ Docker（OrbStack）
 - 仲介は、run ごとの Unix socket でだけ待ち受けます。その socket は、その run の gateway コンテナにだけマウントします。ほかの gateway からも、ホストの localhost からも届きません。
   - マウントするのは socket のファイルだけで、ディレクトリはマウントしません。そのディレクトリには、ほかに何も置きません。
   - Mac の Unix socket を OrbStack のコンテナにマウントできるかどうかは、手順 0 で確かめます（R3-3）。
-  - **できない場合の代わりの方式**：制御側が `docker exec -i <gateway> socat STDIO UNIX-LISTEN:/run/broker.sock` を起動し、その標準入出力をホストの仲介につなぎます。ホストのネットワークの経路は使いません（`host.docker.internal` 経由の TCP は使いません）。
+  - **できない場合の代わりの方式**：制御側が `docker exec -i <gateway> socat STDIO UNIX-LISTEN:/run/broker.sock` を、**接続 1 本ごとに 1 回**起動し、その標準入出力をホストの仲介につなぎます（`fork` は使いません）。`metis-solver` の側は、要求ごとに接続を開いて閉じます。ホストのネットワークの経路は使いません（`host.docker.internal` 経由の TCP は使いません）。socat は、版を固定した gateway のイメージに入れます（R4-3）。
 - gateway は、行き先を固定した中継です。Host ヘッダやパスで行き先を変えることはしません。
 - 制御側は、run を割り当てるときに、ランダムな能力トークンを作ります。トークンは `--env-file` で渡します（`docker` の引数に書くと、ホストの `ps` で見えるためです）。
   - solver が自分のトークンを読めても、問題はありません。
@@ -312,12 +314,24 @@ solver からは、これらを一つも変えられません。
   5. 内容のブロック：`text`、`tool_use`、`tool_result`、`thinking`、`redacted_thinking`、および `source` が `base64` か `text` の `image` と `document` だけを許します。`source.type` が `url` のもの（サーバが URL を取りに行くもの）は拒否します。
   6. `anthropic-beta` などの見出しは、許可リストの値だけを残し、ほかは取り除きます。
   7. `model` は、batch が宣言した 1 つのモデルだけを許します。
+  8. **ブロックごとの項目の許可リスト**（R4-1）。下の形以外は拒否します。この規則は、`tool_result` の `content` の中も含め、**どの深さにも**当てはめます。
+     - `system`：文字列、または `{type:"text", text, cache_control?}` の並び
+     - `cache_control`：どのブロックと道具にも付けてよく、形は `{type:"ephemeral", ttl?}` だけです。`ttl` の値は許可リストで決めます。
+     - `text`：`{type, text, cache_control?, citations?}`
+     - `tool_use`：`{type, id, name, input, cache_control?}`
+     - `tool_result`：`{type, tool_use_id, content（文字列、または text と image のブロックの並び）, is_error?, cache_control?}`
+     - `thinking`：`{type, thinking, signature}`。`redacted_thinking`：`{type, data}`
+     - `image` と `document`：`source` は `base64` か `text` だけ
+     - 道具：`{name, description, input_schema, type?:"custom", cache_control?}`
+     - `metadata`：`{user_id?}`
+     - `context_management` は、手順 0 で Claude Code が送ると確かめた場合だけ、その形に固定して許します。
+  9. **許可リストの作り方**：版を固定した Claude Code の実際の要求を、手順 0 で記録し、それをもとに作ります。後で変えるときは、変更として記録し、レビューを受けます。
 - **応答の検査**：
   - 上流には `Accept-Encoding: identity` を求めます。
   - SSE の流れは、全体をためずに、事象ごとに検査しながら中継します。ストリーミングと時間切れの動作は保ちます。
   - `server_tool_use` や `*_tool_result` のブロックが見つかれば、その run を無効にします。
   - 検査できない応答は、失敗として扱います。
-- **費用の上限**：run ごとに、要求の数と、入力・出力のトークンの上限を設けます。超えたら、その run を無効にします。合計は報告に入れます。
+- **費用の上限**：run ごとに、要求の数と、入力・出力のトークンの上限を設けます。超えたら、その run を `budget` として止めます（無効にはしません。正当に予算を使い切った場合を、規則違反と混同しないためです。R4-2）。合計は報告に入れます。
 - **記録**：
   - 要求ごとのモデル、要求の数、拒否、応答の種類、トークン数を記録します。
   - この記録を、道具とモデルの使用の判定の**正本**とします。
@@ -434,6 +448,14 @@ ADR 0009「隔離した評価の経路」を書きます。ADR 0005 の「commit
 - OrbStack の上で、run ごとの内部ネットワークと gateway の形が、想定どおりに分かれるか（手順 0）。
 - Claude Code の CLI を、コンテナの中で、トークンの認証で使えるか（手順 0）。
 - 権利があり、新しく、動かせるデータセットがあるか（段階 A）。
+
+## 15. R4 の指摘への対応
+
+| # | 対応 |
+|---|---|
+| R4-1 許可リストが Claude Code の通常の要求を止める | ブロックごとの項目の許可リストを足し、`cache_control`、並びの形の `system`、`tool_result` の入れ子、`thinking` の署名、`metadata` を許す。どの深さにも当てはめる。許可リストは手順 0 の記録から作る（3.8） |
+| R4-2 費用の上限での止め方 | 無効ではなく `budget` で止める（3.8） |
+| R4-3 socat の代わりの方式 | 接続 1 本ごとに 1 回起動し、socat をイメージに入れる（3.2） |
 
 ## 14. R3 の指摘への対応
 
