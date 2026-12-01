@@ -523,3 +523,31 @@ def test_private_name_warning_mentions_resolve(tmp_path, monkeypatch):
     monkeypatch.setattr("socket.getaddrinfo", lambda *args, **kwargs: [(0, 0, 0, "", ("10.8.0.7", 4000))])
     granted = RemoteWorkflow(database).grant(run_id, "pwn.contest.internal", 4000)
     assert "--resolve 10.8.0.7" in granted["warnings"][0]
+
+
+def test_pipe_solver_that_cannot_start_releases_the_run(tmp_path, quiz_server):
+    database, run_id = _run(tmp_path)
+    remote = RemoteWorkflow(database)
+    remote.grant(run_id, "127.0.0.1", quiz_server)
+    result = remote.pipe(run_id, 0, [str(tmp_path / "no-such-solver")], timeout=5)
+    assert result["ok"] is False and "failed to start" in result["error"]
+    assert CodexSession(database).context(run_id)["status"] == "planning"
+
+
+def test_cli_pipe_accepts_timeout_after_the_index(tmp_path, quiz_server, capsys, monkeypatch):
+    database, run_id = _run(tmp_path)
+    RemoteWorkflow(database).grant(run_id, "127.0.0.1", quiz_server)
+    solver = tmp_path / "solver.py"
+    solver.write_text(
+        "import re, sys\n"
+        "for line in sys.stdin:\n"
+        "    m = re.match(r'(\\d+) \\+ (\\d+)', line)\n"
+        "    if m:\n"
+        "        print(int(m[1]) + int(m[2]), flush=True)\n"
+        "    if 'TOKEN' in line:\n"
+        "        break\n")
+    monkeypatch.setattr(sys, "argv", ["metis", "remote", "--database", str(database), "pipe", run_id, "latest",
+                                      "--timeout", "15", "--", sys.executable, str(solver)])
+    code = main()
+    output = json.loads(capsys.readouterr().out)
+    assert code == 0 and output["ok"] is True

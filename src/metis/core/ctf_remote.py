@@ -1131,8 +1131,15 @@ class RemoteWorkflow:
         environment = {key: value for key, value in os.environ.items()
                        if not re.search(r"TOKEN|SECRET|PASSWORD|COOKIE|API_KEY|CREDENTIAL", key, re.IGNORECASE)}
         environment.update(METIS_REMOTE_HOST=host, METIS_REMOTE_PORT=str(port))
-        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, cwd=cwd, env=environment)
+        try:
+            process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE, cwd=cwd, env=environment)
+        except OSError as exc:
+            # The run was reserved for this operation; release it instead of leaving it executing.
+            connection.close()
+            self._finish(run_id, False, b"", hashlib.sha256().hexdigest(), [])
+            return {"run_id": run_id, "ok": False, "error": "solver failed to start: " + type(exc).__name__,
+                    "detail": str(exc)[:200]}
         assert process.stdin is not None and process.stdout is not None and process.stderr is not None
         received = bytearray()
         sent = hashlib.sha256()

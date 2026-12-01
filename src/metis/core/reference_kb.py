@@ -8,7 +8,12 @@ verified cards, clearly labelled, and only to practice/competition runs.
 
 Cards are Markdown files in ``knowledge/reference`` (shipped with the repository), plus an
 optional local overlay in ``.metis-state/kb/sources`` for private cards; ``METIS_REFERENCE_KB``
-replaces both. A card is::
+replaces both. The technique cards METIS learned from its own solves on any machine, exported to
+``writeups/KNOWLEDGE.md`` and shipped with the repository, are read too, so knowledge accumulated
+elsewhere is available at startup without a local ``munin_cards`` database. Each of those cards
+keeps its write-up as its source (``alpacahack-daily/foo.md``), so ``--exclude-reference`` with
+that path withholds a problem's own card when it is solved again, and write-ups listed as
+held-out in ``writeups/EVALUATION_SPLIT.json`` are never read. A card is::
 
     ### [Category] Title
     - 見分け方: how to recognise the pattern
@@ -42,8 +47,17 @@ def _bundled_library() -> Path:
     return packaged if packaged.is_dir() else Path(__file__).resolve().parents[3] / "knowledge" / "reference"
 
 
+def _repository_knowledge() -> Path:
+    """writeups/KNOWLEDGE.md of the checkout (absent from an installed wheel)."""
+    return Path(__file__).resolve().parents[3] / "writeups" / "KNOWLEDGE.md"
+
+
 # The bundled library resolves independently of cwd; the private overlay is per working directory.
-DEFAULT_DIRS = (_bundled_library(), Path(".metis-state/kb/sources"))
+DEFAULT_DIRS = (_bundled_library(), Path(".metis-state/kb/sources"), _repository_knowledge())
+KNOWLEDGE_FILE = "KNOWLEDGE.md"
+KNOWLEDGE_CATEGORY = re.compile(r"^## (pwn|rev|web|crypto|forensics|misc)\s*$")
+KNOWLEDGE_CARD = re.compile(r"^### (?P<title>.+?)（(?P<outcome>[^（）]+)）(?: — \[出典\]\((?P<source>[^()]*)\))?\s*$")
+KNOWLEDGE_FIELDS = {"適用条件": "recognize", "失敗理由": "pitfalls", "根拠": "other"}
 FIELD_WEIGHT = {"title": 4.0, "recognize": 2.5, "method": 1.5, "pitfalls": 1.2, "other": 0.8}
 FIELD_NAMES = {"見分け方": "recognize", "解法": "method", "落とし穴": "pitfalls",
                "recognize": "recognize", "method": "method", "pitfalls": "pitfalls"}
@@ -245,6 +259,63 @@ def parse_cards(text: str, *, source: str, file_tags: frozenset[str] = frozenset
     return [card for card in cards if len(card.title) >= 3]
 
 
+def _heldout_writeups(knowledge: Path) -> set[str]:
+    split = knowledge.parent / "EVALUATION_SPLIT.json"
+    if not split.is_file():
+        return set()
+    try:
+        entries = json.loads(split.read_text(encoding="utf-8")).get("heldout", [])
+    except (OSError, ValueError, AttributeError):
+        return set()
+    return {str(item.get("writeup", "")) for item in entries if isinstance(item, dict)}
+
+
+def parse_knowledge(text: str, *, heldout: set[str] | frozenset[str] = frozenset()) -> list[ReferenceCard]:
+    """Cards of writeups/KNOWLEDGE.md: the summary is the method, 適用条件 how to recognise it."""
+    cards: list[ReferenceCard] = []
+    category = ""
+    current: dict | None = None
+
+    def close() -> None:
+        if current is None or current["source"] in heldout or not category:
+            return
+        title = current["title"] if current["outcome"] == "成功" else f"{current['title']}（{current['outcome']}）"
+        digest = hashlib.sha256(f"{current['source']}\0{title}\0{category}".encode()).hexdigest()
+        fields = {k: v.strip() for k, v in current["fields"].items()}
+        cards.append(ReferenceCard(key=digest[:12], category=normalize_category(category),
+                                   categories=categories_of(category), title=title,
+                                   source=current["source"] or KNOWLEDGE_FILE, section="writeups",
+                                   tags=frozenset({"writeups"}), fields=fields))
+
+    for line in text.splitlines():
+        found = KNOWLEDGE_CATEGORY.match(line)
+        if found:
+            close()
+            current = None
+            category = found.group(1)
+            continue
+        card = KNOWLEDGE_CARD.match(line)
+        if card and category:
+            close()
+            current = {"title": card["title"].strip(), "outcome": card["outcome"], "source": card["source"] or "",
+                       "fields": collections.defaultdict(str)}
+            continue
+        if line.startswith("#"):
+            close()
+            current = None
+            continue
+        if current is None or not line.strip() or line.startswith("<!--"):
+            continue
+        item = FIELD_RE.match(line)
+        if item:
+            key = next((v for k, v in KNOWLEDGE_FIELDS.items() if item.group(1).strip().startswith(k)), "other")
+            current["fields"][key] += " " + item.group(2)
+        else:
+            current["fields"]["method"] += " " + line
+    close()
+    return [card for card in cards if len(card.title) >= 3]
+
+
 class ReferenceLibrary:
     def __init__(self, cards: list[ReferenceCard]):
         self.cards = cards
@@ -355,6 +426,9 @@ def load_cards(directory: Path | None = None) -> list[ReferenceCard]:
     directories = [directory] if directory is not None else library_dirs()
     cards: list[ReferenceCard] = []
     for base in directories:
+        if base.is_file() and base.name == KNOWLEDGE_FILE:
+            cards.extend(parse_knowledge(base.read_text(encoding="utf-8"), heldout=_heldout_writeups(base)))
+            continue
         if base.is_file():
             files = [base]
             tag_map: dict[str, str] = {}

@@ -16,6 +16,7 @@ class Page(HTMLParser):
         self.stack: list[tuple[str, int | None]] = []
         self.text_parts: list[str] = []
         self.text_size = 0
+        self.article_parts: list[str] = []
         self.title = ""
         self.categories: list[str] = []
         self._form: dict | None = None
@@ -82,6 +83,8 @@ class Page(HTMLParser):
             piece = text[:65_536 - self.text_size]
             self.text_parts.append(piece)
             self.text_size += len(piece)
+            if any(tag == "article" for tag, _ in self.stack):
+                self.article_parts.append(piece)
         if self._link is not None:
             self._link["text"] = (self._link["text"] + text)[:256]
         for _, index in self.stack:
@@ -91,6 +94,11 @@ class Page(HTMLParser):
     @property
     def text(self) -> str:
         return "\n".join(part.strip() for part in self.text_parts if part.strip())
+
+    @property
+    def article_text(self) -> str:
+        """Text inside <article> elements only (a platform's problem body, without its chrome)."""
+        return "\n".join(part.strip() for part in self.article_parts if part.strip())
 
     def selected_text(self, selector: str) -> str | None:
         if not re.fullmatch(r"[#.][A-Za-z0-9_-]{1,80}", selector):

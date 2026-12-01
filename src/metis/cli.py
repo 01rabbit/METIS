@@ -518,6 +518,9 @@ def build_parser() -> argparse.ArgumentParser:
     web_open.add_argument("--token-env")
     web_open.add_argument("--cookie-env")
     web_open.add_argument("--no-download", action="store_true")
+    web_open.add_argument("--category", choices=("pwn", "rev", "web", "crypto", "forensics", "misc"),
+                          action="append", default=[],
+                          help="challenge category; overrides the one read from the page (repeatable)")
     web_open.add_argument("--exclude-reference", action="append", default=[], metavar="FILE",
                           help="withhold this reference file (e.g. examples.md) from the run before any brief is built; repeatable")
     auth = web_commands.add_parser("auth", help="privately store an existing CTF cookie or token via a masked terminal prompt")
@@ -1272,7 +1275,8 @@ def main() -> int:
                 output = workflow.open(args.url, adapter=args.adapter, challenge_id=args.challenge_id,
                                        allowed_origins=args.allow_origin, token_env=args.token_env,
                                        cookie_env=args.cookie_env, download=not args.no_download,
-                                       render=args.render, exclude_reference=args.exclude_reference)
+                                       render=args.render, exclude_reference=args.exclude_reference,
+                                       categories=args.category or None)
             elif args.web_command == "auth":
                 if workflow._environment_auth_only():
                     raise ValueError("stored web authentication is disabled; use --token-env or --cookie-env")
@@ -1451,8 +1455,14 @@ def main() -> int:
                                               version=args.version, walk=args.walk, max_rows=args.max_rows,
                                               timeout=args.timeout)
             else:
-                solver = args.solver[1:] if args.solver[:1] == ["--"] else args.solver
-                output = remote_workflow.pipe(args.run_id, args.index, solver, timeout=args.timeout)
+                solver = list(args.solver)
+                timeout = args.timeout
+                # `pipe RUN latest --timeout 30 -- cmd`: options after the index land in the remainder.
+                while solver[:1] == ["--timeout"] and len(solver) >= 2:
+                    timeout = float(solver[1])
+                    solver = solver[2:]
+                solver = solver[1:] if solver[:1] == ["--"] else solver
+                output = remote_workflow.pipe(args.run_id, args.index, solver, timeout=timeout)
             print(json.dumps(output))
             return 0 if output.get("ok", True) else 1
         except (OSError, ValueError, KeyError, TypeError, RuntimeError, sqlite3.Error) as exc:

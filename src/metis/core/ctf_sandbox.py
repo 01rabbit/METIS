@@ -585,8 +585,18 @@ class Sandbox:
         declared = set(context["challenge"]["artifacts"])
         root = self.session.artifact_root(run_id)
         names = [request.target, *request.extra]
-        if root is None or any(name not in declared for name in names) or len(set(names)) != len(names):
-            raise ValueError("sandbox inputs must be distinct declared run artifacts")
+        if root is None:
+            raise ValueError("sandbox inputs must be declared run artifacts, but this run has no artifact store")
+        unknown = [name for name in names if name not in declared]
+        repeated = sorted({name for name in names if names.count(name) > 1})
+        if unknown or repeated:
+            raise ValueError(
+                "sandbox inputs must be distinct declared run artifacts"
+                + (f"; not declared: {', '.join(unknown)} (declare a file with `metis codex add-file RUN PATH`)"
+                   if unknown else "")
+                + (f"; given more than once: {', '.join(repeated)} (the target is copied already; do not repeat "
+                   "it in --with)" if repeated else "")
+                + "; declared: " + ", ".join(sorted(declared))[:600])
         files: list[tuple[str, bytes]] = []
         total = 0
         used: set[str] = set()
