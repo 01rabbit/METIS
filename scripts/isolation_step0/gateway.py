@@ -4,7 +4,12 @@ It runs in its own container, adds the real API key (from the environment, never
 and forwards to api.anthropic.com. It records the *shape* of every request and response
 (paths, header names, beta values, JSON keys and block types; never text, never the key),
 so the allow list in plan section 3.8 can be built from what Claude Code really sends.
-Capture mode only: it does not enforce the allow list yet.
+Capture mode: it does not enforce the full allow list yet, but it is bounded so the real key cannot
+be used for anything else:
+* only POST /v1/messages and POST /v1/messages/count_tokens are forwarded (everything else: 403);
+* at most STEP0_MAX_REQUESTS forwarded requests (default 40), bodies up to 4 MB;
+* /v1/messages must carry max_tokens <= STEP0_MAX_TOKENS (default 4096).
+The hard spend cap is the operator's: use a dedicated API key whose workspace has a spend limit.
 """
 import http.client
 import json
@@ -17,6 +22,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 UPSTREAM = "api.anthropic.com"
 KEY = os.environ.get("STEP0_REAL_KEY", "")
 LOG = os.environ.get("STEP0_LOG", "/log/capture.jsonl")
+ALLOWED = {("POST", "/v1/messages"), ("POST", "/v1/messages/count_tokens")}
+MAX_REQUESTS = int(os.environ.get("STEP0_MAX_REQUESTS", "40"))
+MAX_TOKENS = int(os.environ.get("STEP0_MAX_TOKENS", "4096"))
+MAX_BODY = 4 * 1024 * 1024
+_count = {"forwarded": 0}
 DROP = {"host", "x-api-key", "authorization", "accept-encoding", "content-length", "connection"}
 KEEP_VALUES = {"anthropic-beta", "anthropic-version", "user-agent", "content-type", "x-app"}
 _lock = threading.Lock()
@@ -58,8 +68,18 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):  # keep stdout quiet
         pass
 
+    def _refuse(self, entry, reason):
+        entry["refused"] = reason
+        record(entry)
+        self.send_response(403)
+        self.send_header("content-length", "0")
+        self.end_headers()
+
     def _forward(self):
         length = int(self.headers.get("content-length") or 0)
+        if length > MAX_BODY:
+            self._refuse({"method": self.command, "path": self.path.split("?")[0]}, "body_too_large")
+            return
         body = self.rfile.read(length) if length else b""
         entry = {"method": self.command, "path": self.path.split("?")[0],
                  "header_names": sorted(name.lower() for name in self.headers),
@@ -71,6 +91,31 @@ class Handler(BaseHTTPRequestHandler):
             entry["body_shape"] = shape(json.loads(body)) if body else None
         except ValueError:
             entry["body_shape"] = "not-json"
+        path = self.path.split("?")[0]
+        if (self.command, path) not in ALLOWED:
+            self._refuse(entry, "endpoint_not_allowed")
+            return
+        if self.headers.get("content-encoding") or self.headers.get("transfer-encoding"):
+            self._refuse(entry, "encoding_not_allowed")
+            return
+        if path == "/v1/messages":
+            try:
+                max_tokens = json.loads(body).get("max_tokens")
+            except (ValueError, AttributeError):
+                max_tokens = None
+            if not isinstance(max_tokens, int) or max_tokens > MAX_TOKENS:
+                entry["max_tokens"] = max_tokens
+                self._refuse(entry, "max_tokens_missing_or_too_large")
+                return
+        with _lock:
+            if _count["forwarded"] >= MAX_REQUESTS:
+                over = True
+            else:
+                _count["forwarded"] += 1
+                over = False
+        if over:
+            self._refuse(entry, "request_cap_reached")
+            return
         headers = {name: value for name, value in self.headers.items() if name.lower() not in DROP}
         headers["x-api-key"] = KEY
         headers["accept-encoding"] = "identity"
@@ -112,8 +157,14 @@ class Handler(BaseHTTPRequestHandler):
                             block_data = data.get("content_block") or data.get("delta") or {}
                             if isinstance(block_data, dict) and block_data.get("type"):
                                 item["block"] = block_data["type"]
-                            if "usage" in data or "usage" in (data.get("message") or {}):
+                            usage = data.get("usage") or (data.get("message") or {}).get("usage") or {}
+                            if usage:
                                 item["usage"] = True
+                                for key in ("input_tokens", "output_tokens", "cache_creation_input_tokens",
+                                            "cache_read_input_tokens"):
+                                    if isinstance(usage.get(key), int):
+                                        entry.setdefault("usage", {})[key] = (
+                                            entry.get("usage", {}).get(key, 0) + usage[key])
                             if item not in events:
                                 events.append(item)
             else:
@@ -128,7 +179,7 @@ class Handler(BaseHTTPRequestHandler):
                 entry["response_shape"] = "not-json"
         record(entry)
 
-    do_POST = do_GET = do_PUT = do_DELETE = do_HEAD = _forward
+    do_POST = do_GET = do_PUT = do_DELETE = do_HEAD = do_PATCH = do_OPTIONS = _forward
 
 
 if __name__ == "__main__":

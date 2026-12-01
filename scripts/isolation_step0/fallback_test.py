@@ -4,6 +4,7 @@ The host process holds socat's stdio; a client inside the container connects to 
 sends 'ping'; the host answers 'pong' through stdio. Prints a JSON result.
 """
 import json
+import select
 import subprocess
 import sys
 import time
@@ -17,7 +18,8 @@ client = subprocess.Popen(["docker", "exec", container, "python3", "-c",
                            ("import socket;s=socket.socket(socket.AF_UNIX);s.connect('/tmp/broker.sock');"
                             "s.sendall(b'ping\\n');print(s.recv(16).decode().strip())")],
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-line = relay.stdout.readline().strip()
+ready, _, _ = select.select([relay.stdout], [], [], 20)  # bounded: never hang on a dead relay
+line = relay.stdout.readline().strip() if ready else b""
 if line == b"ping":
     relay.stdin.write(b"pong\n")
     relay.stdin.flush()

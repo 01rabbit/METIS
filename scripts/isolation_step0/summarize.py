@@ -1,11 +1,114 @@
-"""Fold the gateway capture and test outputs into one report without secrets or text."""
+"""Fold the step-0 evidence into report.json with explicit gates, and exit nonzero unless all pass.
+
+Every mandatory gate is "pass", "fail" or "unknown" (evidence missing or unparseable). Exit status:
+0 all mandatory gates pass, 1 any fails, 2 none fails but some are unknown. The report holds no key
+and no prompt or response text: only shapes, outcomes and counts.
+"""
 import json
 import sys
 from pathlib import Path
 
 results = Path(sys.argv[1])
-capture = [json.loads(line) for line in (results / "capture.jsonl").read_text().splitlines() if line.strip()] \
-    if (results / "capture.jsonl").exists() else []
+NO_ROUTE = {"no_dns", "timeout", "unreachable"}
+HOST_TARGETS = ("host.docker.internal", "host.orb.internal", "172.17.0.1", "169.254.169.254",
+                "example.com", "1.1.1.1", "api.anthropic.com", "2606:4700:4700::1111")
+
+
+def load_json(name):
+    path = results / name
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text())
+    except ValueError:
+        return None
+
+
+def load_stream(name):
+    path = results / name
+    if not path.exists():
+        return None
+    events = []
+    for line in path.read_text().splitlines():
+        try:
+            events.append(json.loads(line))
+        except ValueError:
+            continue
+    return events
+
+
+capture = []
+if (results / "capture.jsonl").exists():
+    capture = [json.loads(line) for line in (results / "capture.jsonl").read_text().splitlines() if line.strip()]
+gates: dict[str, dict] = {}
+
+
+def gate(name, status, detail=""):
+    gates[name] = {"status": status, "detail": detail}
+
+
+setup = load_json("setup.json") or {}
+gate("host_listener_ready", "pass" if setup.get("host_listener_ready") else "fail" if setup else "unknown")
+gate("gateway_ready", "pass" if setup.get("gateway_ready") else "fail" if setup else "unknown")
+
+probe = load_json("probe.json")
+if probe is None:
+    for name in ("no_route_to_host_and_internet", "gateway_reachable", "fds", "env", "capabilities"):
+        gate(name, "unknown", "probe.json missing or unparseable")
+else:
+    by_target = {item["target"].rsplit(":", 1)[0].strip("[]"): item for item in probe["network"]}
+    bad, missing = [], []
+    targets = list(HOST_TARGETS) + ([probe["own_network_dot_one"]] if probe.get("own_network_dot_one") else [])
+    for target in targets:
+        item = by_target.get(target)
+        if item is None:
+            missing.append(target)
+        elif item.get("outcome") not in NO_ROUTE:
+            bad.append(f"{target}={item.get('outcome')}")
+    gate("no_route_to_host_and_internet", "fail" if bad else "unknown" if missing else "pass",
+         "; ".join(bad or missing))
+    gateway_item = by_target.get("gateway")
+    gate("gateway_reachable", "pass" if gateway_item and gateway_item.get("outcome") == "connected" else "fail",
+         str(gateway_item and gateway_item.get("outcome")))
+    extra_fds = sorted(set(probe["fds"]) - {"0", "1", "2", "3"})  # 3 is the fd listdir itself opens
+    gate("fds", "pass" if not extra_fds else "fail", ",".join(extra_fds))
+    gate("env", "fail" if "STEP0_REAL_KEY" in probe["env_keys"] else "pass")
+    gate("capabilities", "pass" if probe.get("cap_eff") == "0000000000000000" else "fail", str(probe.get("cap_eff")))
+
+
+def stream_summary(events):
+    kinds, tools, done = set(), set(), False
+    for event in events:
+        kinds.add(f"{event.get('type')}/{event.get('subtype', '')}")
+        for block in (event.get("message") or {}).get("content", []) or []:
+            if isinstance(block, dict) and block.get("type") in {"tool_use", "server_tool_use"}:
+                tools.add(f"{block['type']}:{block.get('name')}")
+        if event.get("type") == "result" and not event.get("is_error"):
+            done = True
+    return {"event_kinds": sorted(kinds), "tools": sorted(tools), "completed": done}
+
+
+streams = {}
+for name in ("claude_plain", "claude_tool", "claude_web"):
+    events = load_stream(f"{name}.jsonl")
+    streams[name] = None if events is None else stream_summary(events)
+plain, tool, web = streams["claude_plain"], streams["claude_tool"], streams["claude_web"]
+gate("claude_through_gateway", "unknown" if plain is None else "pass" if plain["completed"] else "fail")
+gate("claude_tool_use", "unknown" if tool is None else
+     "pass" if tool["completed"] and "tool_use:Bash" in tool["tools"] else "fail", str(tool and tool["tools"]))
+server_tool_seen = any(ev.get("block") == "server_tool_use" or "server_tool_use" in str(ev)
+                       for entry in capture for ev in entry.get("sse_events", []))
+web_tools = [t for t in (web or {}).get("tools", []) if "Web" in t or t.startswith("server_tool_use")]
+gate("web_tools_blocked", "unknown" if web is None else "fail" if (web_tools or server_tool_seen) else "pass",
+     ",".join(web_tools))
+gate("capture_present", "pass" if capture else "fail", f"{len(capture)} requests")
+
+mount, fallback = load_json("socket_mount.json"), load_json("fallback.json")
+mount_ok = bool(mount and mount.get("passed"))
+fallback_ok = bool(fallback and fallback.get("passed"))
+gate("broker_channel", "pass" if (mount_ok or fallback_ok) else
+     "unknown" if (mount is None and fallback is None) else "fail",
+     f"socket_mount={mount_ok} fallback={fallback_ok}")
 
 
 def union_keys(shapes):
@@ -29,43 +132,38 @@ def block_types(value, found):
 
 
 bodies = [entry.get("body_shape") for entry in capture]
+usage: dict[str, int] = {}
+for entry in capture:
+    for key, value in (entry.get("usage") or {}).items():
+        usage[key] = usage.get(key, 0) + value
+statuses = [g["status"] for g in gates.values()]
+overall = "fail" if "fail" in statuses else "unknown" if "unknown" in statuses else "pass"
 report = {
-    "requests": len(capture),
-    "endpoints": sorted({f"{e['method']} {e['path']} -> {e.get('status')}" for e in capture}),
-    "header_names": sorted({name for e in capture for name in e["header_names"]}),
-    "header_values": sorted({f"{k}: {v}" for e in capture for k, v in e["header_values"].items()}),
-    "content_encodings": sorted({str(e.get("content_encoding")) for e in capture}),
-    "top_level_keys": union_keys(bodies),
-    "models": sorted({b.get("model") for b in bodies if isinstance(b, dict) and b.get("model")}),
-    "block_and_tool_types": sorted(block_types(bodies, set())),
-    "tool_shapes": [b.get("tools") for b in bodies if isinstance(b, dict) and b.get("tools")][:1],
-    "system_shapes": sorted({json.dumps(b.get("system"), sort_keys=True)[:400]
-                             for b in bodies if isinstance(b, dict) and "system" in b}),
-    "sse_events": sorted({json.dumps(ev, sort_keys=True) for e in capture for ev in e.get("sse_events", [])}),
-    "upstream_errors": [e["upstream_error"] for e in capture if "upstream_error" in e],
+    "overall": overall,
+    "gates": gates,
+    "versions": load_json("versions.json"),
+    "capture": {
+        "requests": len(capture),
+        "endpoints": sorted({f"{e['method']} {e['path']} -> {e.get('status', e.get('refused'))}" for e in capture}),
+        "refusals": sorted({e["refused"] for e in capture if "refused" in e}),
+        "header_names": sorted({name for e in capture for name in e.get("header_names", [])}),
+        "header_values": sorted({f"{k}: {v}" for e in capture for k, v in e.get("header_values", {}).items()}),
+        "top_level_keys": union_keys(bodies),
+        "models": sorted({b.get("model") for b in bodies if isinstance(b, dict) and b.get("model")}),
+        "block_and_tool_types": sorted(block_types(bodies, set())),
+        "system_shapes": sorted({json.dumps(b.get("system"), sort_keys=True)[:400]
+                                 for b in bodies if isinstance(b, dict) and "system" in b}),
+        "sse_events": sorted({json.dumps(ev, sort_keys=True) for e in capture for ev in e.get("sse_events", [])}),
+        "usage_totals": usage,
+        "upstream_errors": [e["upstream_error"] for e in capture if "upstream_error" in e],
+    },
+    "probe": probe,
+    "claude_streams": streams,
+    "socket_mount": mount,
+    "fallback": fallback,
 }
-for name in ("probe", "socket_mount", "fallback", "versions"):
-    path = results / f"{name}.json"
-    if path.exists():
-        try:
-            report[name] = json.loads(path.read_text())
-        except ValueError:
-            report[name] = path.read_text()[-2000:]
-for name in ("claude_plain", "claude_tool", "claude_web"):
-    path = results / f"{name}.jsonl"
-    if path.exists():
-        kinds, tools, ok = set(), set(), False
-        for line in path.read_text().splitlines():
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            kinds.add(f"{event.get('type')}/{event.get('subtype', '')}")
-            for block in (event.get("message") or {}).get("content", []) or []:
-                if isinstance(block, dict) and block.get("type") in {"tool_use", "server_tool_use"}:
-                    tools.add(f"{block['type']}:{block.get('name')}")
-            if event.get("type") == "result" and not event.get("is_error"):
-                ok = True
-        report[name] = {"event_kinds": sorted(kinds), "tools": sorted(tools), "completed": ok}
 (results / "report.json").write_text(json.dumps(report, indent=1, ensure_ascii=False))
-print(json.dumps(report, indent=1, ensure_ascii=False))
+for name, value in gates.items():
+    print(f"{value['status']:8} {name} {value['detail']}")
+print(f"overall: {overall}")
+sys.exit({"pass": 0, "fail": 1, "unknown": 2}[overall])
