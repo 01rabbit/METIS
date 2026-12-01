@@ -21,6 +21,7 @@ import os
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 UPSTREAM = "api.anthropic.com"
 LOG = os.environ.get("STEP0_LOG", "/log/capture.jsonl")
@@ -59,10 +60,34 @@ def shape(value, depth=0):
     return type(value).__name__
 
 
+def current_invocation():
+    """The launcher writes the running invocation's name to /log/current before each call, so every
+    request lands in that invocation's own capture file (no time-window guessing)."""
+    try:
+        name = (Path(LOG).parent / "current").read_text().strip()
+    except OSError:
+        return "none"
+    return name if name.replace("_", "").isalnum() else "none"
+
+
 def record(entry):
     entry["at"] = time.time()
-    with _lock, open(LOG, "a", encoding="utf-8") as handle:
-        handle.write(json.dumps(entry, sort_keys=True) + "\n")
+    entry["invocation"] = current_invocation()
+    with _lock:
+        for path in (Path(LOG), Path(LOG).parent / f"capture-{entry['invocation']}.jsonl"):
+            with open(path, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(entry, sort_keys=True) + "\n")
+
+
+def _no_duplicate_keys(pairs):
+    keys = [key for key, _ in pairs]
+    if len(keys) != len(set(keys)):
+        raise ValueError("duplicate key")
+    return dict(pairs)
+
+
+def strict_json(body):
+    return json.loads(body, object_pairs_hook=_no_duplicate_keys)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -79,34 +104,51 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def _forward(self):
-        length = int(self.headers.get("content-length") or 0)
-        if length > MAX_BODY:
-            self._refuse({"method": self.command, "path": self.path.split("?")[0]}, "body_too_large")
+        base = {"method": self.command, "path": self.path.split("?")[0]}
+        # Validate framing before reading anything: one decimal Content-Length, no transfer coding.
+        if self.headers.get_all("transfer-encoding") or self.headers.get_all("content-encoding"):
+            self._refuse(base, "encoding_not_allowed")
             return
-        body = self.rfile.read(length) if length else b""
+        lengths = self.headers.get_all("content-length") or []
+        if len(lengths) > 1 or (lengths and not lengths[0].strip().isdigit()):
+            self._refuse(base, "bad_content_length")
+            return
+        length = int(lengths[0]) if lengths else 0
+        if length > MAX_BODY:
+            self._refuse(base, "body_too_large")
+            return
+        self.connection.settimeout(30)  # bounded read: a slow or short body cannot hold the gateway
+        try:
+            body = self.rfile.read(length) if length else b""
+        except OSError:
+            self._refuse(base, "body_read_timeout")
+            return
+        if len(body) != length:
+            self._refuse(base, "short_body")
+            return
         entry = {"method": self.command, "path": self.path.split("?")[0],
                  "header_names": sorted(name.lower() for name in self.headers),
                  "header_values": {name.lower(): value for name, value in self.headers.items()
                                    if name.lower() in KEEP_VALUES},
                  "content_encoding": self.headers.get("content-encoding"),
                  "transfer_encoding": self.headers.get("transfer-encoding"), "body_bytes": len(body)}
+        parsed = None
         try:
-            entry["body_shape"] = shape(json.loads(body)) if body else None
+            parsed = strict_json(body) if body else None
+            entry["body_shape"] = shape(parsed)
         except ValueError:
-            entry["body_shape"] = "not-json"
+            entry["body_shape"] = "not-json-or-duplicate-keys"
         path = self.path.split("?")[0]
         if (self.command, path) not in ALLOWED:
             self._refuse(entry, "endpoint_not_allowed")
             return
-        if self.headers.get("content-encoding") or self.headers.get("transfer-encoding"):
-            self._refuse(entry, "encoding_not_allowed")
+        if not isinstance(parsed, dict):
+            self._refuse(entry, "body_not_a_strict_json_object")
             return
         if path == "/v1/messages":
-            try:
-                max_tokens = json.loads(body).get("max_tokens")
-            except (ValueError, AttributeError):
-                max_tokens = None
-            if not isinstance(max_tokens, int) or max_tokens > MAX_TOKENS:
+            max_tokens = parsed.get("max_tokens")
+            if (not isinstance(max_tokens, int) or isinstance(max_tokens, bool)
+                    or not 0 < max_tokens <= MAX_TOKENS):
                 entry["max_tokens"] = max_tokens
                 self._refuse(entry, "max_tokens_missing_or_too_large")
                 return
@@ -167,11 +209,12 @@ class Handler(BaseHTTPRequestHandler):
                             usage = data.get("usage") or (data.get("message") or {}).get("usage") or {}
                             if usage:
                                 item["usage"] = True
+                                # SSE usage counters are cumulative (message_start, then message_delta):
+                                # keep the latest value of each counter, never their sum.
                                 for key in ("input_tokens", "output_tokens", "cache_creation_input_tokens",
                                             "cache_read_input_tokens"):
-                                    if isinstance(usage.get(key), int):
-                                        entry.setdefault("usage", {})[key] = (
-                                            entry.get("usage", {}).get(key, 0) + usage[key])
+                                    if isinstance(usage.get(key), int) and not isinstance(usage.get(key), bool):
+                                        entry.setdefault("usage", {})[key] = usage[key]
                             if item not in events:
                                 events.append(item)
             else:

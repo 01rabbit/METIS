@@ -14,7 +14,9 @@
 # with max_tokens <= 4096.
 # Exit status: 0 every mandatory gate passed, 1 a gate failed (or setup failed), 2 some evidence missing.
 #
-# Usage: bash run_step0.sh            (token in ~/.metis-step0/claude-oauth-token, mode 600)
+# Usage: STEP0_PROVIDER_TERMS_VERIFIED=yes bash run_step0.sh   (token in ~/.metis-step0/claude-oauth-token, 600)
+#        The variable records that the operator checked the provider's terms allow this use of the
+#        subscription token (a gateway relaying Claude Code's own requests). Without it nothing runs.
 #        CLAUDE_CODE_VERSION=x.y.z bash run_step0.sh   to pin the CLI version
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -38,6 +40,9 @@ cleanup() {
 trap cleanup EXIT
 
 # --- 0. preconditions -------------------------------------------------------------------------
+[ "${STEP0_PROVIDER_TERMS_VERIFIED:-}" = yes ] || {
+  echo "Check that the provider's terms allow using your subscription token this way, then run again with"
+  echo "STEP0_PROVIDER_TERMS_VERIFIED=yes. Nothing was started."; exit 2; }
 [ -f "$KEY_FILE" ] || { echo "Put the token from 'claude setup-token' in $KEY_FILE (chmod 600) and retry."; exit 2; }
 PERM=$(stat -f '%Lp' "$KEY_FILE" 2>/dev/null || stat -c '%a' "$KEY_FILE")
 [ "$PERM" = "600" ] || [ "$PERM" = "400" ] || { echo "$KEY_FILE must be mode 600 (is $PERM)."; exit 2; }
@@ -109,9 +114,11 @@ say "== probe from the internal network"
 # --- 5. Claude Code through the gateway -----------------------------------------------------------
 say "== Claude Code: plain, tool use, web request"
 now() { python3 -c 'import time;print(time.time())'; }
-timed() {  # name, then the command; records the invocation window for gate correlation
+timed() {  # name, then the command; the gateway files this invocation's requests under its name
   local name=$1 start end rc; shift
+  printf '%s' "$name" > "$WORK/log/current"
   start=$(now); "$@" > "$OUT/$name.jsonl" 2>>"$OUT/run.log"; rc=$?; end=$(now)
+  printf 'idle' > "$WORK/log/current"
   printf '{"name":"%s","start":%s,"end":%s,"exit":%s}\n' "$name" "$start" "$end" "$rc" >> "$OUT/times.jsonl"
 }
 timed claude_plain "${SOLVER[@]}" claude -p "Reply with the single word: ok" --output-format stream-json --verbose
@@ -140,6 +147,7 @@ python3 "$HERE/fallback_test.py" "$SPARE" > "$OUT/fallback.json" 2>>"$OUT/run.lo
 
 # --- 8. report ------------------------------------------------------------------------------------
 cp "$WORK/log/capture.jsonl" "$OUT/capture.jsonl" 2>/dev/null
+cp "$WORK"/log/capture-*.jsonl "$OUT/" 2>/dev/null
 say "== gates"
 python3 "$HERE/summarize.py" "$OUT" | tee -a "$OUT/run.log"
 STATUS=${PIPESTATUS[0]}

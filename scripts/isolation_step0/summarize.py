@@ -112,14 +112,17 @@ streams = {}
 
 def invocation_gate(gate_name, name, *, need_tool=None, forbid_web=False):
     """Pass only with a completed stream, a zero exit and at least one successful gateway request
-    inside this invocation's time window (so an empty, failed or unrelated run cannot pass)."""
+    filed under this invocation (so an empty, failed or unrelated run cannot pass)."""
     events, window = load_stream(f"{name}.jsonl"), times.get(name)
     if events is None or window is None:
         gate(gate_name, "unknown", "stream or invocation time missing")
         return
     summary = stream_summary(events)
     streams[name] = summary
-    inside = [e for e in capture if window["start"] - 1 <= e.get("at", 0) <= window["end"] + 1]
+    # Each invocation has its own capture file (the gateway files requests under the running
+    # invocation's name), so traffic from an adjacent invocation can never satisfy this gate.
+    own = results / f"capture-{name}.jsonl"
+    inside = [json.loads(line) for line in own.read_text().splitlines() if line.strip()] if own.exists() else []
     served = [e for e in inside if e.get("path") == "/v1/messages" and e.get("status") == 200]
     problems = []
     if window.get("exit") != 0:

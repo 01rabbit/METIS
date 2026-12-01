@@ -38,7 +38,10 @@ def write_passing(results: Path, *, at: float = 1000.0) -> None:
         (results / f"{name}.jsonl").write_text("\n".join(json.dumps(e) for e in events))
         start = at + index * 10
         times.append({"name": name, "start": start, "end": start + 5, "exit": 0})
-        capture.append({"method": "POST", "path": "/v1/messages", "status": 200, "at": start + 1, "sse_events": []})
+        entry = {"method": "POST", "path": "/v1/messages", "status": 200, "at": start + 1, "sse_events": [],
+                 "invocation": name}
+        capture.append(entry)
+        (results / f"capture-{name}.jsonl").write_text(json.dumps(entry))
     (results / "times.jsonl").write_text("\n".join(json.dumps(t) for t in times))
     (results / "capture.jsonl").write_text("\n".join(json.dumps(c) for c in capture))
     (results / "socket_mount.json").write_text(json.dumps({"passed": True}))
@@ -64,20 +67,19 @@ def test_empty_or_error_web_stream_fails(tmp_path, content):
     assert code == 1 and report["gates"]["web_tools_not_observed"]["status"] == "fail"
 
 
-def test_web_gate_needs_gateway_traffic_inside_its_own_window(tmp_path):
+def test_web_gate_ignores_traffic_of_an_adjacent_invocation(tmp_path):
     write_passing(tmp_path)
-    capture = [json.loads(line) for line in (tmp_path / "capture.jsonl").read_text().splitlines()]
-    unrelated = [c for c in capture if c["at"] < 1015]  # drop the request inside claude_web's window
-    (tmp_path / "capture.jsonl").write_text("\n".join(json.dumps(c) for c in unrelated))
+    # claude_web made no request of its own; claude_tool's traffic, even if close in time, must not count
+    (tmp_path / "capture-claude_web.jsonl").unlink()
     code, report = summarize(tmp_path)
     assert code == 1 and "no successful gateway request" in report["gates"]["web_tools_not_observed"]["detail"]
 
 
-def test_server_tool_in_window_fails(tmp_path):
+def test_server_tool_in_its_invocation_fails(tmp_path):
     write_passing(tmp_path)
-    lines = [json.loads(line) for line in (tmp_path / "capture.jsonl").read_text().splitlines()]
-    lines[2]["sse_events"] = [{"event": "content_block_start", "block": "server_tool_use"}]
-    (tmp_path / "capture.jsonl").write_text("\n".join(json.dumps(c) for c in lines))
+    own = json.loads((tmp_path / "capture-claude_web.jsonl").read_text())
+    own["sse_events"] = [{"event": "content_block_start", "block": "server_tool_use"}]
+    (tmp_path / "capture-claude_web.jsonl").write_text(json.dumps(own))
     code, report = summarize(tmp_path)
     assert code == 1 and report["gates"]["web_tools_not_observed"]["status"] == "fail"
 
@@ -104,7 +106,9 @@ def gateway(tmp_path, monkeypatch):
         def do_POST(self):
             seen["authorization"] = self.headers.get("authorization")
             self.rfile.read(int(self.headers["content-length"]))
-            body = b'data: {"type":"message_delta","usage":{"output_tokens":5}}\n\n'
+            body = (b'data: {"type":"message_start","message":{"usage":{"input_tokens":11,"output_tokens":1}}}\n\n'
+                    b'data: {"type":"message_delta","usage":{"output_tokens":5}}\n\n'
+                    b'data: {"type":"message_delta","usage":{"output_tokens":9}}\n\n')
             self.send_response(200)
             self.send_header("content-type", "text/event-stream")
             self.send_header("content-length", str(len(body)))
@@ -116,6 +120,7 @@ def gateway(tmp_path, monkeypatch):
     monkeypatch.setenv("STEP0_UPSTREAM_TOKEN", "REAL-TOKEN")
     monkeypatch.setenv("STEP0_LOG", str(tmp_path / "capture.jsonl"))
     monkeypatch.setenv("STEP0_MAX_REQUESTS", "2")
+    (tmp_path / "current").write_text("claude_plain")
     spec = importlib.util.spec_from_file_location("step0_gateway", STEP0 / "gateway.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -125,6 +130,13 @@ def gateway(tmp_path, monkeypatch):
     server = ThreadingHTTPServer(("127.0.0.1", 0), module.Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
+    def raw(request: bytes) -> int:
+        import socket
+
+        with socket.create_connection(("127.0.0.1", server.server_address[1]), timeout=5) as sock:
+            sock.sendall(request)
+            return int(sock.recv(64).split()[1])
+
     def call(method, path, body=None, headers=None):
         connection = real("127.0.0.1", server.server_address[1], timeout=5)
         connection.request(method, path, body=json.dumps(body).encode() if body is not None else None,
@@ -133,6 +145,7 @@ def gateway(tmp_path, monkeypatch):
         response.read()
         return response.status
 
+    call.raw = raw
     yield call, seen, tmp_path / "capture.jsonl"
     server.shutdown()
     upstream.shutdown()
@@ -177,3 +190,30 @@ def test_env_gate(tmp_path, change, expected):
     (tmp_path / "probe.json").write_text(json.dumps(probe))
     _, report = summarize(tmp_path)
     assert report["gates"]["env"]["status"] == expected
+
+
+def test_gateway_rejects_bad_framing_and_loose_json(gateway):
+    call, _, log = gateway
+    solver = {"authorization": "Bearer step0-dummy-token", "content-type": "application/json"}
+    head = b"POST /v1/messages HTTP/1.1\r\nHost: g\r\nAuthorization: Bearer d\r\n"
+    assert call.raw(head + b"Content-Length: -1\r\n\r\n") == 403
+    assert call.raw(head + b"Content-Length: 5\r\nContent-Length: 5\r\n\r\nhello") == 403
+    assert call.raw(head + b"Transfer-Encoding: chunked\r\n\r\n0\r\n\r\n") == 403
+    duplicate = b'{"model":"m","messages":[],"max_tokens":64,"max_tokens":99999}'
+    assert call.raw(head + b"Content-Length: %d\r\n\r\n" % len(duplicate) + duplicate) == 403
+    assert call("POST", "/v1/messages", {"model": "m", "messages": [], "max_tokens": True}, solver) == 403
+    assert call("POST", "/v1/messages", {"model": "m", "messages": [], "max_tokens": 0}, solver) == 403
+    time.sleep(0.2)
+    reasons = {json.loads(line).get("refused") for line in log.read_text().splitlines()}
+    assert {"bad_content_length", "encoding_not_allowed", "body_not_a_strict_json_object",
+            "max_tokens_missing_or_too_large"} <= reasons
+
+
+def test_gateway_usage_is_latest_not_summed_and_filed_per_invocation(gateway, tmp_path):
+    call, _, log = gateway
+    solver = {"authorization": "Bearer step0-dummy-token", "content-type": "application/json"}
+    assert call("POST", "/v1/messages", {"model": "m", "messages": [], "max_tokens": 64}, solver) == 200
+    time.sleep(0.2)
+    entry = [json.loads(line) for line in log.read_text().splitlines()][-1]
+    assert entry["usage"] == {"input_tokens": 11, "output_tokens": 9}
+    assert entry["invocation"] == "claude_plain" and (tmp_path / "capture-claude_plain.jsonl").exists()
