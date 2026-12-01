@@ -153,3 +153,12 @@ def test_gateway_holds_the_credential_and_bounds_requests(gateway):
     time.sleep(0.2)
     text = log.read_text()
     assert "REAL-TOKEN" not in text and "step0-dummy-token" not in text
+
+
+def test_non_object_stream_lines_do_not_crash(tmp_path):
+    write_passing(tmp_path)
+    done = json.dumps({"type": "result", "is_error": False})
+    odd = json.dumps({"type": "assistant", "message": "text, not an object"})
+    (tmp_path / "claude_plain.jsonl").write_text(f'"a bare string"\n42\n{odd}\n{done}')
+    code, report = summarize(tmp_path)
+    assert code == 0 and report["gates"]["claude_through_gateway"]["status"] == "pass"

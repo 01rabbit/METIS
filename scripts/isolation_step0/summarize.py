@@ -31,9 +31,11 @@ def load_stream(name):
     events = []
     for line in path.read_text().splitlines():
         try:
-            events.append(json.loads(line))
+            event = json.loads(line)
         except ValueError:
             continue
+        if isinstance(event, dict):  # Claude Code may also print bare JSON strings or numbers
+            events.append(event)
     return events
 
 
@@ -83,7 +85,9 @@ def stream_summary(events):
     kinds, tools, done = set(), set(), False
     for event in events:
         kinds.add(f"{event.get('type')}/{event.get('subtype', '')}")
-        for block in (event.get("message") or {}).get("content", []) or []:
+        message = event.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        for block in content if isinstance(content, list) else []:
             if isinstance(block, dict) and block.get("type") in {"tool_use", "server_tool_use"}:
                 tools.add(f"{block['type']}:{block.get('name')}")
         if event.get("type") == "result" and not event.get("is_error"):
