@@ -81,9 +81,10 @@ def test_verify_reports_timings_without_candidate_text(tmp_path: Path) -> None:
 
 def test_profile_never_allows_outbound_by_local_address(tmp_path: Path) -> None:
     profile = seatbelt_profile(work=tmp_path / "w", home=tmp_path, deny_extra=[], proxy_port=1234,
-                               ports=(30001,), claude_install=[])
+                               claude_install=[], local_ports=(40001,))
     assert "(allow network* (local ip" not in profile
-    assert '(remote tcp "*:30001")' in profile
+    assert "remote tcp" not in profile and "mDNSResponder" not in profile
+    assert '(remote ip "localhost:1234")' in profile and '(remote ip "localhost:40001")' in profile
     codex = codex_profile(turn_dir=tmp_path, readable=[], protected=[tmp_path], proxy_port=1234)
     assert "(allow network* (local ip" not in codex
 
@@ -96,7 +97,7 @@ def test_profiles_deny_direct_connection_by_ip(tmp_path: Path, which: str) -> No
     listener.listen(1)
     if which == "blitz":
         profile = seatbelt_profile(work=tmp_path, home=tmp_path / "home", deny_extra=[],
-                                   proxy_port=listener.getsockname()[1], ports=(), claude_install=[])
+                                   proxy_port=listener.getsockname()[1], claude_install=[])
     else:
         profile = codex_profile(turn_dir=tmp_path, readable=[], protected=[tmp_path / "home"],
                                 proxy_port=listener.getsockname()[1])
@@ -260,7 +261,7 @@ def test_solver_profile_denies_protected_reads_and_writes_outside_work(tmp_path:
     extra = tmp_path / "checkout"
     extra.mkdir()
     (extra / "answers.json").write_text("{}")
-    profile = seatbelt_profile(work=work, home=home, deny_extra=[extra], proxy_port=9, ports=(), claude_install=[])
+    profile = seatbelt_profile(work=work, home=home, deny_extra=[extra], proxy_port=9, claude_install=[])
 
     def run(*argv: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(["/usr/bin/sandbox-exec", "-p", profile, *argv], capture_output=True, text=True,
@@ -273,3 +274,50 @@ def test_solver_profile_denies_protected_reads_and_writes_outside_work(tmp_path:
     assert run("/usr/bin/touch", str(work / "ok")).returncode == 0
     assert run("/usr/bin/touch", str(home / "planted")).returncode != 0
     assert not (home / "planted").exists()
+
+
+
+@pytest.mark.skipif(not Path("/usr/bin/sandbox-exec").exists(), reason="macOS Seatbelt only")
+def test_task_profiles_reach_only_their_own_relay_and_proxy(tmp_path: Path) -> None:
+    """Per-task network boundary with real profiles: own relay works; another task's relay and proxy,
+    the endpoint itself and an unlisted host on the same port are refused by the OS."""
+    from metis.evaluation.blitz import ChallengeProxy, TaskNetwork, TcpRelay
+
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(8)
+    target = server.getsockname()[1]
+
+    def serve() -> None:
+        while True:
+            try:
+                conn, _ = server.accept()
+            except OSError:
+                return
+            conn.sendall(b"hello")
+            conn.close()
+
+    import threading
+    threading.Thread(target=serve, daemon=True).start()
+    with ChallengeProxy((), ("a.example",)) as proxy_a, ChallengeProxy((), ("b.example",)) as proxy_b, \
+            TcpRelay("127.0.0.1", target) as relay_a, TcpRelay("127.0.0.1", target) as relay_b:
+        net_a = TaskNetwork(proxy_a, {("127.0.0.1", target): relay_a})
+        net_b = TaskNetwork(proxy_b, {("127.0.0.1", target): relay_b})
+        work = tmp_path / "work"
+        work.mkdir()
+        profile = seatbelt_profile(work=work, home=tmp_path / "home", deny_extra=[], proxy_port=net_a.proxy.port,
+                                   claude_install=[], local_ports=net_a.local_ports)
+
+        def connects(port: int, host: str = "127.0.0.1") -> bool:
+            done = subprocess.run(["/usr/bin/sandbox-exec", "-p", profile, "/usr/bin/nc", "-z", "-G", "3", "-w", "3",
+                                   host, str(port)], capture_output=True, timeout=30, check=False)
+            return done.returncode == 0
+
+        assert connects(relay_a.port)
+        assert not connects(relay_b.port)
+        assert not connects(net_b.proxy.port)
+        assert not connects(target)
+        assert not connects(target, "192.0.2.1")
+        assert "nc 127.0.0.1" in net_a.prompt_note() and str(relay_a.port) in net_a.prompt_note()
+        assert not net_a.proxy.allows("GET", "b.example", 80)
+    server.close()

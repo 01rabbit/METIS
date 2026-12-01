@@ -68,7 +68,7 @@ def test_triage_text_has_no_control_characters(tmp_path: Path) -> None:
     (work / "files" / "u16.txt").write_bytes("hello world".encode("utf-16"))
     (work / "files" / "bin.dat").write_bytes(b"\x00\x01abcdefgh\x00\x02")
     profile = tmp_path / "p.sb"
-    profile.write_text(seatbelt_profile(work=work, home=Path.home(), deny_extra=[], proxy_port=9, ports=(),
+    profile.write_text(seatbelt_profile(work=work, home=Path.home(), deny_extra=[], proxy_port=9,
                                         claude_install=[]))
     text = blitz_prep.triage(work, hosts=(), ports=(), profile=profile, proxy_port=9, budget=3)
     assert "\x00" not in text and "\x00" not in (work / "TRIAGE.md").read_text()
