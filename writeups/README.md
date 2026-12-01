@@ -12,6 +12,6 @@
 | [AlpacaHack Daily B-SIDE 2026-11](alpacahack-daily-b-side-2026-11/README.md) | jeopardy | 5 / 6 | 5 | 6 |
 | [AlpacaHack Daily B-SIDE remaining](alpacahack-daily-b-side-remaining/README.md) | jeopardy | 8 / 47 | 8 | 10 |
 | [MOD U-25 2026 本番](mod-u25-2026/README.md) | jeopardy | 26 / 27 | 520 | 28 |
-| [AlpacaHack Daily 未解答 (2026-12-01)](alpacahack-daily-未解答-2026-12-01/README.md) | jeopardy | 10 / 19 | 10 | 19 |
+| [AlpacaHack Daily 未解答 (2026-12-01)](alpacahack-daily-未解答-2026-12-01/README.md) | jeopardy | 17 / 19 | 17 | 19 |
 
 大会をまたいだ手法の一覧は [KNOWLEDGE.md](KNOWLEDGE.md) を参照。
