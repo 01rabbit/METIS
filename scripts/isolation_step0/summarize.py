@@ -78,6 +78,9 @@ else:
     allowed = {"PATH", "HOSTNAME", "HOME", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN", "DISABLE_AUTOUPDATER",
                "DISABLE_TELEMETRY", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
                "STEP0_GATEWAY", "NODE_VERSION", "YARN_VERSION"}
+    # The runtime (OrbStack) adds LC_CTYPE itself; the launcher pins it, so accept it only with the pinned value.
+    if probe.get("lc_ctype") == "C.UTF-8":
+        allowed.add("LC_CTYPE")
     unexpected = sorted(set(probe["env_keys"]) - allowed)
     dummy = probe.get("oauth_token_is_dummy")
     origin = load_json("env_origin.json") or {}

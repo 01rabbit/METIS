@@ -182,6 +182,8 @@ def test_non_object_stream_lines_do_not_crash(tmp_path):
     ({"env_keys": ["PATH", "AWS_SECRET_ACCESS_KEY"]}, "fail"),
     ({"oauth_token_is_dummy": False}, "fail"),
     ({"oauth_token_is_dummy": None}, "unknown"),
+    ({"env_keys": ["PATH", "LC_CTYPE"], "lc_ctype": "C.UTF-8"}, "pass"),
+    ({"env_keys": ["PATH", "LC_CTYPE"], "lc_ctype": "en_US.UTF-8"}, "fail"),
 ])
 def test_env_gate(tmp_path, change, expected):
     write_passing(tmp_path)

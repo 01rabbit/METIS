@@ -106,6 +106,7 @@ SOLVER=(docker run --rm "${HARDEN[@]}" --tmpfs /home/solver:rw,mode=1777 --netwo
         -e CLAUDE_CODE_OAUTH_TOKEN=step0-dummy-token -e ANTHROPIC_BASE_URL=http://gateway:8080
         -e DISABLE_AUTOUPDATER=1 -e DISABLE_TELEMETRY=1 -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
         -e CLAUDE_CODE_MAX_OUTPUT_TOKENS=2048
+        -e LC_CTYPE=C.UTF-8   # OrbStack adds LC_CTYPE on its own; pin it so the value is ours, not the runtime's
         -e STEP0_GATEWAY=gateway "$IMG")
 
 # --- 4. network and container probe ---------------------------------------------------------------

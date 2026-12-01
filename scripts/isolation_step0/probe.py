@@ -71,4 +71,5 @@ print(json.dumps({"network": results, "mounts": mounts, "fds": sorted(os.listdir
                   "env_keys": sorted(os.environ.keys()), "uid": os.getuid(), "cap_eff": cap_eff,
                   # whether the solver holds only the dummy token (the value itself is never printed)
                   "oauth_token_is_dummy": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN") == "step0-dummy-token",
+                  "lc_ctype": os.environ.get("LC_CTYPE"),  # a locale name, pinned by the launcher
                   "own_network_dot_one": dot_one}, indent=1))
