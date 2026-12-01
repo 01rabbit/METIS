@@ -1,33 +1,34 @@
 """Step-0 capture gateway: a reverse proxy for the Anthropic Messages API.
 
-It runs in its own container, adds the real API key (from the environment, never logged)
-and forwards to api.anthropic.com. It records the *shape* of every request and response
-(paths, header names, beta values, JSON keys and block types; never text, never the key),
+It runs in its own container and holds no credential: it forwards the solver's own
+authentication headers (the operator's Claude subscription token, set up with
+`claude setup-token`) unchanged to api.anthropic.com. The solver container has no other route out,
+so every model call passes this inspection point. It records the *shape* of every request and
+response (paths, header names, beta values, JSON keys and block types; never text, never a
+credential),
 so the allow list in plan section 3.8 can be built from what Claude Code really sends.
 Capture mode: it does not enforce the full allow list yet, but it is bounded so the real key cannot
 be used for anything else:
 * only POST /v1/messages and POST /v1/messages/count_tokens are forwarded (everything else: 403);
 * at most STEP0_MAX_REQUESTS forwarded requests (default 40), bodies up to 4 MB;
 * /v1/messages must carry max_tokens <= STEP0_MAX_TOKENS (default 4096).
-The hard spend cap is the operator's: use a dedicated API key whose workspace has a spend limit.
+Usage counts against the operator's subscription limits; no API billing is involved.
 """
 import http.client
 import json
 import os
-import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 UPSTREAM = "api.anthropic.com"
-KEY = os.environ.get("STEP0_REAL_KEY", "")
 LOG = os.environ.get("STEP0_LOG", "/log/capture.jsonl")
 ALLOWED = {("POST", "/v1/messages"), ("POST", "/v1/messages/count_tokens")}
 MAX_REQUESTS = int(os.environ.get("STEP0_MAX_REQUESTS", "40"))
 MAX_TOKENS = int(os.environ.get("STEP0_MAX_TOKENS", "4096"))
 MAX_BODY = 4 * 1024 * 1024
 _count = {"forwarded": 0}
-DROP = {"host", "x-api-key", "authorization", "accept-encoding", "content-length", "connection"}
+DROP = {"host", "accept-encoding", "content-length", "connection"}
 KEEP_VALUES = {"anthropic-beta", "anthropic-version", "user-agent", "content-type", "x-app"}
 _lock = threading.Lock()
 
@@ -116,8 +117,10 @@ class Handler(BaseHTTPRequestHandler):
         if over:
             self._refuse(entry, "request_cap_reached")
             return
+        if not any(self.headers.get(name) for name in ("authorization", "x-api-key")):
+            self._refuse(entry, "no_credential")
+            return
         headers = {name: value for name, value in self.headers.items() if name.lower() not in DROP}
-        headers["x-api-key"] = KEY
         headers["accept-encoding"] = "identity"
         upstream = http.client.HTTPSConnection(UPSTREAM, timeout=600)
         try:
@@ -181,8 +184,9 @@ class Handler(BaseHTTPRequestHandler):
 
     do_POST = do_GET = do_PUT = do_DELETE = do_HEAD = do_PATCH = do_OPTIONS = _forward
 
+    def do_CONNECT(self):  # no tunnels: a tunnel would bypass the inspection
+        self._refuse({"method": "CONNECT", "path": self.path}, "connect_not_allowed")
+
 
 if __name__ == "__main__":
-    if not KEY:
-        sys.exit("STEP0_REAL_KEY is not set")
     ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()

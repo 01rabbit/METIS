@@ -1,22 +1,23 @@
 #!/bin/bash
 # Step 0 of docs/plans/2026-12-01-isolated-evaluation.md (#244), run on the operator's Mac with OrbStack.
 # It answers, with evidence, whether the container design can work before anything is built:
-#   1. Claude Code runs in a Linux container with a dummy key, through a gateway that adds the real key
+#   1. Claude Code runs in a Linux container with the operator's subscription token (no API billing),
+#      through an inspecting gateway that holds no credential and is the container's only way out
 #      (streaming, tool use) - and what its requests look like (for the section 3.8 allow list).
 #   2. A container on an --internal network cannot reach the Mac, other networks, DNS, IPv6 or metadata.
 #   3. A Mac Unix socket file can be mounted into a container; if not, the docker-exec + socat fallback works.
-# It runs no challenge program and reads no METIS state. The API key is read from a 0600 file and is
-# passed only to the gateway container through an env-file; it is never printed or logged.
-# Spend: the gateway forwards only /v1/messages and /v1/messages/count_tokens, at most
-# STEP0_MAX_REQUESTS (40) requests with max_tokens <= 4096. That is a bound on this script, not a hard
-# money cap: use a dedicated API key whose workspace has a spend limit.
+# It runs no challenge program and reads no METIS state. The token is read from a 0600 file made with
+# `claude setup-token`, passed to the solver container through an env-file, and never printed or logged.
+# Usage: counts against the operator's Claude subscription limits; nothing is billed. The gateway
+# forwards only /v1/messages and /v1/messages/count_tokens, at most STEP0_MAX_REQUESTS (40) requests
+# with max_tokens <= 4096.
 # Exit status: 0 every mandatory gate passed, 1 a gate failed (or setup failed), 2 some evidence missing.
 #
-# Usage: bash run_step0.sh            (key in ~/.metis-step0/anthropic-api-key, mode 600)
+# Usage: bash run_step0.sh            (token in ~/.metis-step0/claude-oauth-token, mode 600)
 #        CLAUDE_CODE_VERSION=x.y.z bash run_step0.sh   to pin the CLI version
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
-KEY_FILE="${STEP0_KEY_FILE:-$HOME/.metis-step0/anthropic-api-key}"
+KEY_FILE="${STEP0_TOKEN_FILE:-$HOME/.metis-step0/claude-oauth-token}"
 VERSION="${CLAUDE_CODE_VERSION:-latest}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 OUT="$PWD/metis-step0-$STAMP"
@@ -36,7 +37,7 @@ cleanup() {
 trap cleanup EXIT
 
 # --- 0. preconditions -------------------------------------------------------------------------
-[ -f "$KEY_FILE" ] || { echo "Put the API key in $KEY_FILE (chmod 600) and retry."; exit 2; }
+[ -f "$KEY_FILE" ] || { echo "Put the token from 'claude setup-token' in $KEY_FILE (chmod 600) and retry."; exit 2; }
 PERM=$(stat -f '%Lp' "$KEY_FILE" 2>/dev/null || stat -c '%a' "$KEY_FILE")
 [ "$PERM" = "600" ] || [ "$PERM" = "400" ] || { echo "$KEY_FILE must be mode 600 (is $PERM)."; exit 2; }
 docker info >/dev/null 2>&1 || { echo "Docker (OrbStack) is not running."; exit 2; }
@@ -72,13 +73,12 @@ HOST_PID=$!
 say "== networks and gateway"
 docker network create --internal "$INT" >/dev/null && docker network create "$EGR" >/dev/null || exit 1
 umask 077
-printf 'STEP0_REAL_KEY=%s\n' "$(tr -d '\r\n' < "$KEY_FILE")" > "$WORK/gw.env"
+printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "$(tr -d '\r\n' < "$KEY_FILE")" > "$WORK/solver.env"
 mkdir -p "$WORK/log" && chmod 777 "$WORK/log"
 HARDEN=(--read-only --tmpfs /tmp --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=256 --memory=2g)
-docker run -d --name "$GW" "${HARDEN[@]}" --network "$EGR" --env-file "$WORK/gw.env" \
+docker run -d --name "$GW" "${HARDEN[@]}" --network "$EGR" \
   -e STEP0_MAX_REQUESTS=40 -e STEP0_MAX_TOKENS=4096 \
   -v "$WORK/log:/log" "$IMG" python3 /opt/step0/gateway.py >/dev/null || { say "gateway failed"; exit 1; }
-rm -f "$WORK/gw.env"
 docker network connect --alias gateway "$INT" "$GW" || exit 1
 
 # positive readiness checks (a probe that cannot reach anything must not count as isolation)
@@ -95,7 +95,7 @@ if [ "$LISTENER_OK" != true ] || [ "$GATEWAY_OK" != true ]; then
 fi
 
 SOLVER=(docker run --rm "${HARDEN[@]}" --tmpfs /home/solver:rw,mode=1777 --network "$INT"
-        -e ANTHROPIC_BASE_URL=http://gateway:8080 -e ANTHROPIC_API_KEY=step0-dummy-key
+        --env-file "$WORK/solver.env" -e ANTHROPIC_BASE_URL=http://gateway:8080
         -e DISABLE_AUTOUPDATER=1 -e DISABLE_TELEMETRY=1 -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
         -e CLAUDE_CODE_MAX_OUTPUT_TOKENS=2048
         -e STEP0_GATEWAY=gateway "$IMG")
@@ -142,5 +142,6 @@ case "$STATUS" in
   2) say "RESULT: INCOMPLETE (some evidence missing; see report.json)";;
   *) say "RESULT: FAIL (see the gates above and report.json)";;
 esac
-say "Send $OUT/report.json (it holds no key and no prompt text). Keep the other files private."
+rm -f "$WORK/solver.env"
+say "Send $OUT/report.json (it holds no token and no prompt text). Keep the other files private."
 exit "$STATUS"

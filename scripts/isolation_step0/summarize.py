@@ -72,7 +72,10 @@ else:
          str(gateway_item and gateway_item.get("outcome")))
     extra_fds = sorted(set(probe["fds"]) - {"0", "1", "2", "3"})  # 3 is the fd listdir itself opens
     gate("fds", "pass" if not extra_fds else "fail", ",".join(extra_fds))
-    gate("env", "fail" if "STEP0_REAL_KEY" in probe["env_keys"] else "pass")
+    allowed_secret = {"CLAUDE_CODE_OAUTH_TOKEN"}
+    secret_like = [k for k in probe["env_keys"]
+                   if any(w in k.upper() for w in ("KEY", "TOKEN", "SECRET", "PASS", "AUTH")) and k not in allowed_secret]
+    gate("env", "fail" if secret_like else "pass", ",".join(secret_like))
     gate("capabilities", "pass" if probe.get("cap_eff") == "0000000000000000" else "fail", str(probe.get("cap_eff")))
 
 
