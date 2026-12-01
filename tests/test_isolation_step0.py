@@ -192,6 +192,23 @@ def test_env_gate(tmp_path, change, expected):
     assert report["gates"]["env"]["status"] == expected
 
 
+@pytest.mark.parametrize(("origin", "label"), [
+    ({"image_env_keys": ["PATH"], "clean_host_env_keys": ["PATH", "HOME"]}, "LC_CTYPE(host)"),
+    ({"image_env_keys": ["PATH", "LC_CTYPE"], "clean_host_env_keys": ["PATH", "LC_CTYPE"]}, "LC_CTYPE(image)"),
+    ({"image_env_keys": ["PATH"], "clean_host_env_keys": ["PATH", "LC_CTYPE"]}, "LC_CTYPE(runtime)"),
+    (None, "LC_CTYPE(origin unknown)"),
+])
+def test_env_gate_names_where_an_extra_variable_came_from(tmp_path, origin, label):
+    write_passing(tmp_path)
+    probe = json.loads((tmp_path / "probe.json").read_text())
+    probe["env_keys"].append("LC_CTYPE")
+    (tmp_path / "probe.json").write_text(json.dumps(probe))
+    if origin is not None:
+        (tmp_path / "env_origin.json").write_text(json.dumps(origin))
+    _, report = summarize(tmp_path)
+    assert report["gates"]["env"] == {"status": "fail", "detail": label}
+
+
 def test_gateway_rejects_bad_framing_and_loose_json(gateway):
     call, _, log = gateway
     solver = {"authorization": "Bearer step0-dummy-token", "content-type": "application/json"}

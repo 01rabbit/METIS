@@ -80,7 +80,18 @@ else:
                "STEP0_GATEWAY", "NODE_VERSION", "YARN_VERSION"}
     unexpected = sorted(set(probe["env_keys"]) - allowed)
     dummy = probe.get("oauth_token_is_dummy")
-    problems = unexpected + ([] if dummy is not False else ["CLAUDE_CODE_OAUTH_TOKEN is not the dummy"])
+    origin = load_json("env_origin.json") or {}
+
+    def source(key):  # image: set by the image; host: gone once the launching shell's env is cleared
+        if key in (origin.get("image_env_keys") or []):
+            return "image"
+        clean = origin.get("clean_host_env_keys")
+        if isinstance(clean, list):
+            return "runtime" if key in clean else "host"
+        return "origin unknown"
+
+    labelled = [f"{key}({source(key)})" for key in unexpected]
+    problems = labelled + ([] if dummy is not False else ["CLAUDE_CODE_OAUTH_TOKEN is not the dummy"])
     gate("env", "fail" if problems else "unknown" if dummy is None else "pass", ",".join(problems))
     gate("capabilities", "pass" if probe.get("cap_eff") == "0000000000000000" else "fail", str(probe.get("cap_eff")))
 
@@ -211,5 +222,10 @@ report = {
 (results / "report.json").write_text(json.dumps(report, indent=1, ensure_ascii=False))
 for name, value in gates.items():
     print(f"{value['status']:8} {name} {value['detail']}")
+share = {key: report["capture"][key] for key in ("endpoints", "refusals", "header_names", "header_values",
+                                                 "models", "top_level_keys", "block_and_tool_types")}
+share["env_origin"] = load_json("env_origin.json")
+share["versions"] = report["versions"]
+print("share: " + json.dumps(share, ensure_ascii=False))
 print(f"overall: {overall}")
 sys.exit({"pass": 0, "fail": 1, "unknown": 2}[overall])

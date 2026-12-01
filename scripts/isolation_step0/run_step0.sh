@@ -33,8 +33,9 @@ say() { printf '%s\n' "$*" | tee -a "$OUT/run.log"; }
 cleanup() {
   docker rm -f "$GW" "$SPARE" >/dev/null 2>&1
   docker network rm "$INT" "$EGR" >/dev/null 2>&1
-  [ -n "${HOST_PID:-}" ] && kill "$HOST_PID" 2>/dev/null
-  [ -n "${SOCK_PID:-}" ] && kill "$SOCK_PID" 2>/dev/null
+  # wait after kill so the shell does not print "Terminated" for the background helpers
+  [ -n "${HOST_PID:-}" ] && { kill "$HOST_PID"; wait "$HOST_PID"; } 2>/dev/null
+  [ -n "${SOCK_PID:-}" ] && { kill "$SOCK_PID"; wait "$SOCK_PID"; } 2>/dev/null
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -110,6 +111,27 @@ SOLVER=(docker run --rm "${HARDEN[@]}" --tmpfs /home/solver:rw,mode=1777 --netwo
 # --- 4. network and container probe ---------------------------------------------------------------
 say "== probe from the internal network"
 "${SOLVER[@]}" python3 /opt/step0/probe.py "$HOST_PORT" > "$OUT/probe.json" 2>>"$OUT/run.log"
+# Where any extra variable comes from: names only (never values) from the image config, from the same run
+# with this shell's environment cleared, and from this shell's locale variables.
+docker image inspect "$IMG" --format '{{json .Config.Env}}' > "$WORK/image_env.json" 2>>"$OUT/run.log"
+env -i PATH="$PATH" HOME="$HOME" ${DOCKER_HOST:+DOCKER_HOST="$DOCKER_HOST"} \
+  ${DOCKER_CONTEXT:+DOCKER_CONTEXT="$DOCKER_CONTEXT"} \
+  "${SOLVER[@]}" python3 -c 'import json,os;print(json.dumps(sorted(os.environ)))' \
+  > "$WORK/clean_env.json" 2>>"$OUT/run.log"
+python3 - "$WORK/image_env.json" "$WORK/clean_env.json" > "$OUT/env_origin.json" <<'PY'
+import json, os, sys
+def load(path):
+    try:
+        return json.load(open(path))
+    except (OSError, ValueError):
+        return None
+image = load(sys.argv[1])
+print(json.dumps({
+    "image_env_keys": sorted(item.split("=", 1)[0] for item in image) if isinstance(image, list) else None,
+    "clean_host_env_keys": load(sys.argv[2]),
+    "host_locale_keys": sorted(k for k in os.environ if k == "LANG" or k.startswith("LC_")),
+}))
+PY
 
 # --- 5. Claude Code through the gateway -----------------------------------------------------------
 say "== Claude Code: plain, tool use, web request"
@@ -156,5 +178,5 @@ case "$STATUS" in
   2) say "RESULT: INCOMPLETE (some evidence missing; see report.json)";;
   *) say "RESULT: FAIL (see the gates above and report.json)";;
 esac
-say "Send $OUT/report.json (it holds no token and no prompt text). Keep the other files private."
+say "Paste this terminal output back (it holds no token and no prompt text). $OUT/report.json has the detail."
 exit "$STATUS"
