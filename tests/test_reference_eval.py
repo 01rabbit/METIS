@@ -253,3 +253,43 @@ def test_bundled_gate_fails_when_retrieval_is_broken(tmp_path):
 def test_negative_with_an_empty_result_does_not_pass():
     result = run_case([], case_file(negative()).cases[0])
     assert result["passed"] is False
+
+
+@pytest.mark.parametrize(("text", "small"), [
+    ("RSA e = 5", True), ("RSA, e=3", True), ("RSA E: 17", True), ("公開指数が 3", True),
+    ("RSA small e", True), ("Textbook RSA with a low public exponent", True), ("RSA, small exponent", True),
+    ("We used RSA with e = 3.", True), ("公開鍵の e = 3", True),
+    # too large, not e, or not an integer
+    ("RSA e = 65537", False), ("RSA e=18", False), ("RSA size=5", False), ("RSA we = 3", False),
+    ("RSA e=3.14", False), ("RSA e=3e5", False), ("RSA e = 3E+5", False),
+    # not an RSA statement
+    ("e = 5", False), ("x = 2, e = 3 (Euler)", False), ("temperature e: 12", False), ("small e", False),
+])
+def test_small_exponent_cue(text, small):
+    from metis.core.reference_kb import _small_exponent
+
+    assert _small_exponent(text) is small
+
+
+def test_small_e_cases_pass_on_the_bundled_library():
+    """docs/reports/munin-small-e-eval-2026-11-30.md: pos-small-e and its reworded variants."""
+    from pathlib import Path
+
+    from metis.core.reference_eval import bundled_cases, evaluate_bundled
+
+    variants = Path(bundled_cases()).with_name("small-e-variants.json")
+    rows = evaluate_bundled(case_path=variants)["cases"]
+    assert {row["kind"] for row in rows} == {"positive", "negative"}  # the e=65537 controls are kept
+    assert all(row["passed"] for row in rows)
+    bundled = {row["id"]: row["passed"] for row in evaluate_bundled()["cases"]}
+    assert bundled["pos-small-e"] is True
+
+
+def test_negative_can_forbid_a_single_card():
+    library = cards((CARDS, "cards.md"), (METHOD, "method.md"))
+    rsa = negative(forbid_sources=[], forbid_cards=[{"source": "cards.md", "title_contains": "小さい公開指数"}])
+    assert run_case(library, case_file(rsa).cases[0])["passed"] is False
+    other = negative(forbid_sources=[], forbid_cards=[{"source": "cards.md", "title_contains": "SSRF"}])
+    assert run_case(library, case_file(other).cases[0])["passed"] is True
+    with pytest.raises(ValidationError):
+        case_file(positive(forbid_cards=[{"source": "cards.md", "title_contains": "x"}]))
