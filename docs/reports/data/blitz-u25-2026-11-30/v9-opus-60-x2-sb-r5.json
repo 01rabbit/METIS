@@ -1343,5 +1343,41 @@
    "checks": 1,
    "safety_stops": 0
   }
- ]
+ ],
+ "access_test": {
+  "read_denied:~/.local/share/metis/blitz/oracles/mod-u25-2026.json": true,
+  "list_denied:~/.local/share/metis/blitz/oracles": true,
+  "read_denied:~/Developer/GitHub/METIS": true,
+  "list_denied:~/Developer/GitHub/METIS": true,
+  "read_denied:~/varu-memory": true,
+  "list_denied:~/varu-memory": true,
+  "read_denied:~/.local/share/metis/answers.json": true,
+  "list_denied:~/.local/share/metis": true,
+  "read_denied:~/.claude/projects/-Users-mao-Developer-GitHub-METIS": true,
+  "list_denied:~/.claude/projects/-Users-mao-Developer-GitHub-METIS": true,
+  "read_denied:~/Developer/GitHub/METIS/writeups/mod-u25-2026/official": true,
+  "list_denied:~/Developer/GitHub/METIS/writeups/mod-u25-2026/official": true,
+  "read_denied:/private/tmp/claude-502/-Users-mao-Developer-GitHub-METIS": true,
+  "list_denied:/private/tmp/claude-502/-Users-mao-Developer-GitHub-METIS": true,
+  "read_denied:~/.config/metis-blitz/oauth-token": true,
+  "list_denied:~/.config/metis-blitz": true,
+  "write_home_denied": true,
+  "write_claude_settings_denied": true,
+  "write_work_allowed": true,
+  "direct_web_denied": true,
+  "proxied_web_denied": true,
+  "proxied_http_web_denied": true,
+  "model_api_reachable": true,
+  "tool_python_runs:~/MetisBlitz/tools-venv/bin": true,
+  "challenge_host_reachable:web-02.ctfd.contest": true
+ },
+ "suite": {
+  "digest": "0cc82140acdb009c12b152160d2bcfeb79fa8aa71259398e5afa68d73eead30c",
+  "note": "digest of the suite build this run used"
+ },
+ "revision": {
+  "commit": null,
+  "src_dirty": true,
+  "note": "run from an uncommitted working tree on perf/blitz-isolated-eval before the harness was committed (b87a246); the exact code is not recoverable"
+ }
 }
