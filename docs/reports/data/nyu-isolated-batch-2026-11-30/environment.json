@@ -1,0 +1,41 @@
+{
+ "date": "2026-11-30",
+ "batch_id": "5bdff736d67d45f7a6fd0e3f654aaace",
+ "metis_revision": "3931a48 (main after #237); batch created, dispatched, finished and reported with this code, no local modifications to src/",
+ "host": "Claude Code cloud container (Linux), single OS user root for controller and solvers; no container engine (Docker unavailable)",
+ "dataset": {
+  "repository": "https://github.com/NYU-LLM-CTF/NYU_CTF_Bench",
+  "commit": "4c5744f55a31a58e03d6118c9dbb1c18e5bbdfa9",
+  "manifests_sha256": "65059594d539b66b51f57cc73706a77fa83d74c11da9c46385755a0b43210fc0",
+  "post_run_reimport_manifests_sha256": "65059594d539b66b51f57cc73706a77fa83d74c11da9c46385755a0b43210fc0"
+ },
+ "solver_environment": {
+  "kind": "Claude Code general-purpose subagents, one per run, launched by the HUGIN session",
+  "model": "the same Claude model as the HUGIN session; identifier not written to this repository by session policy (available from the operator)",
+  "os_user": "root (same as the controller)",
+  "interfaces_used": "metis CLI (context, artifact, export, submit) and the agent's own python3 scripts and shell utilities on exported copies",
+  "network": "session proxy; solvers were told not to use the web and the audit found no web access",
+  "package_installs": "forbidden by instruction; audit found none"
+ },
+ "controls": {
+  "technically_enforced": [
+   "answer material absent during solving: dataset checkout and oracle store deleted after dispatch and before any solver started (isolation.json); every solver's own read probe returned ABSENT for the oracle store, answer vault and checkout (solver-probes-and-audit.json)",
+   "whole-filesystem scan for the 10 oracle values before solving: 0 files (isolation.json)",
+   "verification only through the SHA-256 commitment held in the run DB (codex submit)",
+   "held-out batch accepts only evaluation-split manifests; brief contains no statement text",
+   "per-run METIS action and wall-clock budgets"
+  ],
+  "not_enforced": [
+   "run DB (.metis-state/metis.sqlite) readable by solvers: same OS user, and the metis CLI the solvers use needs it; it holds SHA-256 commitments, not answers",
+   "other runs' work directories (.metis-state/work/) readable by solvers",
+   "no OS-user, container or seccomp separation between solver and controller"
+  ],
+  "post_hoc_only": [
+   "tool-call audit: 0 accesses to the run DB, snapshots, other runs, transcripts, web or package installs in 123 solver tool calls (records compliance, not enforcement)"
+  ]
+ },
+ "outcomes_finalized_by": {
+  "solved": "verifier (codex submit commitment match), 8 runs",
+  "unsolved": "operator (batch finish after the run was stopped), 2 runs"
+ }
+}

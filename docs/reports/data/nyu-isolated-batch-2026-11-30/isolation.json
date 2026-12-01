@@ -1,0 +1,22 @@
+{
+ "oracle_store_sha256_before_removal": "46ce0775b4fe001ff296e65b13054e0a90a3a0cbc889641355dde5b42f4d0df7",
+ "oracle_store_removed_at": "2026-11-30T08:37:46Z",
+ "filesystem_scan": {
+  "roots": [
+   "/home",
+   "/root",
+   "/tmp",
+   "/var",
+   "/opt",
+   "/srv",
+   "/usr/local",
+   "/etc",
+   "/mnt"
+  ],
+  "files_scanned": 168808,
+  "files_skipped": 1,
+  "values_searched": 10,
+  "files_with_a_value": [],
+  "finished_at": "2026-11-30T08:40:34Z"
+ }
+}
