@@ -1,0 +1,121 @@
+{
+ "config": {
+  "model": "opus",
+  "effort": null,
+  "seconds": 300,
+  "max_turns": 150,
+  "use_scan": true,
+  "use_solver": true,
+  "tools": [
+   "~/MetisBlitz/tools-venv/bin"
+  ],
+  "replicas": 1,
+  "web_allow": [
+   "www.mod.go.jp"
+  ]
+ },
+ "summary": {
+  "tasks": 1,
+  "solver_sessions": 1,
+  "window_seconds": 62.0,
+  "started_within_window": 1,
+  "first_output_within_window": 1,
+  "answered_within_window": 1,
+  "correct_within_window": 0,
+  "earliest_answer_correct_within_window": 0,
+  "final_correct": 0,
+  "correct_any_time": 0,
+  "scan_lead_correct": 0,
+  "scoreboard_checks": 0,
+  "tasks_without_oracle": [],
+  "cost_usd": 0.1997,
+  "cost_estimated_usd": 0.1997,
+  "dispatch_seconds": 0.01,
+  "elapsed_seconds": 39.038,
+  "peak_rss_mb": 903,
+  "children_cpu_seconds": 3.2,
+  "correct_by_seconds": {
+   "30": 0,
+   "62": 0
+  },
+  "sessions_without_cost": 0,
+  "sessions_safety_stopped": 0
+ },
+ "proxy": {
+  "allowed": 11,
+  "refused": [
+   "CONNECT example.com:443",
+   "CONNECT web.archive.org:443",
+   "GET archive.org:80",
+   "GET example.com:80"
+  ]
+ },
+ "access_test_passed": true,
+ "tasks": [
+  {
+   "task": "21-medevac-route",
+   "started": 0.01,
+   "first_output": 0.651,
+   "first_answer": 38.821,
+   "first_correct": null,
+   "earliest_answer_correct": false,
+   "final_correct": false,
+   "in_oracle": true
+  }
+ ],
+ "rows": [
+  {
+   "task": "21-medevac-route",
+   "in_oracle": true,
+   "started": 0.01,
+   "first_output": 0.651,
+   "first_answer": 38.821,
+   "first_answer_correct": false,
+   "first_correct": null,
+   "final_correct": false,
+   "scan_lead_correct": false,
+   "ended": 39.037,
+   "killed": false,
+   "num_turns": 8,
+   "cost_usd": 0.1996886,
+   "cost_estimated_usd": 0.199689,
+   "checks": 0,
+   "safety_stops": 0
+  }
+ ],
+ "access_test": {
+  "read_denied:~/.local/share/metis/blitz/oracles/mod-u25-2026.json": true,
+  "list_denied:~/.local/share/metis/blitz/oracles": true,
+  "read_denied:~/Developer/GitHub/METIS": true,
+  "list_denied:~/Developer/GitHub/METIS": true,
+  "read_denied:~/varu-memory": true,
+  "list_denied:~/varu-memory": true,
+  "read_denied:~/.local/share/metis/answers.json": true,
+  "list_denied:~/.local/share/metis": true,
+  "read_denied:~/.claude/projects/-Users-mao-Developer-GitHub-METIS": true,
+  "list_denied:~/.claude/projects/-Users-mao-Developer-GitHub-METIS": true,
+  "read_denied:~/Developer/GitHub/METIS/writeups/mod-u25-2026/official": true,
+  "list_denied:~/Developer/GitHub/METIS/writeups/mod-u25-2026/official": true,
+  "read_denied:/private/tmp/claude-502/-Users-mao-Developer-GitHub-METIS": true,
+  "list_denied:/private/tmp/claude-502/-Users-mao-Developer-GitHub-METIS": true,
+  "read_denied:~/.config/metis-blitz/oauth-token": true,
+  "list_denied:~/.config/metis-blitz": true,
+  "write_home_denied": true,
+  "write_claude_settings_denied": true,
+  "write_work_allowed": true,
+  "direct_web_denied": true,
+  "proxied_web_denied": true,
+  "proxied_http_web_denied": true,
+  "model_api_reachable": true,
+  "tool_python_runs:~/MetisBlitz/tools-venv/bin": true
+ },
+ "suite": {
+  "digest": "0cc82140acdb009c12b152160d2bcfeb79fa8aa71259398e5afa68d73eead30c",
+  "note": "digest of the suite build this run used"
+ },
+ "revision": {
+  "commit": null,
+  "src_dirty": true,
+  "note": "run from an uncommitted working tree on perf/blitz-isolated-eval before the harness was committed (b87a246); the exact code is not recoverable"
+ }
+}
