@@ -1117,6 +1117,101 @@
    "writeup": "alpacahack-daily-2026-08-metis-evaluation/springing.md"
   },
   {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "animal-viewer",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/animal-viewer.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "babybypass",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/babybypass.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "bash-runner",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/bash-runner.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "git-gc",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/git-gc.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "guess-ip",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/guess-ip.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "hello-programmer",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/hello-programmer.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "here-is-os-system",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/here-is-os-system.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "hit-and-hit",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/hit-and-hit.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "linear-coffee-generator",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/linear-coffee-generator.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "list-sharing",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/list-sharing.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "no-js",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/no-js.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "optimal-sort",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/optimal-sort.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "paca-paca-authenticator",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/paca-paca-authenticator.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "shellcode-101",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/shellcode-101.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "slipboard",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/slipboard.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "small-image-uploader",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/small-image-uploader.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "stateless-auth",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/stateless-auth.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "toypqc",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/toypqc.md"
+  },
+  {
+   "ctf": "alpacahack-daily-未解答-2026-12-01",
+   "problem": "year-one",
+   "writeup": "alpacahack-daily-未解答-2026-12-01/year-one.md"
+  },
+  {
    "ctf": "alpacahack-march-2026-timed-solve-2026-11-26",
    "problem": "100",
    "writeup": "alpacahack-march-2026-timed-solve-2026-11-26/100.md"
