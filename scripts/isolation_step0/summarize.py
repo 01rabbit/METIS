@@ -91,19 +91,51 @@ def stream_summary(events):
     return {"event_kinds": sorted(kinds), "tools": sorted(tools), "completed": done}
 
 
+times = {}
+if (results / "times.jsonl").exists():
+    for line in (results / "times.jsonl").read_text().splitlines():
+        try:
+            item = json.loads(line)
+            times[item["name"]] = item
+        except (ValueError, KeyError):
+            continue
 streams = {}
-for name in ("claude_plain", "claude_tool", "claude_web"):
-    events = load_stream(f"{name}.jsonl")
-    streams[name] = None if events is None else stream_summary(events)
-plain, tool, web = streams["claude_plain"], streams["claude_tool"], streams["claude_web"]
-gate("claude_through_gateway", "unknown" if plain is None else "pass" if plain["completed"] else "fail")
-gate("claude_tool_use", "unknown" if tool is None else
-     "pass" if tool["completed"] and "tool_use:Bash" in tool["tools"] else "fail", str(tool and tool["tools"]))
-server_tool_seen = any(ev.get("block") == "server_tool_use" or "server_tool_use" in str(ev)
-                       for entry in capture for ev in entry.get("sse_events", []))
-web_tools = [t for t in (web or {}).get("tools", []) if "Web" in t or t.startswith("server_tool_use")]
-gate("web_tools_blocked", "unknown" if web is None else "fail" if (web_tools or server_tool_seen) else "pass",
-     ",".join(web_tools))
+
+
+def invocation_gate(gate_name, name, *, need_tool=None, forbid_web=False):
+    """Pass only with a completed stream, a zero exit and at least one successful gateway request
+    inside this invocation's time window (so an empty, failed or unrelated run cannot pass)."""
+    events, window = load_stream(f"{name}.jsonl"), times.get(name)
+    if events is None or window is None:
+        gate(gate_name, "unknown", "stream or invocation time missing")
+        return
+    summary = stream_summary(events)
+    streams[name] = summary
+    inside = [e for e in capture if window["start"] - 1 <= e.get("at", 0) <= window["end"] + 1]
+    served = [e for e in inside if e.get("path") == "/v1/messages" and e.get("status") == 200]
+    problems = []
+    if window.get("exit") != 0:
+        problems.append(f"exit {window.get('exit')}")
+    if not summary["completed"]:
+        problems.append("stream did not complete successfully")
+    if not served:
+        problems.append("no successful gateway request in this invocation")
+    if need_tool and need_tool not in summary["tools"]:
+        problems.append(f"{need_tool} not used")
+    if forbid_web:
+        web = [t for t in summary["tools"] if "Web" in t or t.startswith("server_tool_use")]
+        server = [e for e in inside for ev in e.get("sse_events", []) if ev.get("block") == "server_tool_use"]
+        if web or server:
+            problems.append("web or server tool observed")
+    detail = "; ".join(problems) or f"{len(served)} gateway requests"
+    if forbid_web:
+        detail += " (capture mode: an observation, not enforcement)"
+    gate(gate_name, "fail" if problems else "pass", detail)
+
+
+invocation_gate("claude_through_gateway", "claude_plain")
+invocation_gate("claude_tool_use", "claude_tool", need_tool="tool_use:Bash")
+invocation_gate("web_tools_not_observed", "claude_web", forbid_web=True)
 gate("capture_present", "pass" if capture else "fail", f"{len(capture)} requests")
 
 mount, fallback = load_json("socket_mount.json"), load_json("fallback.json")

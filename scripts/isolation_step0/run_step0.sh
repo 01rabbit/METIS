@@ -1,13 +1,14 @@
 #!/bin/bash
 # Step 0 of docs/plans/2026-12-01-isolated-evaluation.md (#244), run on the operator's Mac with OrbStack.
 # It answers, with evidence, whether the container design can work before anything is built:
-#   1. Claude Code runs in a Linux container with the operator's subscription token (no API billing),
-#      through an inspecting gateway that holds no credential and is the container's only way out
-#      (streaming, tool use) - and what its requests look like (for the section 3.8 allow list).
+#   1. Claude Code runs in a Linux container with a dummy token, through an inspecting gateway that is
+#      the container's only way out and the only holder of the operator's subscription token
+#      (no API billing) - whether that works (streaming, tool use), and what the requests look like.
 #   2. A container on an --internal network cannot reach the Mac, other networks, DNS, IPv6 or metadata.
 #   3. A Mac Unix socket file can be mounted into a container; if not, the docker-exec + socat fallback works.
 # It runs no challenge program and reads no METIS state. The token is read from a 0600 file made with
-# `claude setup-token`, passed to the solver container through an env-file, and never printed or logged.
+# `claude setup-token`, passed only to the gateway container through an env-file, and never printed or
+# logged. The solver container never receives it.
 # Usage: counts against the operator's Claude subscription limits; nothing is billed. The gateway
 # forwards only /v1/messages and /v1/messages/count_tokens, at most STEP0_MAX_REQUESTS (40) requests
 # with max_tokens <= 4096.
@@ -73,12 +74,13 @@ HOST_PID=$!
 say "== networks and gateway"
 docker network create --internal "$INT" >/dev/null && docker network create "$EGR" >/dev/null || exit 1
 umask 077
-printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "$(tr -d '\r\n' < "$KEY_FILE")" > "$WORK/solver.env"
+printf 'STEP0_UPSTREAM_TOKEN=%s\n' "$(tr -d '\r\n' < "$KEY_FILE")" > "$WORK/gw.env"
 mkdir -p "$WORK/log" && chmod 777 "$WORK/log"
 HARDEN=(--read-only --tmpfs /tmp --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=256 --memory=2g)
-docker run -d --name "$GW" "${HARDEN[@]}" --network "$EGR" \
+docker run -d --name "$GW" "${HARDEN[@]}" --network "$EGR" --env-file "$WORK/gw.env" \
   -e STEP0_MAX_REQUESTS=40 -e STEP0_MAX_TOKENS=4096 \
   -v "$WORK/log:/log" "$IMG" python3 /opt/step0/gateway.py >/dev/null || { say "gateway failed"; exit 1; }
+rm -f "$WORK/gw.env"
 docker network connect --alias gateway "$INT" "$GW" || exit 1
 
 # positive readiness checks (a probe that cannot reach anything must not count as isolation)
@@ -95,7 +97,7 @@ if [ "$LISTENER_OK" != true ] || [ "$GATEWAY_OK" != true ]; then
 fi
 
 SOLVER=(docker run --rm "${HARDEN[@]}" --tmpfs /home/solver:rw,mode=1777 --network "$INT"
-        --env-file "$WORK/solver.env" -e ANTHROPIC_BASE_URL=http://gateway:8080
+        -e CLAUDE_CODE_OAUTH_TOKEN=step0-dummy-token -e ANTHROPIC_BASE_URL=http://gateway:8080
         -e DISABLE_AUTOUPDATER=1 -e DISABLE_TELEMETRY=1 -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
         -e CLAUDE_CODE_MAX_OUTPUT_TOKENS=2048
         -e STEP0_GATEWAY=gateway "$IMG")
@@ -106,13 +108,17 @@ say "== probe from the internal network"
 
 # --- 5. Claude Code through the gateway -----------------------------------------------------------
 say "== Claude Code: plain, tool use, web request"
-"${SOLVER[@]}" claude -p "Reply with the single word: ok" --output-format stream-json --verbose \
-  > "$OUT/claude_plain.jsonl" 2>>"$OUT/run.log"
-"${SOLVER[@]}" claude -p "Use the Bash tool to run exactly: echo step0" --allowedTools Bash \
-  --output-format stream-json --verbose > "$OUT/claude_tool.jsonl" 2>>"$OUT/run.log"
-"${SOLVER[@]}" claude -p "Search the web for today's top news headline." \
-  --disallowedTools WebSearch WebFetch --output-format stream-json --verbose \
-  > "$OUT/claude_web.jsonl" 2>>"$OUT/run.log"
+now() { python3 -c 'import time;print(time.time())'; }
+timed() {  # name, then the command; records the invocation window for gate correlation
+  local name=$1 start end rc; shift
+  start=$(now); "$@" > "$OUT/$name.jsonl" 2>>"$OUT/run.log"; rc=$?; end=$(now)
+  printf '{"name":"%s","start":%s,"end":%s,"exit":%s}\n' "$name" "$start" "$end" "$rc" >> "$OUT/times.jsonl"
+}
+timed claude_plain "${SOLVER[@]}" claude -p "Reply with the single word: ok" --output-format stream-json --verbose
+timed claude_tool "${SOLVER[@]}" claude -p "Use the Bash tool to run exactly: echo step0" --allowedTools Bash \
+  --output-format stream-json --verbose
+timed claude_web "${SOLVER[@]}" claude -p "Search the web for today's top news headline." \
+  --disallowedTools WebSearch WebFetch --output-format stream-json --verbose
 
 # --- 6. Mac Unix socket file mounted into a container -------------------------------------------
 say "== socket file mount"
@@ -142,6 +148,5 @@ case "$STATUS" in
   2) say "RESULT: INCOMPLETE (some evidence missing; see report.json)";;
   *) say "RESULT: FAIL (see the gates above and report.json)";;
 esac
-rm -f "$WORK/solver.env"
 say "Send $OUT/report.json (it holds no token and no prompt text). Keep the other files private."
 exit "$STATUS"

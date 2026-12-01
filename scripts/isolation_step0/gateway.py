@@ -1,9 +1,10 @@
 """Step-0 capture gateway: a reverse proxy for the Anthropic Messages API.
 
-It runs in its own container and holds no credential: it forwards the solver's own
-authentication headers (the operator's Claude subscription token, set up with
-`claude setup-token`) unchanged to api.anthropic.com. The solver container has no other route out,
-so every model call passes this inspection point. It records the *shape* of every request and
+It runs in its own container and is the only place that holds the real credential: the
+operator's Claude subscription token (made with `claude setup-token`), read from the environment
+and never logged. The solver container runs Claude Code with a dummy token; the gateway replaces
+the solver's Authorization header with the real one. The solver container has no other route
+out, so every model call passes this inspection point. It records the *shape* of every request and
 response (paths, header names, beta values, JSON keys and block types; never text, never a
 credential),
 so the allow list in plan section 3.8 can be built from what Claude Code really sends.
@@ -27,6 +28,7 @@ ALLOWED = {("POST", "/v1/messages"), ("POST", "/v1/messages/count_tokens")}
 MAX_REQUESTS = int(os.environ.get("STEP0_MAX_REQUESTS", "40"))
 MAX_TOKENS = int(os.environ.get("STEP0_MAX_TOKENS", "4096"))
 MAX_BODY = 4 * 1024 * 1024
+UPSTREAM_TOKEN = os.environ.get("STEP0_UPSTREAM_TOKEN", "")
 _count = {"forwarded": 0}
 DROP = {"host", "accept-encoding", "content-length", "connection"}
 KEEP_VALUES = {"anthropic-beta", "anthropic-version", "user-agent", "content-type", "x-app"}
@@ -108,6 +110,9 @@ class Handler(BaseHTTPRequestHandler):
                 entry["max_tokens"] = max_tokens
                 self._refuse(entry, "max_tokens_missing_or_too_large")
                 return
+        if not any(self.headers.get(name) for name in ("authorization", "x-api-key")):
+            self._refuse(entry, "no_credential")
+            return
         with _lock:
             if _count["forwarded"] >= MAX_REQUESTS:
                 over = True
@@ -117,10 +122,9 @@ class Handler(BaseHTTPRequestHandler):
         if over:
             self._refuse(entry, "request_cap_reached")
             return
-        if not any(self.headers.get(name) for name in ("authorization", "x-api-key")):
-            self._refuse(entry, "no_credential")
-            return
-        headers = {name: value for name, value in self.headers.items() if name.lower() not in DROP}
+        headers = {name: value for name, value in self.headers.items()
+                   if name.lower() not in DROP | {"authorization", "x-api-key"}}
+        headers["authorization"] = f"Bearer {UPSTREAM_TOKEN}"
         headers["accept-encoding"] = "identity"
         upstream = http.client.HTTPSConnection(UPSTREAM, timeout=600)
         try:
@@ -189,4 +193,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    if not UPSTREAM_TOKEN:
+        raise SystemExit("STEP0_UPSTREAM_TOKEN is not set")
     ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
