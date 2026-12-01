@@ -8,7 +8,14 @@ verified cards, clearly labelled, and only to practice/competition runs.
 
 Cards are Markdown files in ``knowledge/reference`` (shipped with the repository), plus an
 optional local overlay in ``.metis-state/kb/sources`` for private cards; ``METIS_REFERENCE_KB``
-replaces both. A card is::
+replaces both. The technique cards METIS learned from its own solves on any machine, exported to
+``writeups/KNOWLEDGE.md`` and shipped with the repository, are read too, so knowledge accumulated
+elsewhere is available at startup without a local ``munin_cards`` database. Each of those cards
+keeps its write-up as its source (``alpacahack-daily/foo.md``), so ``--exclude-reference`` with
+that path withholds a problem's own card when it is solved again, and write-ups listed as
+held-out in ``writeups/EVALUATION_SPLIT.json`` are never read. This fails closed: without a valid
+manifest no learned card is loaded, and a card is loaded only if its source is listed as practice.
+A card is::
 
     ### [Category] Title
     - 見分け方: how to recognise the pattern
@@ -31,6 +38,7 @@ import hashlib
 import json
 import math
 import os
+import posixpath
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -42,8 +50,17 @@ def _bundled_library() -> Path:
     return packaged if packaged.is_dir() else Path(__file__).resolve().parents[3] / "knowledge" / "reference"
 
 
+def _repository_knowledge() -> Path:
+    """writeups/KNOWLEDGE.md of the checkout (absent from an installed wheel)."""
+    return Path(__file__).resolve().parents[3] / "writeups" / "KNOWLEDGE.md"
+
+
 # The bundled library resolves independently of cwd; the private overlay is per working directory.
-DEFAULT_DIRS = (_bundled_library(), Path(".metis-state/kb/sources"))
+DEFAULT_DIRS = (_bundled_library(), Path(".metis-state/kb/sources"), _repository_knowledge())
+KNOWLEDGE_FILE = "KNOWLEDGE.md"
+KNOWLEDGE_CATEGORY = re.compile(r"^## (pwn|rev|web|crypto|forensics|misc)\s*$")
+KNOWLEDGE_CARD = re.compile(r"^### (?P<title>.+?)（(?P<outcome>[^（）]+)）(?: — \[出典\]\((?P<source>[^()]*)\))?\s*$")
+KNOWLEDGE_FIELDS = {"適用条件": "recognize", "失敗理由": "pitfalls", "根拠": "other"}
 FIELD_WEIGHT = {"title": 4.0, "recognize": 2.5, "method": 1.5, "pitfalls": 1.2, "other": 0.8}
 FIELD_NAMES = {"見分け方": "recognize", "解法": "method", "落とし穴": "pitfalls",
                "recognize": "recognize", "method": "method", "pitfalls": "pitfalls"}
@@ -272,6 +289,105 @@ def parse_cards(text: str, *, source: str, file_tags: frozenset[str] = frozenset
     return [card for card in cards if len(card.title) >= 3]
 
 
+def canonical_source(path: str) -> str | None:
+    """A write-up path as the split manifest spells it (``ctf/problem.md``), or None if it is not one.
+
+    Absolute paths, parent references, backslashes and non-Markdown files are rejected, so two
+    spellings of the same file (``./a/b.md``, ``a//b.md``) compare equal and nothing escapes writeups/.
+    """
+    text = path.strip()
+    if not text or "\\" in text or text.startswith("/") or "\0" in text:
+        return None
+    normalized = posixpath.normpath(text)
+    if normalized.startswith("../") or normalized in {".", ".."} or not normalized.endswith(".md"):
+        return None
+    return normalized
+
+
+def evaluation_split(knowledge: Path) -> tuple[frozenset[str], frozenset[str]] | None:
+    """(practice, held-out) write-ups from writeups/EVALUATION_SPLIT.json, or None if it cannot be trusted.
+
+    A missing, unreadable or malformed manifest yields None, and then no learned card is loaded:
+    without it, held-out material cannot be told apart from practice material.
+    """
+    split = knowledge.parent / "EVALUATION_SPLIT.json"
+    try:
+        data = json.loads(split.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    groups: list[frozenset[str]] = []
+    for name in ("practice", "heldout"):
+        entries = data.get(name)
+        if not isinstance(entries, list):
+            return None
+        paths = set()
+        for item in entries:
+            if not isinstance(item, dict) or not isinstance(item.get("writeup"), str):
+                return None
+            canonical = canonical_source(item["writeup"])
+            if canonical is None:
+                return None
+            paths.add(canonical)
+        groups.append(frozenset(paths))
+    return groups[0], groups[1]
+
+
+def parse_knowledge(text: str, *, practice: frozenset[str] | set[str],
+                    heldout: frozenset[str] | set[str] = frozenset()) -> list[ReferenceCard]:
+    """Cards of writeups/KNOWLEDGE.md: the summary is the method, 適用条件 how to recognise it.
+
+    Fails closed: a card is kept only if its source is a canonical write-up path listed as practice
+    and not listed as held-out. Cards without a source, or with an unlisted one, are dropped.
+    """
+    cards: list[ReferenceCard] = []
+    category = ""
+    current: dict | None = None
+
+    def close() -> None:
+        if current is None or not category:
+            return
+        source = canonical_source(current["source"])
+        if source is None or source not in practice or source in heldout:
+            return
+        title = current["title"] if current["outcome"] == "成功" else f"{current['title']}（{current['outcome']}）"
+        digest = hashlib.sha256(f"{source}\0{title}\0{category}".encode()).hexdigest()
+        fields = {k: v.strip() for k, v in current["fields"].items()}
+        cards.append(ReferenceCard(key=digest[:12], category=normalize_category(category),
+                                   categories=categories_of(category), title=title,
+                                   source=source, section="writeups",
+                                   tags=frozenset({"writeups"}), fields=fields))
+
+    for line in text.splitlines():
+        found = KNOWLEDGE_CATEGORY.match(line)
+        if found:
+            close()
+            current = None
+            category = found.group(1)
+            continue
+        card = KNOWLEDGE_CARD.match(line)
+        if card and category:
+            close()
+            current = {"title": card["title"].strip(), "outcome": card["outcome"], "source": card["source"] or "",
+                       "fields": collections.defaultdict(str)}
+            continue
+        if line.startswith("#"):
+            close()
+            current = None
+            continue
+        if current is None or not line.strip() or line.startswith("<!--"):
+            continue
+        item = FIELD_RE.match(line)
+        if item:
+            key = next((v for k, v in KNOWLEDGE_FIELDS.items() if item.group(1).strip().startswith(k)), "other")
+            current["fields"][key] += " " + item.group(2)
+        else:
+            current["fields"]["method"] += " " + line
+    close()
+    return [card for card in cards if len(card.title) >= 3]
+
+
 class ReferenceLibrary:
     def __init__(self, cards: list[ReferenceCard]):
         self.cards = cards
@@ -382,6 +498,11 @@ def load_cards(directory: Path | None = None) -> list[ReferenceCard]:
     directories = [directory] if directory is not None else library_dirs()
     cards: list[ReferenceCard] = []
     for base in directories:
+        if base.is_file() and base.name == KNOWLEDGE_FILE:
+            split = evaluation_split(base)
+            if split is not None:  # no trusted manifest: load no learned card at all
+                cards.extend(parse_knowledge(base.read_text(encoding="utf-8"), practice=split[0], heldout=split[1]))
+            continue
         if base.is_file():
             files = [base]
             tag_map: dict[str, str] = {}

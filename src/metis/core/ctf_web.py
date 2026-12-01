@@ -114,6 +114,29 @@ def _credential_preview_source(database: Path) -> tuple[str, tuple[object, ...] 
     return uri + "?mode=ro&immutable=1", signature, False
 
 
+
+# Page furniture around an AlpacaHack problem: buttons, counters and labels, not the problem.
+ALPACAHACK_CHROME = re.compile(
+    r"(Topic|トピック|Released|公開日|Tags|タグ|by|Submit|提出|Spawn Challenge Server|Please|sign in|"
+    r"to submit the flag\.|\d+ solves?|[A-Z][a-z]{2} \d{1,2}, \d{4}|\d+(\.\d+)?|[\u2600-\u27bf\U0001f300-\U0001faff\u200b]+)[:：]?",
+    re.IGNORECASE)
+
+
+def alpacahack_statement(title: str, text: str, article: str) -> str:
+    """The problem header (topic, category, level, author) and the <article> body of a problem page."""
+    first = next((line for line in article.splitlines() if line.strip()), "")
+    marker = max(text.rfind("Topic:"), text.rfind("トピック:"))
+    header = ""
+    if marker >= 0:
+        start = text.rfind("\n", 0, max(0, marker - 1))
+        end = text.find(first, marker) if first else -1
+        header = text[start + 1:end if end > marker else marker + 300].strip()
+    body = "\n".join(part for part in (title.removesuffix(" - AlpacaHack"), header[:600], article) if part)
+    lines = [line.strip() for line in body.splitlines()]
+    kept = [line for line in lines if line and not ALPACAHACK_CHROME.fullmatch(line)]
+    return "\n".join(dict.fromkeys(kept) if len(kept) < 3 else kept)
+
+
 class WebRequest(BaseModel):
     """One scoped HTTP request against a granted challenge origin."""
 
@@ -767,7 +790,7 @@ class WebWorkflow:
              allowed_origins: list[str] | None = None, token_env: str | None = None,
              cookie_env: str | None = None, download: bool = True, render: bool = False,
              renderer: ctf_browser.Renderer | None = None,
-             exclude_reference: list[str] | None = None) -> dict:
+             exclude_reference: list[str] | None = None, categories: list[str] | None = None) -> dict:
         url = clean_url(url)
         if adapter == "auto":
             adapter = "ksnctf" if is_official_problem(url) else "html"
@@ -775,6 +798,10 @@ class WebWorkflow:
             raise ValueError("adapter must be auto, html, ctfd, rctf or ksnctf")
         if render and adapter != "html":
             raise ValueError("JavaScript rendering applies to the html adapter")
+        valid = {"pwn", "rev", "web", "crypto", "forensics", "misc"}
+        if categories and any(item not in valid for item in categories):
+            raise ValueError("category must be one of " + ", ".join(sorted(valid)))
+        declared_categories = list(dict.fromkeys(categories or []))
         if adapter in {"ctfd", "ksnctf"} and isinstance(challenge_id, str):
             if not challenge_id.isdigit():
                 raise ValueError("numeric challenge ID required")
@@ -900,6 +927,10 @@ class WebWorkflow:
             host = urllib.parse.urlsplit(response.url).hostname
             declared = set(page.categories)
             categories = list(declared) if host == "alpacahack.com" and len(declared) == 1 else []
+            # AlpacaHack wraps the problem in <article>; the rest of the page is navigation, the
+            # leaderboard and other problems' write-up titles, which would only mislead card search.
+            if host == "alpacahack.com" and len(page.article_text) >= 20:
+                description = alpacahack_statement(title, page.text, page.article_text)
             files = [link["url"] for link in page.links if is_distribution(link, url, adapter, challenge_id)]
         links = list(page.links)
         for file_url in files:
@@ -977,6 +1008,8 @@ class WebWorkflow:
                         raise ValueError("distribution files exceed total limit")
                     paths.append(path)
             evaluation = split_for(Path("writeups"), config["adapter"], config.get("challenge_id"))
+            # An operator-declared category wins over what the page suggested; brief ranking uses it.
+            categories = declared_categories or categories
             context = self.session.intake(title=title, description=description[:65_000], paths=paths,
                                            categories=categories, max_actions=120, wall_seconds=7200,
                                            evaluation_split=evaluation["split"])

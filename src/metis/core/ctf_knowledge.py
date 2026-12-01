@@ -432,10 +432,17 @@ class KnowledgeBase:
 
         Stored per run, so subagents that fetch their own brief respect it too.
         """
+        from metis.core.reference_kb import canonical_source
+
         self.session.context(run_id)
-        clean = sorted({source.strip() for source in sources if re.fullmatch(r"[\w.@+-]{1,120}", source.strip())})
+        # A bundled file name (examples.md) or a write-up path behind a learned card (ctf/problem.md);
+        # write-up paths are compared in canonical form so equivalent spellings withhold the same card.
+        clean = sorted({source.strip() for source in sources if re.fullmatch(r"[\w.@+-]{1,120}", source.strip())}
+                       | {canonical for source in sources if "/" in source
+                          and (canonical := canonical_source(source)) is not None
+                          and re.fullmatch(r"[\w.@+/-]{1,240}", canonical)})
         if not clean:
-            raise ValueError("give reference file names such as examples.md")
+            raise ValueError("give reference file names such as examples.md or write-up paths such as ctf/problem.md")
         with sqlite3.connect(self.database) as db:
             db.executemany("INSERT OR IGNORE INTO munin_reference_exclusions(run_id,source,created) VALUES (?,?,?)",
                            [(run_id, source, time.time()) for source in clean])

@@ -860,3 +860,12 @@ def test_persistent_download_failure_stays_listed_until_added(fake_ctfd, tmp_pat
     supplied.write_bytes(b"zipdata")
     workflow.session.add_file(run_id, supplied)
     assert WebWorkflow(database).context(run_id)["web"]["missing_files"] == []
+
+
+def test_web_open_category_overrides_the_page(site, tmp_path):
+    base, _ = site
+    workflow = WebWorkflow(tmp_path / "session.sqlite")
+    result = workflow.open(base + "/problem", categories=["crypto"])
+    assert result["context"]["challenge"]["categories"] == ["crypto"]
+    with pytest.raises(ValueError, match="category"):
+        workflow.open(base + "/problem", categories=["blockchain"])
