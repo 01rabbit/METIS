@@ -1,30 +1,237 @@
 {
   "version": 1,
   "cases": [
-    {"id": "var-small-e-cube", "kind": "positive", "stage": "start", "gating": false,
-     "title": "Cube", "text": "RSA で暗号化された文字列。n は 2048 ビットで e = 3、パディングはない。n、e、c が output.txt にある。",
-     "categories": ["crypto"], "artifacts": ["chal.py", "output.txt"], "contests": ["mod", null],
-     "provenance": "small-e 評価用の言い換え（2026-11-30、対策を作る前に作成）。公開指数を e = 3 の記号で書いた日本語の問題文",
-     "expect": [{"source": "intl-crypto.md", "title_contains": "RSA の e が小さく m^e が n を超えない"}]},
-    {"id": "var-small-e-exponent-ja", "kind": "positive", "stage": "start", "gating": false,
-     "title": "Tiny", "text": "公開指数が 3 の RSA。暗号文 c と法 n が与えられる。",
-     "categories": ["crypto"], "artifacts": ["chal.py", "output.txt"], "contests": ["mod", null],
-     "provenance": "small-e 評価用の言い換え（2026-11-30、対策を作る前に作成）。記号を使わず「公開指数が 3」と書いた日本語の問題文",
-     "expect": [{"source": "intl-crypto.md", "title_contains": "RSA の e が小さく m^e が n を超えない"}]},
-    {"id": "var-small-e-english", "kind": "positive", "stage": "start", "gating": false,
-     "title": "baby rsa", "text": "We encrypted the flag with RSA. n, e = 3 and c are given in output.txt. The message is short.",
-     "categories": ["crypto"], "artifacts": ["chal.py", "output.txt"], "contests": ["mod", null],
-     "provenance": "small-e 評価用の言い換え（2026-11-30、対策を作る前に作成）。英語の問題文",
-     "expect": [{"source": "intl-crypto.md", "title_contains": "RSA の e が小さく m^e が n を超えない"}]},
-    {"id": "var-small-e-low-exponent", "kind": "positive", "stage": "start", "gating": false,
-     "title": "Low", "text": "Textbook RSA with a low public exponent. The modulus and the ciphertext are provided.",
-     "categories": ["crypto"], "artifacts": ["output.txt"], "contests": ["mod", null],
-     "provenance": "small-e 評価用の言い換え（2026-11-30、対策を作る前に作成）。数値を書かず low public exponent と書いた英語の問題文",
-     "expect": [{"source": "intl-crypto.md", "title_contains": "RSA の e が小さく m^e が n を超えない"}]},
-    {"id": "var-small-e-ja-words", "kind": "positive", "stage": "start", "gating": false,
-     "title": "Mini", "text": "RSA の公開鍵の e がとても小さい。平文はパディングされていない。",
-     "categories": ["crypto"], "artifacts": ["output.txt"], "contests": ["mod", null],
-     "provenance": "small-e 評価用の言い換え（2026-11-30、対策を作る前に作成）。「e が小さい」と日本語で書いた問題文（対策前から通ると見込む対照）",
-     "expect": [{"source": "intl-crypto.md", "title_contains": "RSA の e が小さく m^e が n を超えない"}]}
+    {
+      "id": "var-small-e-cube",
+      "kind": "positive",
+      "stage": "start",
+      "gating": false,
+      "title": "Cube",
+      "text": "RSA で暗号化された文字列。n は 2048 ビットで e = 3、パディングはない。n、e、c が output.txt にある。",
+      "categories": [
+        "crypto"
+      ],
+      "artifacts": [
+        "chal.py",
+        "output.txt"
+      ],
+      "contests": [
+        "mod",
+        null
+      ],
+      "provenance": "small-e 評価用の言い換え（2026-11-30、対策を作る前に作成）。公開指数を e = 3 の記号で書いた日本語の問題文",
+      "expect": [
+        {
+          "source": "intl-crypto.md",
+          "title_contains": "RSA の e が小さく m^e が n を超えない"
+        }
+      ]
+    },
+    {
+      "id": "var-small-e-exponent-ja",
+      "kind": "positive",
+      "stage": "start",
+      "gating": false,
+      "title": "Tiny",
+      "text": "公開指数が 3 の RSA。暗号文 c と法 n が与えられる。",
+      "categories": [
+        "crypto"
+      ],
+      "artifacts": [
+        "chal.py",
+        "output.txt"
+      ],
+      "contests": [
+        "mod",
+        null
+      ],
+      "provenance": "small-e 評価用の言い換え（2026-11-30、対策を作る前に作成）。記号を使わず「公開指数が 3」と書いた日本語の問題文",
+      "expect": [
+        {
+          "source": "intl-crypto.md",
+          "title_contains": "RSA の e が小さく m^e が n を超えない"
+        }
+      ]
+    },
+    {
+      "id": "var-small-e-english",
+      "kind": "positive",
+      "stage": "start",
+      "gating": false,
+      "title": "baby rsa",
+      "text": "We encrypted the flag with RSA. n, e = 3 and c are given in output.txt. The message is short.",
+      "categories": [
+        "crypto"
+      ],
+      "artifacts": [
+        "chal.py",
+        "output.txt"
+      ],
+      "contests": [
+        "mod",
+        null
+      ],
+      "provenance": "small-e 評価用の言い換え（2026-11-30、対策を作る前に作成）。英語の問題文",
+      "expect": [
+        {
+          "source": "intl-crypto.md",
+          "title_contains": "RSA の e が小さく m^e が n を超えない"
+        }
+      ]
+    },
+    {
+      "id": "var-small-e-low-exponent",
+      "kind": "positive",
+      "stage": "start",
+      "gating": false,
+      "title": "Low",
+      "text": "Textbook RSA with a low public exponent. The modulus and the ciphertext are provided.",
+      "categories": [
+        "crypto"
+      ],
+      "artifacts": [
+        "output.txt"
+      ],
+      "contests": [
+        "mod",
+        null
+      ],
+      "provenance": "small-e 評価用の言い換え（2026-11-30、対策を作る前に作成）。数値を書かず low public exponent と書いた英語の問題文",
+      "expect": [
+        {
+          "source": "intl-crypto.md",
+          "title_contains": "RSA の e が小さく m^e が n を超えない"
+        }
+      ]
+    },
+    {
+      "id": "var-small-e-ja-words",
+      "kind": "positive",
+      "stage": "start",
+      "gating": false,
+      "title": "Mini",
+      "text": "RSA の公開鍵の e がとても小さい。平文はパディングされていない。",
+      "categories": [
+        "crypto"
+      ],
+      "artifacts": [
+        "output.txt"
+      ],
+      "contests": [
+        "mod",
+        null
+      ],
+      "provenance": "small-e 評価用の言い換え（2026-11-30、対策を作る前に作成）。「e が小さい」と日本語で書いた問題文（対策前から通ると見込む対照）",
+      "expect": [
+        {
+          "source": "intl-crypto.md",
+          "title_contains": "RSA の e が小さく m^e が n を超えない"
+        }
+      ]
+    },
+    {
+      "id": "ctl-small-e-close-primes",
+      "kind": "negative",
+      "stage": "start",
+      "gating": false,
+      "title": "Close primes",
+      "text": "RSA の n と e = 65537、c が与えられる。p と q は近い値である。",
+      "categories": [
+        "crypto"
+      ],
+      "artifacts": [
+        "chal.py",
+        "output.txt"
+      ],
+      "contests": [
+        "mod",
+        null
+      ],
+      "provenance": "small-e 評価の対照（2026-11-30 に評価の前に決め、docs/reports/munin-small-e-eval-2026-11-30.md に記録。2026-12-01 にファイルへ移した）。e = 65537 で small-e のカードが出てはいけない問題文",
+      "forbid_cards": [
+        {
+          "source": "intl-crypto.md",
+          "title_contains": "RSA の e が小さく m^e が n を超えない"
+        }
+      ]
+    },
+    {
+      "id": "ctl-small-e-common-modulus",
+      "kind": "negative",
+      "stage": "start",
+      "gating": false,
+      "title": "Common modulus",
+      "text": "同じ n と、異なる 2 つの e で暗号化された同じ平文がある。",
+      "categories": [
+        "crypto"
+      ],
+      "artifacts": [
+        "chal.py",
+        "output.txt"
+      ],
+      "contests": [
+        "mod",
+        null
+      ],
+      "provenance": "small-e 評価の対照（2026-11-30 に評価の前に決め、docs/reports/munin-small-e-eval-2026-11-30.md に記録。2026-12-01 にファイルへ移した）。e = 65537 で small-e のカードが出てはいけない問題文",
+      "forbid_cards": [
+        {
+          "source": "intl-crypto.md",
+          "title_contains": "RSA の e が小さく m^e が n を超えない"
+        }
+      ]
+    },
+    {
+      "id": "ctl-small-e-tiny-n",
+      "kind": "negative",
+      "stage": "start",
+      "gating": false,
+      "title": "Tiny n",
+      "text": "RSA の n が 256 ビットしかなく小さい。e = 65537。",
+      "categories": [
+        "crypto"
+      ],
+      "artifacts": [
+        "chal.py",
+        "output.txt"
+      ],
+      "contests": [
+        "mod",
+        null
+      ],
+      "provenance": "small-e 評価の対照（2026-11-30 に評価の前に決め、docs/reports/munin-small-e-eval-2026-11-30.md に記録。2026-12-01 にファイルへ移した）。e = 65537 で small-e のカードが出てはいけない問題文",
+      "forbid_cards": [
+        {
+          "source": "intl-crypto.md",
+          "title_contains": "RSA の e が小さく m^e が n を超えない"
+        }
+      ]
+    },
+    {
+      "id": "ctl-small-e-wiener",
+      "kind": "negative",
+      "stage": "start",
+      "gating": false,
+      "title": "Wiener",
+      "text": "e が非常に大きく、d が小さいと思われる RSA。",
+      "categories": [
+        "crypto"
+      ],
+      "artifacts": [
+        "chal.py",
+        "output.txt"
+      ],
+      "contests": [
+        "mod",
+        null
+      ],
+      "provenance": "small-e 評価の対照（2026-11-30 に評価の前に決め、docs/reports/munin-small-e-eval-2026-11-30.md に記録。2026-12-01 にファイルへ移した）。e = 65537 で small-e のカードが出てはいけない問題文",
+      "forbid_cards": [
+        {
+          "source": "intl-crypto.md",
+          "title_contains": "RSA の e が小さく m^e が n を超えない"
+        }
+      ]
+    }
   ]
 }

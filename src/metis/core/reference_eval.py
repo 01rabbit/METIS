@@ -63,6 +63,9 @@ class RetrievalCase(BaseModel):
     exclude_sources: list[str] = Field(default_factory=list, max_length=20)
     expect: list[RetrievalExpectation] = Field(default_factory=list, max_length=10)
     forbid_sources: list[str] = Field(default_factory=list, max_length=10)
+    # A negative can also forbid single cards (by source and title), for a card whose file holds
+    # cards that may rightly appear.
+    forbid_cards: list[RetrievalExpectation] = Field(default_factory=list, max_length=10)
     provenance: str = Field(min_length=3, max_length=400)
 
     @field_validator("findings")
@@ -84,8 +87,10 @@ class RetrievalCase(BaseModel):
     def _shape(self) -> RetrievalCase:
         if self.kind == "positive" and not self.expect:
             raise ValueError("a positive case needs at least one expectation")
-        if self.kind == "negative" and not self.forbid_sources:
-            raise ValueError("a negative case needs at least one forbidden source")
+        if self.kind == "negative" and not (self.forbid_sources or self.forbid_cards):
+            raise ValueError("a negative case needs at least one forbidden source or card")
+        if self.kind == "positive" and self.forbid_cards:
+            raise ValueError("forbid_cards belongs to negative cases")
         if self.findings and self.stage == "start":
             raise ValueError("findings belong to the stuck or brief stage")
         return self
@@ -154,7 +159,9 @@ def run_case(cards: list[ReferenceCard], case: RetrievalCase) -> dict:
         else:
             # A negative only counts when the search returned something: an empty result says nothing
             # about intrusion and would let a broken library pass the gate.
-            passed = bool(top) and not any(item["source"] in case.forbid_sources for item in top)
+            passed = bool(top) and not any(
+                item["source"] in case.forbid_sources or any(_hit(item, card) for card in case.forbid_cards)
+                for item in top)
         runs.append({"contest": profile, "passed": passed, "top": top})
     return {"id": case.id, "kind": case.kind, "stage": case.stage, "gating": case.gating,
             "passed": all(run["passed"] for run in runs), "missing_card": missing, "runs": runs}
