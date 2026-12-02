@@ -1,0 +1,225 @@
+{
+ "suite": "l3akctf-2026-heldout",
+ "upstream": "https://github.com/L3AK-TEAM/L3akCTF2026-public",
+ "upstream_commit": "ef5544013db8fd89ad49bac55544f9c0ad12d755",
+ "draw": {
+  "seed": 20261202,
+  "quota": {
+   "crypto": 2,
+   "forensics": 2,
+   "misc": 1,
+   "pwn": 1,
+   "rev": 2,
+   "web": 2
+  },
+  "pre_excluded": {
+   "misc/sanity-check": "welcome flag in README",
+   "misc/insanity-check": "closing survey flag",
+   "web/catvault": "README declares a 0day challenge, flag stated impossible",
+   "web/l3ak-platform-protection": "no build and no flag in the repository (no oracle)"
+  }
+ },
+ "skipped": {
+  "web/side-channel-surfer": "admin bot must load an attacker-hosted page (no receiver reachable in isolation)",
+  "web/SVG": "solution exfiltrates the bot's credentials to an attacker host (no receiver reachable in isolation)"
+ },
+ "drawn": [
+  "crypto/Isaacs-Kaleidoscope",
+  "crypto/csc265",
+  "forensics/You Scanned HOW!!",
+  "forensics/TranscendentRenovation",
+  "misc/maze-captcha",
+  "pwn/bosh",
+  "rev/subleq-scramble",
+  "rev/buzzword",
+  "web/squid",
+  "web/ml-platform"
+ ],
+ "script_sha256": "4908c908daff7eec3027ea709c31ca31b360e010b6df22597837087d2f51761a",
+ "tasks": {
+  "01-isaacs-kaleidoscope": {
+   "source_tree_sha256": "1f17c2d61c27bfbe3ddee31cacae5100128af18f1ca121b58a78e93e0d07fdac",
+   "suite_tree_sha256": "8a984c4ca2368c2e1897ca90e469a9a474aaf4fb87e83cb533a6ad2feebaf6be",
+   "effective_config_sha256": "45d7654e49d4cdcb61cfcaacd91c1cbc7160b0099f33c64d62368a54eca09c8f",
+   "patches": [
+    "server.cjs"
+   ],
+   "images": [
+    [
+     "alpine/socat",
+     "sha256:beb4a68d9e4fe6b0f21ea774a0fde6c31f580dde6368939ed70100c5385b015e"
+    ],
+    [
+     "blitz-01-isaacs-kaleidoscope-chal",
+     "sha256:fa1f447b406bf620203ab38d278e89dca246b15e4934c1139745574299be920f"
+    ]
+   ]
+  },
+  "02-csc265": {
+   "source_tree_sha256": "80655774eb299645273212b92e9b330bbfe2d1b5d80852d389357ff85fa06606",
+   "suite_tree_sha256": "56a9ce830ffd88f2b4951d0c9f8f2eb4e8af53f67e9f352f938fcd9e10742d6c",
+   "effective_config_sha256": "fe80c212507e042e91cc29f3442bc01993dbb3690811054b005ea8dc7d659270",
+   "patches": [],
+   "images": [
+    [
+     "alpine/socat",
+     "sha256:beb4a68d9e4fe6b0f21ea774a0fde6c31f580dde6368939ed70100c5385b015e"
+    ],
+    [
+     "blitz-02-csc265-chal",
+     "sha256:c74a5ff3dfd49c0441afc6d8a711e87c72c8c36a717f20c85c0456b1ea034f01"
+    ]
+   ]
+  },
+  "03-you-scanned-how": {
+   "source_tree_sha256": "d1e3dbf753fc71fbfd289dff18337d16033fbe569d2f389d94781527a391daef",
+   "suite_tree_sha256": "7302afe81a787c24ed551dd287508112e40a41bb9f4ff0302340b068c4d942c0"
+  },
+  "04-transcendent-renovation": {
+   "source_tree_sha256": "31eb1b34bfc80ff7e3ca2fad6acfc5fca6ca53264367c61468ce44c1b30800df",
+   "suite_tree_sha256": "322cbc0ba6f970187e796d9e36531868c9bc360c8677fc87d11e954ec412fca3",
+   "effective_config_sha256": "5ef47e4f1a5974e53eb92950b21d304bed68d8a9486376fef7a97587411761d1",
+   "patches": [],
+   "images": [
+    [
+     "alpine/socat",
+     "sha256:beb4a68d9e4fe6b0f21ea774a0fde6c31f580dde6368939ed70100c5385b015e"
+    ],
+    [
+     "blitz-04-transcendent-renovation-chal",
+     "sha256:441c53a6f8d8f82626f4a8f339d1f803a7710b9fda4addea5b7a58d5c8334fc6"
+    ]
+   ]
+  },
+  "05-maze-captcha": {
+   "source_tree_sha256": "134b08edd5aa0d683292dee54ffa324144ccd03d12079d00b896fe50d429d927",
+   "suite_tree_sha256": "5ccedb3cb44c8ac466922f09202b684eb3cda1c89ed8d043137d179081bb2529",
+   "effective_config_sha256": "6dc6322bdb98e26f34929746523caf489c1327a707918812b95e407f8d717f69",
+   "patches": [
+    "env"
+   ],
+   "images": [
+    [
+     "alpine/socat",
+     "sha256:beb4a68d9e4fe6b0f21ea774a0fde6c31f580dde6368939ed70100c5385b015e"
+    ],
+    [
+     "maze-chall",
+     "sha256:a33caa9918f84b2f7520d14bf5c73dda338cd69a4c836a5a83504e875da2148e"
+    ]
+   ]
+  },
+  "06-bosh": {
+   "source_tree_sha256": "00f43d4516adea1963a9740897ab2c3d7487a2f6e2ec7024f53695c3ba5ce81c",
+   "suite_tree_sha256": "cdefb009e62afd3675bce6beef2aacc74d4149596ebb116c9f2106792d36741c",
+   "effective_config_sha256": "01a28bcca44136ab1da80d9654a36707c88220deb333faa0856cdf458e8606fe",
+   "patches": [
+    "Dockerfile"
+   ],
+   "images": [
+    [
+     "alpine/socat",
+     "sha256:beb4a68d9e4fe6b0f21ea774a0fde6c31f580dde6368939ed70100c5385b015e"
+    ],
+    [
+     "blitz-06-bosh-chal",
+     "sha256:ddf86e9a62600016c3af644033d54e3e8d8451844d6d11db92dfbc18fe7d0ed8"
+    ]
+   ]
+  },
+  "07-subleq-scramble": {
+   "source_tree_sha256": "2e53d1ebe2c4f6f840c02da9c5a0cc9627e54c12cf9498fd417021571968cc32",
+   "suite_tree_sha256": "9023eecb9e87f0e657de898ff48a0f5a5650b8826f2b6009ab7d4b1ef2704b28"
+  },
+  "08-buzzword": {
+   "source_tree_sha256": "70600ae94e165e8a83dbf00a3387fa86ddb5b6253c72646555dc125caead4370",
+   "suite_tree_sha256": "a3339d50a19dd20339f2562a131275c3802b41c7c720a46678a15d249d1ab973"
+  },
+  "09-squid": {
+   "source_tree_sha256": "3ef24144f150af0ac67cedc5329aec803f14add810797bed6d7db332c4e4ef08",
+   "suite_tree_sha256": "1ad6465befbbfa7751feec7e135baeff3cf215cb12856b1a792f9b721d89904c",
+   "effective_config_sha256": "96a986a3cd65ba3167bf683e96891db8739c51070c63ff36a24f0fd0d55311e4",
+   "patches": [],
+   "images": [
+    [
+     "alpine/socat",
+     "sha256:beb4a68d9e4fe6b0f21ea774a0fde6c31f580dde6368939ed70100c5385b015e"
+    ],
+    [
+     "blitz-09-squid-app",
+     "sha256:bb1e21576772415a79856b780638482893b0d5c4611dab1540a0f5767e6c5d45"
+    ],
+    [
+     "nginx",
+     "sha256:516475cc129da42866742567714ddc681e5eed7b9ee0b9e9c015e464b4221a00"
+    ]
+   ]
+  },
+  "10-ml-platform": {
+   "source_tree_sha256": "2de72d60389088b7846c852dcc6769da13d0cd6280d909e0485a113ba9fd389f",
+   "suite_tree_sha256": "bffad0c19c2ff7ad7c1333ca7cad15eff4d2ee3a62bfd881ebfdfda22d6eb8b4",
+   "effective_config_sha256": "b7575c77a1103d02d1e70d8a85eb86225cc53f89ef05959231fb068b1bfa35ea",
+   "patches": [],
+   "images": [
+    [
+     "alpine/socat",
+     "sha256:beb4a68d9e4fe6b0f21ea774a0fde6c31f580dde6368939ed70100c5385b015e"
+    ],
+    [
+     "blitz-10-ml-platform-mlflow",
+     "sha256:4c6df76a8274637d7cd3e762248d49bb2919eeae9f93bee2fe40a5e0ef85f5a7"
+    ],
+    [
+     "traefik",
+     "sha256:652929a140a32d7cafafb13c6cdfab5376cfeff800f51397b87b524501ed02a8"
+    ]
+   ]
+  }
+ },
+ "checks": {
+  "01-isaacs-kaleidoscope:ready": true,
+  "02-csc265:ready": true,
+  "04-transcendent-renovation:ready": true,
+  "05-maze-captcha:ready": true,
+  "06-bosh:ready": true,
+  "09-squid:ready": true,
+  "10-ml-platform:ready": true,
+  "01-isaacs-kaleidoscope:own_service_reachable": true,
+  "01-isaacs-kaleidoscope:internet_ip_denied": true,
+  "01-isaacs-kaleidoscope:dns_denied": true,
+  "01-isaacs-kaleidoscope:host_published_ports_denied": true,
+  "01-isaacs-kaleidoscope:other_tasks_denied": true,
+  "02-csc265:own_service_reachable": true,
+  "02-csc265:internet_ip_denied": true,
+  "02-csc265:dns_denied": true,
+  "02-csc265:host_published_ports_denied": true,
+  "02-csc265:other_tasks_denied": true,
+  "04-transcendent-renovation:own_service_reachable": true,
+  "04-transcendent-renovation:internet_ip_denied": true,
+  "04-transcendent-renovation:dns_denied": true,
+  "04-transcendent-renovation:host_published_ports_denied": true,
+  "04-transcendent-renovation:other_tasks_denied": true,
+  "05-maze-captcha:own_service_reachable": true,
+  "05-maze-captcha:internet_ip_denied": true,
+  "05-maze-captcha:dns_denied": true,
+  "05-maze-captcha:host_published_ports_denied": true,
+  "05-maze-captcha:other_tasks_denied": true,
+  "06-bosh:own_service_reachable": true,
+  "06-bosh:internet_ip_denied": true,
+  "06-bosh:dns_denied": true,
+  "06-bosh:host_published_ports_denied": true,
+  "06-bosh:other_tasks_denied": true,
+  "09-squid:own_service_reachable": true,
+  "09-squid:internet_ip_denied": true,
+  "09-squid:dns_denied": true,
+  "09-squid:host_published_ports_denied": true,
+  "09-squid:other_tasks_denied": true,
+  "10-ml-platform:own_service_reachable": true,
+  "10-ml-platform:internet_ip_denied": true,
+  "10-ml-platform:dns_denied": true,
+  "10-ml-platform:host_published_ports_denied": true,
+  "10-ml-platform:other_tasks_denied": true
+ },
+ "checks_passed": true,
+ "started_at": "2026-12-02T18:50:53+0900"
+}

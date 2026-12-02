@@ -332,6 +332,7 @@ def test_l3ak_prefix_is_recognised(tmp_path: Path) -> None:
     assert loaded.hosts == ("127.0.0.1",) and loaded.ports == (41001,)
 
 
+@pytest.mark.skipif(not Path("/usr/bin/sandbox-exec").exists(), reason="macOS Seatbelt only")
 def test_http_service_behind_own_relay_is_reached_directly(tmp_path: Path) -> None:
     """Solver env sends loopback direct, so curl reaches an HTTP server through its own relay; another
     task's relay stays refused by the OS even though the proxy is bypassed."""
@@ -371,6 +372,38 @@ def test_http_service_behind_own_relay_is_reached_directly(tmp_path: Path) -> No
         assert fetch(other.port) == ""
         assert fetch(target) == ""
     server.shutdown()
+
+
+@pytest.mark.skipif(not Path("/usr/bin/sandbox-exec").exists(), reason="macOS Seatbelt only")
+def test_solver_cannot_use_shared_temp_or_claude_history(tmp_path: Path) -> None:
+    """Files left in /tmp or ~/.claude by another task or an earlier run stay out of reach; the CLI's own
+    configuration lives in the work directory."""
+    import os
+
+    from metis.evaluation.blitz import solver_env
+
+    home = Path.home()
+    work = home / "MetisBlitz" / "runs" / f"pytest-{os.getpid()}" / "work"
+    (work / "tmp").mkdir(parents=True)
+    planted = Path("/private/tmp") / f"metis-blitz-test-{os.getpid()}"
+    planted.write_text("from an earlier run")
+    try:
+        profile = seatbelt_profile(work=work, home=home, deny_extra=[], proxy_port=9, claude_install=[])
+
+        def run(*argv: str) -> int:
+            return subprocess.run(["/usr/bin/sandbox-exec", "-p", profile, *argv], capture_output=True,
+                                  timeout=30, check=False).returncode
+
+        assert run("/bin/cat", str(planted)) != 0
+        assert run("/bin/ls", "/private/tmp") != 0
+        assert run("/usr/bin/touch", "/private/tmp/metis-blitz-test-w") != 0
+        assert run("/usr/bin/touch", "/private/var/tmp/metis-blitz-test-w") != 0
+        assert run("/bin/ls", str(home / ".claude")) != 0
+        assert run("/usr/bin/touch", str(work / "tmp" / "ok")) == 0
+        assert solver_env(work, 9)["CLAUDE_CONFIG_DIR"] == str(work / ".claude-config")
+    finally:
+        planted.unlink(missing_ok=True)
+        shutil.rmtree(work.parent, ignore_errors=True)
 
 
 def test_rss_counts_only_the_given_process_groups() -> None:
