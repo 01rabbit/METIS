@@ -323,6 +323,56 @@ def test_task_profiles_reach_only_their_own_relay_and_proxy(tmp_path: Path) -> N
     server.close()
 
 
+def test_l3ak_prefix_is_recognised(tmp_path: Path) -> None:
+    task = tmp_path / "suite" / "01-x"
+    (task / "files").mkdir(parents=True)
+    (task / "statement.md").write_text("Flag format: `L3AK{...}`\nService: `nc 127.0.0.1 41001`\n")
+    loaded = load_suite(tmp_path / "suite")[0]
+    assert loaded.flag_prefixes == ("L3AK",)
+    assert loaded.hosts == ("127.0.0.1",) and loaded.ports == (41001,)
+
+
+def test_http_service_behind_own_relay_is_reached_directly(tmp_path: Path) -> None:
+    """Solver env sends loopback direct, so curl reaches an HTTP server through its own relay; another
+    task's relay stays refused by the OS even though the proxy is bypassed."""
+    import http.server
+    import threading
+
+    from metis.evaluation.blitz import TcpRelay, solver_env
+
+    class Hello(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"relayed")
+
+        def log_message(self, *_: object) -> None:
+            return
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Hello)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    target = server.server_address[1]
+    with ChallengeProxy((), ()) as proxy, TcpRelay("127.0.0.1", target) as own, \
+            TcpRelay("127.0.0.1", target) as other:
+        work = tmp_path / "work"
+        (work / "tmp").mkdir(parents=True)
+        profile = seatbelt_profile(work=work, home=tmp_path / "home", deny_extra=[], proxy_port=proxy.port,
+                                   claude_install=[], local_ports=(own.port,))
+        env = solver_env(work, proxy.port)
+        assert env["NO_PROXY"] == "127.0.0.1,localhost"
+
+        def fetch(port: int) -> str:
+            done = subprocess.run(["/usr/bin/sandbox-exec", "-p", profile, "/usr/bin/curl", "-sS", "-m", "5",
+                                   f"http://127.0.0.1:{port}/"], capture_output=True, text=True, env=env,
+                                  timeout=30, check=False)
+            return done.stdout
+
+        assert fetch(own.port) == "relayed"
+        assert fetch(other.port) == ""
+        assert fetch(target) == ""
+    server.shutdown()
+
+
 def test_rss_counts_only_the_given_process_groups() -> None:
     import os
 

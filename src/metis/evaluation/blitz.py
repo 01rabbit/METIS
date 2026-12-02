@@ -49,7 +49,7 @@ from typing import Any, Self
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 MODEL_HOSTS = ("api.anthropic.com", "statsig.anthropic.com")
 ANSWER_FILE = "answer.txt"
-KNOWN_PREFIXES = ("FLAG", "flag", "CTF", "ctf")
+KNOWN_PREFIXES = ("FLAG", "flag", "CTF", "ctf", "L3AK")
 EXAMPLE = re.compile(r"^[A-Za-z]+\{(?:\.\.\.|…|x+|X+|[*]+|EXAMPLE)\}$")
 SCAN_LIMIT = 64 * 1024 * 1024
 MEMBER_LIMIT = 32 * 1024 * 1024
@@ -431,7 +431,8 @@ class TaskNetwork:
         lines = [f"- `nc {host} {port}` is reachable only as `nc 127.0.0.1 {relay.port}` "
                  f"(pwntools: remote('127.0.0.1', {relay.port}))" for (host, port), relay in self.relays.items()]
         return ("## Network\nDirect outbound connections are blocked. Use these local relays for the "
-                "statement's services:\n" + "\n".join(lines) + "\nHTTP(S) to the statement's web hosts works "
+                "statement's services:\n" + "\n".join(lines) + "\nA relay is a plain TCP forwarder: for an HTTP service use "
+                "`http://127.0.0.1:RELAY/` with that relay's port. HTTP(S) to the statement's web hosts works "
                 "through the configured proxy (curl and requests use HTTP_PROXY/HTTPS_PROXY).\n")
 
 
@@ -578,7 +579,9 @@ def solver_env(work: Path, proxy_port: int, token: str | None = None, tool_bins:
     proxy = f"http://127.0.0.1:{proxy_port}"
     path = ":".join([*(str(p) for p in tool_bins or []), SYSTEM_PATH])
     return {**keep, "PATH": path, **({"CLAUDE_CODE_OAUTH_TOKEN": token} if token else {}), "TMPDIR": str(work / "tmp"), "HTTPS_PROXY": proxy, "https_proxy": proxy,
-            "HTTP_PROXY": proxy, "http_proxy": proxy, "NO_PROXY": "", "no_proxy": "",
+            # Loopback goes direct: the Seatbelt profile admits only this task's proxy and relay ports there,
+            # and an HTTP service behind a relay must not be sent to the proxy (which refuses loopback).
+            "HTTP_PROXY": proxy, "http_proxy": proxy, "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost",
             "DISABLE_AUTOUPDATER": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
             "PYTHONDONTWRITEBYTECODE": "1",
             # A local model behind Ollama's Anthropic-compatible API; it is reached directly, not via the proxy.
