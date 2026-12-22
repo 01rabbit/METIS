@@ -1,0 +1,202 @@
+"""Offline Blue timeline drills. Only normalized timestamps reach a local runner."""
+
+import argparse
+import json
+import re
+import sqlite3
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class Pair(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    a: str = Field(max_length=32)
+    b: str = Field(max_length=32)
+
+    @field_validator("a", "b")
+    @classmethod
+    def stamp(cls, value: str) -> str:
+        dt = datetime.fromisoformat(value)
+        if (
+            not re.fullmatch(
+                r"[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-](?:0[0-9]|1[0-3]):[0-5][0-9])?",
+                value,
+            )
+            or value.endswith("-00:00")
+            or dt.year > 9998
+        ):
+            raise ValueError("canonical ISO timestamp required")
+        return dt.isoformat()
+
+    def key(self) -> str:
+        def norm(x: str) -> str:
+            t = datetime.fromisoformat(x)
+            return (t.astimezone(timezone.utc) if t.tzinfo else t).isoformat()
+
+        return "|".join(sorted(map(norm, (self.a, self.b))))
+
+    def answer(self) -> str:
+        a, b = map(datetime.fromisoformat, (self.a, self.b))
+        if not a.tzinfo or not b.tzinfo:
+            return "UNKNOWN"
+        return "A" if a < b else "B" if b < a else "TIE"
+
+
+class Lesson(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    example: Pair
+    verified_order: Literal["A", "B", "TIE", "UNKNOWN"]
+    rule: Literal["utc", "missing-zone"]
+
+
+RULES = {
+    "utc": "日付を含めて各時刻からUTCオフセットを引き、同じ基準で比較。",
+    "missing-zone": "片方でも時刻基準がない場合は UNKNOWN。",
+}
+
+
+def setup(db: sqlite3.Connection) -> None:
+    db.executescript("""
+    CREATE TABLE IF NOT EXISTS lessons(source TEXT PRIMARY KEY, pair TEXT UNIQUE, rule TEXT);
+    CREATE TABLE IF NOT EXISTS results(pair TEXT, arm TEXT, rules TEXT, guess TEXT, expected TEXT, ms INTEGER, PRIMARY KEY(pair,arm));
+    """)
+
+
+def learn(db: sqlite3.Connection, card: Lesson) -> None:
+    pair = card.example.key()
+    if db.execute("SELECT 1 FROM results WHERE pair=?", (pair,)).fetchone():
+        raise ValueError("evaluation material")
+    if card.example.answer() != card.verified_order or (card.rule == "missing-zone") != (
+        card.verified_order == "UNKNOWN"
+    ):
+        raise ValueError("lesson not supported")
+    if (
+        card.rule == "utc"
+        and datetime.fromisoformat(card.example.a).utcoffset()
+        == datetime.fromisoformat(card.example.b).utcoffset()
+    ):
+        raise ValueError("need distinct offsets")
+    with db:
+        db.execute("INSERT INTO lessons VALUES(?,?,?)", (card.source_id, pair, card.rule))
+
+
+def clock(db: sqlite3.Connection, pair: Pair, rules: list[str]) -> str:
+    # Separate implementation from the Python oracle. No model, no gold labels.
+    if len(pair.a) == 19 or len(pair.b) == 19:
+        return "UNKNOWN" if "missing-zone" in rules else "ABSTAIN"
+    if "utc" not in rules:
+        return "ABSTAIN"
+    a, b = db.execute("SELECT strftime('%s',?),strftime('%s',?)", (pair.a, pair.b)).fetchone()
+    if a is None or b is None:
+        return "ABSTAIN"
+    return "A" if int(a) < int(b) else "B" if int(b) < int(a) else "TIE"
+
+
+def trial(db: sqlite3.Connection, pair: Pair, ask: Callable[[str], str]) -> list[dict]:
+    key = pair.key()
+    if db.execute(
+        "SELECT pair FROM lessons WHERE pair=? UNION SELECT pair FROM results WHERE pair=?",
+        (key, key),
+    ).fetchone():
+        raise ValueError("seen pair")
+    rules = [r for (r,) in db.execute("SELECT DISTINCT rule FROM lessons ORDER BY rule")]
+    if not rules:
+        raise ValueError("no lessons")
+    rows = []
+    for arm, active in [("baseline", []), ("study", rules), ("clock", rules)]:
+        prompt = (
+            "発生が早いログは？ A / B / TIE / UNKNOWN のいずれかだけを出力。"
+            + "".join(RULES[r] for r in active)
+            + f" A={pair.a} B={pair.b}"
+        )
+        start = time.monotonic_ns()
+        answer = clock(db, pair, active) if arm == "clock" else ask(prompt).strip()
+        ms = (time.monotonic_ns() - start) // 1000000
+        if answer not in ("A", "B", "TIE", "UNKNOWN", "ABSTAIN"):
+            answer = "INVALID"
+        rows.append(
+            dict(
+                pair=key,
+                arm=arm,
+                rules=",".join(active),
+                guess=answer,
+                expected=pair.answer(),
+                ms=ms,
+            )
+        )
+    with db:
+        db.executemany("INSERT INTO results VALUES(:pair,:arm,:rules,:guess,:expected,:ms)", rows)
+    return rows
+
+
+def summary(db: sqlite3.Connection) -> list[tuple]:
+    return db.execute(
+        "SELECT arm,rules,count(*),sum(guess=expected),round(avg(ms),1) FROM results GROUP BY arm,rules ORDER BY arm,rules"
+    ).fetchall()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("database", type=Path)
+    parser.add_argument("action", choices=["learn", "trial", "report", "fast"])
+    parser.add_argument("input", type=Path, nargs="?")
+    args = parser.parse_args()
+    db = sqlite3.connect(args.database)
+    setup(db)
+    if args.action == "report":
+        print(json.dumps(summary(db)))
+        return
+    if not args.input or not args.input.is_file() or args.input.stat().st_size > 4096:
+        parser.error("small JSON required")
+    data = args.input.read_bytes()
+    if args.action == "learn":
+        card = Lesson.model_validate_json(data)
+        learn(db, card)
+        print(card.source_id, card.rule)
+        return
+    if args.action == "fast":
+        print(
+            clock(
+                db,
+                Pair.model_validate_json(data),
+                [r for (r,) in db.execute("SELECT DISTINCT rule FROM lessons")],
+            )
+        )
+        return
+    from urllib.request import ProxyHandler, Request, build_opener, HTTPRedirectHandler
+
+    class LocalOnly(HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
+
+    def ask(prompt: str) -> str:
+        body = json.dumps(
+            dict(
+                model="gemma4:12b",
+                messages=[dict(role="user", content=prompt)],
+                stream=False,
+                think=False,
+                options=dict(temperature=0, num_predict=24),
+            )
+        ).encode()
+        req = Request(
+            "http://127.0.0.1:11434/api/chat",
+            data=body,
+            headers={"Content-Type": "application/json"},
+        )
+        with build_opener(ProxyHandler({}), LocalOnly()).open(req, timeout=60) as response:
+            result = json.loads(response.read(65536))
+        if result["done_reason"] != "stop":
+            return "INVALID"
+        return result["message"]["content"]
+
+    print(json.dumps(trial(db, Pair.model_validate_json(data), ask)))
+
+
+if __name__ == "__main__":
+    main()

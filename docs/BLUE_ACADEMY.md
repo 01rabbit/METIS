@@ -1,0 +1,27 @@
+# Blue Academy: offline timestamp drills
+
+This standalone pilot does not modify the Blue intake gate, contest state, MUNIN or platform submissions. Use a fresh private SQLite file per experiment, with trusted local files and synthetic events only. Python 3.12+, Pydantic 2. From the checkout:
+
+```sh
+export PYTHONPATH=src
+python -m metis.blue.academy /path/to/private.db learn lesson.json
+python -m metis.blue.academy /path/to/private.db trial fresh.json
+python -m metis.blue.academy /path/to/private.db report
+python -m metis.blue.academy /path/to/private.db fast fresh.json
+```
+
+`lesson.json` is an independently authored card based on an authorized explanation, not the source text:
+
+```json
+{"source_id": "demo-clock", "example": {"a": "2026-01-01T10:00:00+09:00", "b": "2026-01-01T03:00:00Z"}, "verified_order": "A", "rule": "utc"}
+```
+
+`fresh.json`:
+
+```json
+{"a": "2026-04-30T20:00:00-05:00", "b": "2026-05-01T00:59:59Z"}
+```
+
+Use whole seconds, ISO T, Z or offsets up to ±13:59; omit offset for unknown reference. `utc` requires different offsets; `missing-zone` requires an unknown reference and UNKNOWN. Lessons activate fixed rules after an example check; no skill synthesis or weight updates. Keep provenance externally by source_id. SQLite retains timestamps, source IDs and results. Duplicate and reversed equivalent pairs are rejected between learn/trial in one DB. This is not semantic deduplication. Run serially. Fast is an untracked practice lookup; never count previously practiced pairs as held out.
+
+Trial sends only fixed prompts and timestamps to localhost Ollama gemma4:12b, not Hermes. Separate calls, baseline first, then hints; invalid output counts as wrong. Clock uses SQLite, scored independently by Python. Assumes synchronized event clocks, not receipt times or evidence of causality. Report columns: arm, rule set, total, correct, mean internal milliseconds excluding process startup. Compare only matched cases; baseline pools batches. This is not a competition benchmark. Network errors abort the batch; interrupted attempts may have been exposed, retire those inputs. Fast and report require no model.
