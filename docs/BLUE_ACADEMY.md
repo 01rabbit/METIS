@@ -8,6 +8,7 @@ python -m metis.blue.academy /path/to/private.db learn lesson.json
 python -m metis.blue.academy /path/to/private.db trial fresh.json
 python -m metis.blue.academy /path/to/private.db report
 python -m metis.blue.academy /path/to/private.db matched
+python -m metis.blue.academy /path/to/private.db mistakes
 python -m metis.blue.academy /path/to/private.db fast fresh.json
 ```
 
@@ -22,6 +23,12 @@ python -m metis.blue.academy /path/to/private.db fast fresh.json
 `report` retains its pooled baseline. Use `matched` on an existing Academy database for a read-only comparison with the same five columns, sorted by rule set then arm. Here the baseline rule set labels its comparison group, not hints seen by the model. Each group uses the same pair IDs across all three arms, based on the recorded study and clock rules, not today's lessons. Compare arms **within** a group; different groups can contain different problems.
 
 Pairs missing an arm, guess or duration, with inconsistent answer keys, nonempty baseline rules or missing or conflicting study/clock rules are omitted from all three arms. `INVALID` and `ABSTAIN` remain scored misses. No matches yields `[]`.
+
+## Manual review
+
+`mistakes` reads the same complete groups as `matched`. Each JSON object counts incorrect decisions (`misses`) by comparison rule set (`rules`), `arm`, `expected` and `guess`. Two arms missing one pair count separately. An empty list means no matched misses; check `matched` for sample sizes. The pooled `report` is unchanged.
+
+`topic` suggests what to inspect, not why a decision failed: check output format for `INVALID`, coverage for `ABSTAIN`, missing zones for an expected `UNKNOWN`, equal instants for a tie discrepancy, otherwise UTC ordering. Review clock coverage separately from model errors. No model call, lesson creation or automatic adoption. Use new synthetic examples for practice, never the evaluation pairs.
 
 ## Synthetic inputs
 

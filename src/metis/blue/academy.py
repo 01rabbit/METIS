@@ -152,9 +152,7 @@ def summary(db: sqlite3.Connection) -> list[tuple]:
     ).fetchall()
 
 
-def matched_summary(db: sqlite3.Connection) -> list[tuple]:
-    """Group complete trials by the rules recorded at evaluation time."""
-    return db.execute("""
+_MATCHED = """
         WITH matched AS (
             SELECT s.pair, s.rules
             FROM results AS s
@@ -165,11 +163,57 @@ def matched_summary(db: sqlite3.Connection) -> list[tuple]:
               AND b.guess IS NOT NULL AND s.guess IS NOT NULL AND c.guess IS NOT NULL
               AND b.ms IS NOT NULL AND s.ms IS NOT NULL AND c.ms IS NOT NULL
         )
+"""
+
+
+def matched_summary(db: sqlite3.Connection) -> list[tuple]:
+    """Group complete trials by the rules recorded at evaluation time."""
+    return db.execute(
+        _MATCHED
+        + """
         SELECT r.arm, m.rules, count(*), sum(r.guess = r.expected), round(avg(r.ms), 1)
         FROM matched AS m JOIN results AS r ON r.pair = m.pair
         WHERE r.arm IN ('baseline', 'study', 'clock')
         GROUP BY m.rules, r.arm ORDER BY m.rules, r.arm
-    """).fetchall()
+    """
+    ).fetchall()
+
+
+def mistakes(db: sqlite3.Connection) -> list[dict[str, object]]:
+    """Suggest review topics, never lessons. Counts are decisions, not unique pairs."""
+    rows = db.execute(
+        _MATCHED
+        + """
+        SELECT r.arm, m.rules, r.expected, r.guess, count(*) AS misses
+        FROM matched AS m JOIN results AS r ON r.pair = m.pair
+        WHERE r.arm IN ('baseline', 'study', 'clock') AND r.guess <> r.expected
+        GROUP BY m.rules, r.arm, r.expected, r.guess
+        ORDER BY m.rules, r.arm, misses DESC, r.expected, r.guess
+        """
+    )
+    candidates: list[dict[str, object]] = []
+    for arm, rules, expected, guess, misses in rows:
+        if guess == "INVALID":
+            topic = "output-format"
+        elif guess == "ABSTAIN":
+            topic = "coverage"
+        elif expected == "UNKNOWN":
+            topic = "missing-zone"
+        elif "TIE" in (expected, guess):
+            topic = "same-instant"
+        else:
+            topic = "utc-order"
+        candidates.append(
+            {
+                "arm": arm,
+                "rules": rules,
+                "expected": expected,
+                "guess": guess,
+                "misses": misses,
+                "topic": topic,
+            }
+        )
+    return candidates
 
 
 def _unique_fields(items: list[tuple[str, object]]) -> dict[str, object]:
@@ -182,13 +226,16 @@ def _unique_fields(items: list[tuple[str, object]]) -> dict[str, object]:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("database", type=Path)
-    parser.add_argument("action", choices=["learn", "trial", "report", "matched", "fast"])
+    parser.add_argument(
+        "action", choices=["learn", "trial", "report", "matched", "mistakes", "fast"]
+    )
     parser.add_argument("input", type=Path, nargs="?")
     args = parser.parse_args()
-    if args.action == "matched":
+    if args.action in ("matched", "mistakes"):
         uri = args.database.resolve().as_uri() + "?mode=ro"
         with closing(sqlite3.connect(uri, uri=True)) as reader:
-            print(json.dumps(matched_summary(reader)))
+            rows = matched_summary(reader) if args.action == "matched" else mistakes(reader)
+            print(json.dumps(rows))
         return
     if args.action == "report":
         with closing(sqlite3.connect(args.database)) as db:

@@ -11,6 +11,7 @@ from metis.blue.academy import (
     learn,
     main,
     matched_summary,
+    mistakes,
     setup,
     summary,
     trial,
@@ -125,7 +126,37 @@ def test_matched_legacy_database(tmp_path, monkeypatch, capsys):
         ["clock", "utc", 2, 1, 1.0],
         ["study", "utc", 2, 1, 21.0],
     ]
+    monkeypatch.setattr("sys.argv", ["academy", str(path), "mistakes"])
+    main()
+    rows = json.loads(capsys.readouterr().out)
+    assert [(r["rules"], r["arm"], r["topic"], r["misses"]) for r in rows] == [
+        (both, "baseline", "utc-order", 1),
+        ("utc", "baseline", "missing-zone", 1),
+        ("utc", "clock", "coverage", 1),
+        ("utc", "study", "output-format", 1),
+    ]
     assert path.read_bytes() == before
+
+
+def test_mistakes_counts_decisions_not_pairs(db):
+    assert mistakes(db) == []
+    for day in (1, 2):
+        pair = Pair(a=f"2026-03-0{day}T00:00:00Z", b=f"2026-03-0{day}T09:00:00+09:00")
+        trial(db, pair, lambda _: "B")
+    before = summary(db)
+    db.execute("PRAGMA query_only = ON")
+    assert mistakes(db) == [
+        {
+            "arm": arm,
+            "rules": "utc",
+            "expected": "TIE",
+            "guess": "B",
+            "misses": 2,
+            "topic": "same-instant",
+        }
+        for arm in ("baseline", "study")
+    ]
+    assert summary(db) == before
 
 
 def test_matched_equal_counts_different_pairs(db):
@@ -160,10 +191,12 @@ def test_matched_equal_counts_different_pairs(db):
     ],
 )
 def test_matched_excludes_incomplete_or_inconsistent_pair(db, change):
-    trial(db, Pair(a="2026-03-01T00:00:00Z", b="2026-03-01T01:00:00Z"), lambda _: "A")
+    trial(db, Pair(a="2026-03-01T00:00:00Z", b="2026-03-01T01:00:00Z"), lambda _: "B")
+    assert len(mistakes(db)) == 2
     assert len(matched_summary(db)) == 3
     db.execute(change)
     assert matched_summary(db) == []
+    assert mistakes(db) == []
 
 
 @pytest.mark.parametrize("stop_at", [1, 2])
