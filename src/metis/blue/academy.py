@@ -50,7 +50,7 @@ class Pair(BaseModel):
 
 class Lesson(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    source_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    source_id: str = Field(pattern=r"^self-synthetic-[A-Za-z0-9][A-Za-z0-9_-]*$", max_length=64)
     example: Pair
     verified_order: Literal["A", "B", "TIE", "UNKNOWN"]
     rule: Literal["utc", "missing-zone"]
@@ -172,6 +172,13 @@ def matched_summary(db: sqlite3.Connection) -> list[tuple]:
     """).fetchall()
 
 
+def _unique_fields(items: list[tuple[str, object]]) -> dict[str, object]:
+    fields = dict(items)
+    if len(fields) != len(items):
+        raise ValueError("duplicate JSON field")
+    return fields
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("database", type=Path)
@@ -183,56 +190,60 @@ def main() -> None:
         with closing(sqlite3.connect(uri, uri=True)) as reader:
             print(json.dumps(matched_summary(reader)))
         return
-    db = sqlite3.connect(args.database)
-    setup(db)
     if args.action == "report":
-        print(json.dumps(summary(db)))
+        with closing(sqlite3.connect(args.database)) as db:
+            setup(db)
+            print(json.dumps(summary(db)))
         return
-    if not args.input or not args.input.is_file() or args.input.stat().st_size > 4096:
+    if not args.input or not args.input.is_file():
         parser.error("small JSON required")
-    data = args.input.read_bytes()
-    if args.action == "learn":
-        card = Lesson.model_validate_json(data)
-        learn(db, card)
-        print(card.source_id, card.rule)
-        return
-    if args.action == "fast":
-        print(
-            clock(
-                db,
-                Pair.model_validate_json(data),
-                [r for (r,) in db.execute("SELECT DISTINCT rule FROM lessons")],
-            )
-        )
-        return
+    with args.input.open("rb") as stream:
+        raw = stream.read(4097)
+    if len(raw) > 4096:
+        parser.error("small JSON required")
+    try:
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_fields)
+        item = Lesson.model_validate(data) if args.action == "learn" else Pair.model_validate(data)
+    except (ValueError, RecursionError):
+        parser.error("invalid Academy input; check fields and self-synthetic- lesson ID")
+    with closing(sqlite3.connect(args.database)) as db:
+        setup(db)
+        if isinstance(item, Lesson):
+            learn(db, item)
+            print(item.source_id, item.rule)
+        elif args.action == "fast":
+            rules = [r for (r,) in db.execute("SELECT DISTINCT rule FROM lessons")]
+            print(clock(db, item, rules))
+        else:
+            print(json.dumps(trial(db, item, _ask)))
+
+
+def _ask(prompt: str) -> str:
     from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
     class LocalOnly(HTTPRedirectHandler):
         def redirect_request(self, *args, **kwargs):
             return None
 
-    def ask(prompt: str) -> str:
-        body = json.dumps(
-            {
-                "model": "gemma4:12b",
-                "messages": [{"role": "user", "content": prompt}],
-                "stream": False,
-                "think": False,
-                "options": {"temperature": 0, "num_predict": 24},
-            }
-        ).encode()
-        req = Request(
-            "http://127.0.0.1:11434/api/chat",
-            data=body,
-            headers={"Content-Type": "application/json"},
-        )
-        with build_opener(ProxyHandler({}), LocalOnly()).open(req, timeout=60) as response:
-            result = json.loads(response.read(65536))
-        if result["done_reason"] != "stop":
-            return "INVALID"
-        return result["message"]["content"]
-
-    print(json.dumps(trial(db, Pair.model_validate_json(data), ask)))
+    body = json.dumps(
+        {
+            "model": "gemma4:12b",
+            "messages": [{"role": "user", "content": prompt}],
+            "stream": False,
+            "think": False,
+            "options": {"temperature": 0, "num_predict": 24},
+        }
+    ).encode()
+    req = Request(
+        "http://127.0.0.1:11434/api/chat",
+        data=body,
+        headers={"Content-Type": "application/json"},
+    )
+    with build_opener(ProxyHandler({}), LocalOnly()).open(req, timeout=60) as response:
+        result = json.loads(response.read(65536))
+    if result["done_reason"] != "stop":
+        return "INVALID"
+    return result["message"]["content"]
 
 
 if __name__ == "__main__":

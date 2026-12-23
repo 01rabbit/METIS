@@ -24,7 +24,7 @@ def db():
         learn(
             c,
             Lesson(
-                source_id="own",
+                source_id="self-synthetic-own",
                 example=Pair(a="2026-01-01T09:00:00+09:00", b="2026-01-01T01:00:00Z"),
                 verified_order="A",
                 rule="utc",
@@ -78,7 +78,7 @@ def test_leakage(db):
     assert [r["guess"] for r in trial(db, p, ask)] == ["INVALID", "INVALID", "A"]
     assert len(seen) == 2 and "UTC" not in seen[0] and "UTC" in seen[1]
     with pytest.raises(ValueError, match="evaluation material"):
-        learn(db, Lesson(source_id="new", example=p, verified_order="A", rule="utc"))
+        learn(db, Lesson(source_id="self-synthetic-new", example=p, verified_order="A", rule="utc"))
     with pytest.raises(ValueError, match="seen pair"):
         trial(db, p, ask)
     assert len(summary(db)) == 3
@@ -195,7 +195,7 @@ def test_interrupted_trial_stays_seen(tmp_path, db, stop_at):
                 learn(
                     reopened,
                     Lesson(
-                        source_id="other",
+                        source_id="self-synthetic-other",
                         example=candidate,
                         verified_order=candidate.answer(),
                         rule="utc",
@@ -217,7 +217,7 @@ def test_trial_without_rules_does_not_consume_pair():
         learn(
             empty,
             Lesson(
-                source_id="local",
+                source_id="self-synthetic-local",
                 example=Pair(a="2026-01-01T09:00:00+09:00", b="2026-01-01T01:00:00Z"),
                 verified_order="A",
                 rule="utc",
@@ -235,7 +235,10 @@ def test_legacy_result_without_attempt_blocks_reuse(db):
     with pytest.raises(ValueError, match="seen pair"):
         trial(db, pair, lambda _: pytest.fail())
     with pytest.raises(ValueError, match="evaluation material"):
-        learn(db, Lesson(source_id="other", example=pair, verified_order="A", rule="utc"))
+        learn(
+            db,
+            Lesson(source_id="self-synthetic-other", example=pair, verified_order="A", rule="utc"),
+        )
     assert summary(db) == [("baseline", "", 1, 1, 1.0)]
     assert matched_summary(db) == []
 
@@ -243,5 +246,77 @@ def test_legacy_result_without_attempt_blocks_reuse(db):
 def test_wrong_card(db):
     p = Pair(a="2026-01-02T09:00:00", b="2026-01-02T01:00:00Z")
     with pytest.raises(ValueError, match="not supported"):
-        learn(db, Lesson(source_id="bad", example=p, verified_order="B", rule="missing-zone"))
+        learn(
+            db,
+            Lesson(
+                source_id="self-synthetic-bad", example=p, verified_order="B", rule="missing-zone"
+            ),
+        )
     assert clock(db, p, ["utc"]) == "ABSTAIN"
+
+
+EXAMPLE = '{"a":"2026-01-01T09:00:00+09:00","b":"2026-01-01T01:00:00Z"}'
+CARD = (
+    '{"source_id":"self-synthetic-demo","verified_order":"A","rule":"utc","example":'
+    + EXAMPLE
+    + "}"
+)
+
+
+@pytest.mark.parametrize(
+    "action,raw",
+    [
+        ("learn", CARD.replace("self-synthetic-demo", name))
+        for name in (
+            "demo",
+            "self-synthetic-",
+            "self-synthetic-../demo",
+            "self-synthetic-" + "x" * 50,
+        )
+    ]
+    + [
+        ("learn", CARD.replace('"source_id"', '"source_id":"other","source_id"')),
+        ("learn", CARD.replace('"a":', '"a":"discarded","a":')),
+        ("learn", CARD.replace('"rule":', '"text":"discarded","rule":')),
+        ("learn", CARD.replace('"a":', '"text":"discarded","a":')),
+        ("trial", EXAMPLE.replace('"a":', '"answer":"discarded","a":')),
+        ("fast", EXAMPLE.replace('"a":', '"a":"discarded","a":')),
+        ("learn", CARD[:-1]),
+    ],
+)
+def test_invalid_input_before_database(tmp_path, monkeypatch, capsys, action, raw):
+    path = tmp_path / "unused.db"
+    data = tmp_path / "data.json"
+    data.write_text(raw, encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["academy", str(path), action, str(data)])
+    monkeypatch.setattr("metis.blue.academy.trial", lambda *_: pytest.fail("unexpected trial"))
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    assert not path.exists()
+    assert "discarded" not in capsys.readouterr().err
+
+
+def test_synthetic_source_round_trip(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "cards.db"
+    data = tmp_path / "data.json"
+    data.write_bytes(CARD.encode().ljust(4096))
+    monkeypatch.setattr("sys.argv", ["academy", str(path), "learn", str(data)])
+    main()
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute("SELECT source, rule FROM lessons").fetchall() == [
+            ("self-synthetic-demo", "utc")
+        ]
+    capsys.readouterr()
+    prompts = []
+    monkeypatch.setattr("metis.blue.academy._ask", lambda text: prompts.append(text) or "A")
+    data.write_bytes(EXAMPLE.encode().ljust(4097))
+    monkeypatch.setattr("sys.argv", ["academy", str(path), "trial", str(data)])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2 and not prompts
+    data.write_text(EXAMPLE.replace("2026-01-01", "2026-01-02"), encoding="utf-8")
+    main()
+    assert len(prompts) == 2
+    assert all("self-synthetic" not in text and "2026-01-01" not in text for text in prompts)
+    assert [row["guess"] for row in json.loads(capsys.readouterr().out)] == ["A", "A", "A"]

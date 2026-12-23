@@ -28,8 +28,12 @@ Pairs missing an arm, guess or duration, with inconsistent answer keys, nonempty
 `lesson.json` is a self-authored synthetic card, not source text:
 
 ```json
-{"source_id": "demo-clock", "example": {"a": "2026-01-01T10:00:00+09:00", "b": "2026-01-01T03:00:00Z"}, "verified_order": "A", "rule": "utc"}
+{"source_id": "self-synthetic-demo-clock", "example": {"a": "2026-01-01T10:00:00+09:00", "b": "2026-01-01T03:00:00Z"}, "verified_order": "A", "rule": "utc"}
 ```
+
+New lesson IDs must begin with `self-synthetic-` followed by an ASCII letter or digit, then optionally ASCII letters, digits, `_` or `-` (64 characters total maximum). This is the author's declaration, not proof of origin. Never relabel external material. Existing rows are not rewritten or certified; start a fresh experiment if provenance is uncertain.
+
+Use UTF-8 JSON files of at most 4096 bytes. The CLI rejects unknown or repeated fields, including inside `example`, before opening the database. Do not include raw text, annotations or answer keys in trial inputs.
 
 `fresh.json`:
 
