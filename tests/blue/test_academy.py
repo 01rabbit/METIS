@@ -36,6 +36,23 @@ def test_independent_clock(db, a, b, expected):
     assert clock(db, p, []) == "ABSTAIN"
 
 
+def test_trial_prompt_boundary(db):
+    pair = Pair(a="2026-03-01T00:00:00Z", b="2026-03-01T09:00:00+09:00")
+    prompts = []
+
+    def ask(text):
+        prompts.append(text)
+        return "B"
+
+    trial(db, pair, ask)
+    question = "発生が早いログは？ A / B / TIE / UNKNOWN のいずれかだけを出力。"
+    stamps = f" A={pair.a} B={pair.b}"
+    assert prompts == [
+        question + stamps,
+        question + "日付を含めて各時刻からUTCオフセットを引き、同じ基準で比較。" + stamps,
+    ]
+
+
 def test_leakage(db):
     with pytest.raises(ValueError, match="seen pair"):
         trial(db, Pair(a="2026-01-01T01:00:00Z", b="2026-01-01T00:00:00Z"), lambda _: pytest.fail())

@@ -10,7 +10,15 @@ python -m metis.blue.academy /path/to/private.db report
 python -m metis.blue.academy /path/to/private.db fast fresh.json
 ```
 
-`lesson.json` is an independently authored card based on an authorized explanation, not the source text:
+## Keep three workflows separate
+
+* **MUNIN** (`metis.core.ctf_knowledge`) retrieves technique cards as leads to test. Do not retrieve cards for drills or index lessons, answers or scores as cards. A correct UTC comparison cannot establish that two event clocks were synchronized.
+* **[Blue knowledge intake](../blue/docs/knowledge-intake.md)** reviews independently written Markdown and checks the review and attestation before applying a draft. Neither a `source_id` nor a passing trial substitutes for that review. Do not use intake drafts or snapshots as lessons, or send Academy output to intake.
+* **Academy** checks a synthetic example and activates an existing rule only in the selected experiment database. Never point it at another store. The baseline receives the question and trial timestamps; study adds only fixed hints. Neither receives the lesson example, source ID or answer key. The clock score measures code, not model learning.
+
+## Synthetic inputs
+
+`lesson.json` is a self-authored synthetic card, not source text:
 
 ```json
 {"source_id": "demo-clock", "example": {"a": "2026-01-01T10:00:00+09:00", "b": "2026-01-01T03:00:00Z"}, "verified_order": "A", "rule": "utc"}
