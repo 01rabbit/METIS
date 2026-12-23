@@ -65,13 +65,17 @@ RULES = {
 def setup(db: sqlite3.Connection) -> None:
     db.executescript("""
     CREATE TABLE IF NOT EXISTS lessons(source TEXT PRIMARY KEY, pair TEXT UNIQUE, rule TEXT);
+    CREATE TABLE IF NOT EXISTS attempts(pair TEXT PRIMARY KEY NOT NULL);
     CREATE TABLE IF NOT EXISTS results(pair TEXT, arm TEXT, rules TEXT, guess TEXT, expected TEXT, ms INTEGER, PRIMARY KEY(pair,arm));
     """)
 
 
 def learn(db: sqlite3.Connection, card: Lesson) -> None:
     pair = card.example.key()
-    if db.execute("SELECT 1 FROM results WHERE pair=?", (pair,)).fetchone():
+    if db.execute(
+        "SELECT 1 FROM attempts WHERE pair=? UNION ALL SELECT 1 FROM results WHERE pair=?",
+        (pair, pair),
+    ).fetchone():
         raise ValueError("evaluation material")
     if card.example.answer() != card.verified_order or (card.rule == "missing-zone") != (
         card.verified_order == "UNKNOWN"
@@ -101,14 +105,20 @@ def clock(db: sqlite3.Connection, pair: Pair, rules: list[str]) -> str:
 
 def trial(db: sqlite3.Connection, pair: Pair, ask: Callable[[str], str]) -> list[dict]:
     key = pair.key()
-    if db.execute(
-        "SELECT pair FROM lessons WHERE pair=? UNION SELECT pair FROM results WHERE pair=?",
-        (key, key),
-    ).fetchone():
-        raise ValueError("seen pair")
     rules = [r for (r,) in db.execute("SELECT DISTINCT rule FROM lessons ORDER BY rule")]
     if not rules:
         raise ValueError("no lessons")
+    # Commit before exposure, independently of scores. Older trials have only results.
+    with db:
+        claim = db.execute(
+            """INSERT INTO attempts(pair) SELECT :pair
+               WHERE NOT EXISTS (SELECT 1 FROM lessons WHERE pair=:pair)
+                 AND NOT EXISTS (SELECT 1 FROM results WHERE pair=:pair)
+               ON CONFLICT(pair) DO NOTHING""",
+            {"pair": key},
+        )
+        if claim.rowcount != 1:
+            raise ValueError("seen pair")
     rows = []
     for arm, active in [("baseline", []), ("study", rules), ("clock", rules)]:
         prompt = (

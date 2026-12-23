@@ -166,6 +166,80 @@ def test_matched_excludes_incomplete_or_inconsistent_pair(db, change):
     assert matched_summary(db) == []
 
 
+@pytest.mark.parametrize("stop_at", [1, 2])
+def test_interrupted_trial_stays_seen(tmp_path, db, stop_at):
+    path = tmp_path / "drills.db"
+    pair = Pair(a="2026-03-01T09:00:00+09:00", b="2026-03-01T01:00:00Z")
+    reverse = Pair(a="2026-03-01T10:00:00+09:00", b="2026-03-01T00:00:00Z")
+    calls = 0
+
+    def interrupt(_):
+        nonlocal calls
+        calls += 1
+        if calls == stop_at:
+            raise TimeoutError
+        return "A"
+
+    with closing(sqlite3.connect(path)) as writer:
+        db.backup(writer)
+        with pytest.raises(TimeoutError):
+            trial(writer, pair, interrupt)
+        writer.rollback()
+    assert calls == stop_at
+    with closing(sqlite3.connect(path)) as reopened:
+        setup(reopened)
+        for candidate in (pair, reverse):
+            with pytest.raises(ValueError, match="seen pair"):
+                trial(reopened, candidate, lambda _: pytest.fail())
+            with pytest.raises(ValueError, match="evaluation material"):
+                learn(
+                    reopened,
+                    Lesson(
+                        source_id="other",
+                        example=candidate,
+                        verified_order=candidate.answer(),
+                        rule="utc",
+                    ),
+                )
+        assert summary(reopened) == matched_summary(reopened) == []
+        fresh = Pair(a=pair.a, b="2026-03-01T01:00:01Z")
+        assert len(trial(reopened, fresh, lambda _: "A")) == 3
+        for report in (summary, matched_summary):
+            assert [row[2] for row in report(reopened)] == [1, 1, 1]
+
+
+def test_trial_without_rules_does_not_consume_pair():
+    pair = Pair(a="2026-03-01T00:00:00Z", b="2026-03-01T01:00:00Z")
+    with closing(sqlite3.connect(":memory:")) as empty:
+        setup(empty)
+        with pytest.raises(ValueError, match="no lessons"):
+            trial(empty, pair, lambda _: pytest.fail())
+        learn(
+            empty,
+            Lesson(
+                source_id="local",
+                example=Pair(a="2026-01-01T09:00:00+09:00", b="2026-01-01T01:00:00Z"),
+                verified_order="A",
+                rule="utc",
+            ),
+        )
+        trial(empty, pair, lambda _: "A")
+        with pytest.raises(ValueError, match="seen pair"):
+            trial(empty, Pair(a=pair.b, b=pair.a), lambda _: pytest.fail())
+
+
+def test_legacy_result_without_attempt_blocks_reuse(db):
+    pair = Pair(a="2026-03-01T09:00:00+09:00", b="2026-03-01T01:00:00Z")
+    with db:
+        db.execute("INSERT INTO results VALUES(?, 'baseline', '', 'A', 'A', 1)", (pair.key(),))
+    with pytest.raises(ValueError, match="seen pair"):
+        trial(db, pair, lambda _: pytest.fail())
+    with pytest.raises(ValueError, match="evaluation material"):
+        learn(db, Lesson(source_id="other", example=pair, verified_order="A", rule="utc"))
+    assert summary(db) == [("baseline", "", 1, 1, 1.0)]
+    assert matched_summary(db) == []
+
+
 def test_wrong_card(db):
     p = Pair(a="2026-01-02T09:00:00", b="2026-01-02T01:00:00Z")
     with pytest.raises(ValueError, match="not supported"):
