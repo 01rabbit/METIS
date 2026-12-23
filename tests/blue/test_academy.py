@@ -1,5 +1,7 @@
 import sqlite3
+
 import pytest
+
 from metis.blue.academy import Lesson, Pair, clock, learn, setup, summary, trial
 
 

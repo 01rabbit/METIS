@@ -5,9 +5,10 @@ import json
 import re
 import sqlite3
 import time
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Callable, Literal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -35,7 +36,7 @@ class Pair(BaseModel):
     def key(self) -> str:
         def norm(x: str) -> str:
             t = datetime.fromisoformat(x)
-            return (t.astimezone(timezone.utc) if t.tzinfo else t).isoformat()
+            return (t.astimezone(UTC) if t.tzinfo else t).isoformat()
 
         return "|".join(sorted(map(norm, (self.a, self.b))))
 
@@ -120,14 +121,14 @@ def trial(db: sqlite3.Connection, pair: Pair, ask: Callable[[str], str]) -> list
         if answer not in ("A", "B", "TIE", "UNKNOWN", "ABSTAIN"):
             answer = "INVALID"
         rows.append(
-            dict(
-                pair=key,
-                arm=arm,
-                rules=",".join(active),
-                guess=answer,
-                expected=pair.answer(),
-                ms=ms,
-            )
+            {
+                "pair": key,
+                "arm": arm,
+                "rules": ",".join(active),
+                "guess": answer,
+                "expected": pair.answer(),
+                "ms": ms,
+            }
         )
     with db:
         db.executemany("INSERT INTO results VALUES(:pair,:arm,:rules,:guess,:expected,:ms)", rows)
@@ -168,7 +169,7 @@ def main() -> None:
             )
         )
         return
-    from urllib.request import ProxyHandler, Request, build_opener, HTTPRedirectHandler
+    from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
     class LocalOnly(HTTPRedirectHandler):
         def redirect_request(self, *args, **kwargs):
@@ -176,13 +177,13 @@ def main() -> None:
 
     def ask(prompt: str) -> str:
         body = json.dumps(
-            dict(
-                model="gemma4:12b",
-                messages=[dict(role="user", content=prompt)],
-                stream=False,
-                think=False,
-                options=dict(temperature=0, num_predict=24),
-            )
+            {
+                "model": "gemma4:12b",
+                "messages": [{"role": "user", "content": prompt}],
+                "stream": False,
+                "think": False,
+                "options": {"temperature": 0, "num_predict": 24},
+            }
         ).encode()
         req = Request(
             "http://127.0.0.1:11434/api/chat",
