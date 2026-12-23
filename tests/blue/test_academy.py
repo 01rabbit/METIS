@@ -1,8 +1,20 @@
+import json
 import sqlite3
+from contextlib import closing
 
 import pytest
 
-from metis.blue.academy import Lesson, Pair, clock, learn, setup, summary, trial
+from metis.blue.academy import (
+    Lesson,
+    Pair,
+    clock,
+    learn,
+    main,
+    matched_summary,
+    setup,
+    summary,
+    trial,
+)
 
 
 @pytest.fixture
@@ -79,6 +91,79 @@ def test_leakage(db):
 def test_invalid(stamp):
     with pytest.raises(ValueError):
         Pair(a=stamp, b="2026-01-01T00:00:01Z")
+
+
+def test_matched_legacy_database(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "history #1.db"
+    both = "missing-zone,utc"
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("""CREATE TABLE results(pair TEXT, arm TEXT, rules TEXT, guess TEXT,
+                    expected TEXT, ms INTEGER, PRIMARY KEY(pair,arm))""")
+        db.executemany(
+            "INSERT INTO results VALUES(?,?,?,?,?,?)",
+            [
+                ("p", "baseline", "", "A", "A", 10),
+                ("p", "study", "utc", "INVALID", "A", 20),
+                ("p", "clock", "utc", "A", "A", 1),
+                ("q", "baseline", "", "B", "UNKNOWN", 11),
+                ("q", "study", "utc", "UNKNOWN", "UNKNOWN", 22),
+                ("q", "clock", "utc", "ABSTAIN", "UNKNOWN", 1),
+                ("r", "baseline", "", "B", "A", 90),
+                ("r", "study", both, "A", "A", 80),
+                ("r", "clock", both, "A", "A", 2),
+            ],
+        )
+        assert summary(db)[0] == ("baseline", "", 3, 1, 37.0)
+    before = path.read_bytes()
+    monkeypatch.setattr("sys.argv", ["academy", str(path), "matched"])
+    main()
+    assert json.loads(capsys.readouterr().out) == [
+        ["baseline", both, 1, 0, 90.0],
+        ["clock", both, 1, 1, 2.0],
+        ["study", both, 1, 1, 80.0],
+        ["baseline", "utc", 2, 1, 10.5],
+        ["clock", "utc", 2, 1, 1.0],
+        ["study", "utc", 2, 1, 21.0],
+    ]
+    assert path.read_bytes() == before
+
+
+def test_matched_equal_counts_different_pairs(db):
+    db.executemany(
+        "INSERT INTO results VALUES(?,?,?, 'A', 'A', ?)",
+        [
+            ("p", "baseline", "", 99),
+            ("p", "clock", "utc", 99),
+            ("q", "baseline", "", 1),
+            ("q", "study", "utc", 2),
+            ("q", "clock", "utc", 3),
+            ("r", "study", "utc", 99),
+        ],
+    )
+    assert matched_summary(db) == [
+        ("baseline", "utc", 1, 1, 1.0),
+        ("clock", "utc", 1, 1, 3.0),
+        ("study", "utc", 1, 1, 2.0),
+    ]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "DELETE FROM results WHERE arm = 'clock'",
+        "DELETE FROM results WHERE arm = 'baseline'",
+        "UPDATE results SET rules = 'missing-zone' WHERE arm = 'clock'",
+        "UPDATE results SET rules = 'utc' WHERE arm = 'baseline'",
+        "UPDATE results SET expected = 'B' WHERE arm = 'study'",
+        "UPDATE results SET ms = NULL WHERE arm = 'clock'",
+        "UPDATE results SET guess = NULL WHERE arm = 'baseline'",
+    ],
+)
+def test_matched_excludes_incomplete_or_inconsistent_pair(db, change):
+    trial(db, Pair(a="2026-03-01T00:00:00Z", b="2026-03-01T01:00:00Z"), lambda _: "A")
+    assert len(matched_summary(db)) == 3
+    db.execute(change)
+    assert matched_summary(db) == []
 
 
 def test_wrong_card(db):

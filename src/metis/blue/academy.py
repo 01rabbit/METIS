@@ -6,6 +6,7 @@ import re
 import sqlite3
 import time
 from collections.abc import Callable
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -141,12 +142,37 @@ def summary(db: sqlite3.Connection) -> list[tuple]:
     ).fetchall()
 
 
+def matched_summary(db: sqlite3.Connection) -> list[tuple]:
+    """Group complete trials by the rules recorded at evaluation time."""
+    return db.execute("""
+        WITH matched AS (
+            SELECT s.pair, s.rules
+            FROM results AS s
+            JOIN results AS b ON b.pair = s.pair AND b.arm = 'baseline'
+            JOIN results AS c ON c.pair = s.pair AND c.arm = 'clock'
+            WHERE s.arm = 'study' AND b.rules = '' AND s.rules <> ''
+              AND s.rules = c.rules AND s.expected = b.expected AND s.expected = c.expected
+              AND b.guess IS NOT NULL AND s.guess IS NOT NULL AND c.guess IS NOT NULL
+              AND b.ms IS NOT NULL AND s.ms IS NOT NULL AND c.ms IS NOT NULL
+        )
+        SELECT r.arm, m.rules, count(*), sum(r.guess = r.expected), round(avg(r.ms), 1)
+        FROM matched AS m JOIN results AS r ON r.pair = m.pair
+        WHERE r.arm IN ('baseline', 'study', 'clock')
+        GROUP BY m.rules, r.arm ORDER BY m.rules, r.arm
+    """).fetchall()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("database", type=Path)
-    parser.add_argument("action", choices=["learn", "trial", "report", "fast"])
+    parser.add_argument("action", choices=["learn", "trial", "report", "matched", "fast"])
     parser.add_argument("input", type=Path, nargs="?")
     args = parser.parse_args()
+    if args.action == "matched":
+        uri = args.database.resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as reader:
+            print(json.dumps(matched_summary(reader)))
+        return
     db = sqlite3.connect(args.database)
     setup(db)
     if args.action == "report":
